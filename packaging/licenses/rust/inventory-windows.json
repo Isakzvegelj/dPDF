@@ -2,11 +2,11 @@
   "schema": 1,
   "target": "x86_64-pc-windows-msvc",
   "config_fingerprint": "6340cdac1f8bf1ca3966afa0de2b69b15d8d4e1ee732e2b31abc4f4d4eead8da",
-  "lock_fingerprint": "26f53b3ae9f7e5944fea50ece9b733fee5ada2d49b1826bf3933bf51a04188cc",
+  "lock_fingerprint": "7ac59ee7cbd8bb76c5779b0bdd0c93806c804bf0f0ff03a26159dd2b17eebf6b",
   "scope": "Cargo target tree: normal/build/proc-macro dependencies",
   "audit_status": "inventory_only",
   "qualified_for_binary_distribution": false,
-  "dependency_fingerprint": "375c024fcd2ae224a16802155fd8b742c957dc2c258df1e1e36619d15f9cf815",
+  "dependency_fingerprint": "0144c892e2e677a438329408fe61b652acc9614d75fd223be0dbc19524015638",
   "components": [
     {
       "name": "adler2",
@@ -1294,10 +1294,10 @@
     },
     {
       "name": "form_urlencoded",
-      "version": "1.2.2",
+      "version": "1.2.3",
       "license_declaration": "MIT OR Apache-2.0",
       "repository": "https://github.com/servo/rust-url",
-      "registry_checksum": "cb4cb245038516f5f85277875cdaa4f7d2c9a0fa0468de06ed190163b1581fcf",
+      "registry_checksum": "afa489199eaffb1211795df1c6236ce1ad0d41a6fa45250add73e3b02420f06e",
       "resolved_features": [
         "alloc",
         "std"
@@ -5211,10 +5211,10 @@
     },
     {
       "name": "url",
-      "version": "2.5.8",
+      "version": "2.5.9",
       "license_declaration": "MIT OR Apache-2.0",
       "repository": "https://github.com/servo/rust-url",
-      "registry_checksum": "ff67a8a4397373c3ef660812acab3268222035010ab8680ec4215f38ba3d0eed",
+      "registry_checksum": "f00cd2407bb42c0ef17be88d4cf020f5cceffd121665bac9b8b9493a369b3b1a",
       "resolved_features": [
         "default",
         "serde",

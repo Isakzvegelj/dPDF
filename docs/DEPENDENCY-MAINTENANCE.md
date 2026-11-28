@@ -221,3 +221,25 @@ DPDF_PATCH now correctly records the normalized manifest's two feature additions
 LICENSE, original manifest and platform source outside Wayland match upstream.
 [Provenance](planning/progress/T19-winit-patch-provenance-2026-11-14.json) is not
 native protocol or security qualification. No component or licensing choice changes.
+
+### Locked URL dependency update (2026-11-29)
+
+An [OSV package version query](https://google.github.io/osv.dev/post-v1-querybatch/)
+covered the 552 public registry entries in approved main `a01be80` and upstream
+Winit 0.30.13. [RUSTSEC-2026-0592](https://rustsec.org/advisories/RUSTSEC-2026-0592.html)
+matches locked `url` 2.5.8. The advisory lists 2.5.9 as patched. The focused
+lockfile change updates `url` to 2.5.9 and its required `form_urlencoded` to
+1.2.3. Target features, license declarations and notice text bytes for both
+packages match the prior versions.
+
+Linux notice collection used the full locked target tree. Windows inventory
+preparation used Windows-filtered metadata and the preceding native package
+selection to avoid host fontconfig packages in a Linux cross-target tree.
+The candidate retains the previously verified Windows Winit notice bytes. Both
+retained inventories must pass hash and lockfile checks. Full native Windows
+inventory comparison, compiled regression and package qualification remain open.
+
+[RUSTSEC-2026-0543](https://rustsec.org/advisories/RUSTSEC-2026-0543.html) marks
+`chrono` 0.4.45 unmaintained. Plan a separate migration with its use sites and
+dependents. OSV package version matching leaves native engine and system-library
+applicability, build features and downstream patches to separate review.
