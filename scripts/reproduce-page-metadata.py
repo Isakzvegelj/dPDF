@@ -39,6 +39,13 @@ def fixture(sample, kind):
         annotations[0] = b'/Annots [7 0 R]'
         extra = [b'<< /Type /Annot /Subtype /Widget /FT /Tx /T (GeneratedField) '
                  b'/V (GeneratedValue) /Rect [0 0 50 50] /P 3 0 R >>']
+    elif kind == 'xfa':
+        catalog = b'/AcroForm 7 0 R'
+        packet = (b'<xdp:xdp xmlns:xdp="http://ns.adobe.com/xdp/">'
+                  b'<xfa:datasets xmlns:xfa="http://www.xfa.org/schema/xfa-data/1.0/">'
+                  b'<xfa:data><generated>fixture</generated></xfa:data></xfa:datasets></xdp:xdp>')
+        extra = [b'<< /Fields [] /XFA 8 0 R >>',
+                 b'<< /Length ' + str(len(packet)).encode() + b' >>\nstream\n' + packet + b'\nendstream']
     elif kind == 'attachment':
         catalog = b'/Names << /EmbeddedFiles << /Names [(fixture.txt) 7 0 R] >> >>'
         extra = [b'<< /Type /Filespec /F (fixture.txt) /UF (fixture.txt) /EF << /F 8 0 R >> >>',
@@ -74,11 +81,13 @@ def inspect(qpdf, path):
     names = resolve(catalog.get('/Names', {}))
     destinations = resolve(names.get('/Dests', {})).get('/Names', [])
     named = dict(zip(destinations[::2], destinations[1::2]))
-    links, annotations = [], []
-    for page in data['pages']:
+    links, annotations, notes = [], [], []
+    for index, page in enumerate(data['pages'], 1):
         for annotation in resolve(resolve(page['object']).get('/Annots', [])):
             record = resolve(annotation)
             annotations.append(record.get('/Subtype'))
+            if record.get('/Subtype') == '/Text':
+                notes.append({'page': index, 'contents': record.get('/Contents'), 'rect': record.get('/Rect')})
             if record.get('/Subtype') != '/Link':
                 continue
             target = resolve(record.get('/Dest', record.get('/A', {})))
@@ -89,11 +98,14 @@ def inspect(qpdf, path):
             valid = isinstance(target, list) and bool(target) and target[0] in pages
             links.append({'target_is_output_page': bool(valid),
                           'target_page': pages.index(target[0]) + 1 if valid else None})
-    return {'pages': len(pages), 'links': links, 'annotations': annotations,
-            'labels': data.get('pagelabels'),
-            'form_fields': len(data.get('acroform', {}).get('fields', [])),
+    fields = data.get('acroform', {}).get('fields', [])
+    return {'pages': len(pages), 'links': links, 'annotations': annotations, 'notes': notes,
+            'labels': data.get('pagelabels'), 'page_labels': [page.get('label') for page in data['pages']],
+            'form_fields': len(fields), 'field_values': [
+                {key: field[key] for key in ('pageposfrom1', 'fullname', 'fieldtype', 'value')} for field in fields],
             'attachments': sorted(data.get('attachments', {})),
-            'named_destination_count': len(named)}
+            'named_destination_count': len(named),
+            'xfa': '/XFA' in resolve(catalog.get('/AcroForm', {}))}
 
 
 def main():
@@ -120,7 +132,7 @@ def main():
         clean_digest = digest(clean)
         env = dict(os.environ, DPDF_PDFIUM_LIBRARY=str(pdfium), DPDF_QPDF_BINARY=qpdf_command,
                    DPDF_DATA_DIR=str(root / 'data'), DPDF_CONFIG_DIR=str(root / 'config'))
-        for kind in ('named-link', 'direct-link', 'annotation', 'labels', 'form', 'attachment'):
+        for kind in ('named-link', 'direct-link', 'annotation', 'labels', 'form', 'attachment', 'xfa'):
             path = root / (kind + '.pdf')
             path.write_bytes(fixture(sample, kind))
             before, original = inspect(qpdf_command, path), digest(path)

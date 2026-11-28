@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Refuse page edits that would redirect a secondary PDF’s named link through the primary document’s catalog or discard XFA form data. Extend generated metadata and Poppler checks to compare retained values, page positions, and every untouched contract page.
+
 - Refuse page assembly that would discard catalog attachments or publish retained internal page links with unresolved targets, preserving sources and existing output; retain a generated compatibility corpus.
 
 - Record generated page-metadata loss cases independently of qpdf structural validity, including dangling page links and dropped attachments.

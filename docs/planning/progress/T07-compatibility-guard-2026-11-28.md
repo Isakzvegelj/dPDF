@@ -82,3 +82,29 @@ no runtime suite ran and this is not feature acceptance. The correction uses
 fixed-size name pairs with the same odd-remainder refusal, and a let-chain for
 the lookup. No lint is suppressed, validation removed or build cap changed.
 Require complete exact-source gates on the corrected candidate.
+
+## Source catalog and XFA follow-up
+
+On approved main `a01be80e8e820ba864f69171a4999f1ae871b602`, merging two
+separately opened source files with a named link to each file’s second page
+published two links to output page 2. Their expected targets were 2 and 4.
+Both source hashes remained identical and `qpdf --check` returned 0. The original
+guard checked that the resolved target existed, which would allow this collision.
+The follow-up checks the page’s source from the assembly plan and refuses a
+retained named link when its source catalog is absent. A generated collision
+case now requires refusal and unchanged source and destination hashes.
+
+A generated indirect AcroForm containing an XFA data stream lost that stream
+under all five tested edits on the same main executable: replace, insert,
+merge, extract and reorder. Each output passed `qpdf --check`. The follow-up
+refuses XFA in the page-edit source preflight and tests all five operations
+with an existing output. The ordinary AcroForm case checks the field’s name,
+value, type and page. The text annotation and page label cases now compare
+retained content, position and per-page label dictionaries.
+
+The expanded independent Poppler suite passed on the verified main executable
+with all nine untouched contract pages pixel- and text-identical. Page 10
+rendered differently and contained no extractable text after PNG replacement.
+Input hashes stayed identical. Native checks for the follow-up and interactive
+external viewer acceptance remain pending. See the page assembly compatibility
+table in [Architecture](../../ARCHITECTURE.md) for the supported scope.

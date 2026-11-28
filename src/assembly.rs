@@ -594,7 +594,7 @@ fn export_plan_inner(
         bail!("Select between 1 and 100,000 output pages");
     }
     let attachments = if check_page_metadata {
-        Some(crate::page_compatibility::attachments(
+        Some(crate::page_compatibility::inspect_sources(
             &snapshots,
             &plan,
             preserve_catalog,
@@ -642,7 +642,13 @@ fn export_plan_inner(
     }
     if let Some(attachments) = attachments {
         let metadata = inspect_metadata_cancellable(&temporary, cancel)?;
-        crate::page_compatibility::validate(&metadata, &attachments, cancel)?;
+        crate::page_compatibility::validate(
+            &metadata,
+            &attachments,
+            &plan,
+            preserve_catalog,
+            cancel,
+        )?;
     }
     // Flush with write access (required by Windows), then close before atomic rename.
     std::fs::OpenOptions::new()

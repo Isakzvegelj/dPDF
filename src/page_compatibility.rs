@@ -4,21 +4,26 @@ use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
 use std::{collections::HashSet, path::PathBuf, sync::atomic::AtomicBool};
 
-use crate::{assembly::inspect_metadata_cancellable, pages::PagePlan};
+use crate::{
+    assembly::inspect_metadata_cancellable,
+    pages::{PagePlan, SourcePage},
+};
 
-pub(crate) fn attachments(
+pub(crate) fn inspect_sources(
     paths: &[PathBuf],
     plan: &PagePlan,
     preserve_catalog: bool,
     cancel: Option<&AtomicBool>,
 ) -> Result<HashSet<String>> {
+    let used_sources: HashSet<_> = plan.pages().iter().map(|page| page.source).collect();
     let mut retained = HashSet::new();
     for (index, path) in paths.iter().enumerate() {
         crate::background_jobs::check_cancelled(cancel)?;
-        if index != 0 && !plan.pages().iter().any(|page| page.source == index) {
+        if index != 0 && !used_sources.contains(&index) {
             continue;
         }
         let document = inspect_metadata_cancellable(path, cancel)?;
+        refuse_xfa(&document)?;
         let names = attachment_names(&document)?;
         ensure!(
             names.is_empty() || (index == 0 && preserve_catalog),
@@ -29,6 +34,34 @@ pub(crate) fn attachments(
         }
     }
     Ok(retained)
+}
+
+fn catalog(document: &Value) -> Result<&Value> {
+    let objects = &document["qpdf"][1];
+    let root = objects["trailer"]["value"]["/Root"]
+        .as_str()
+        .context("Missing PDF catalog reference")?;
+    let catalog = &objects[format!("obj:{root}")]["value"];
+    ensure!(catalog.is_object(), "Missing PDF catalog dictionary");
+    Ok(catalog)
+}
+
+fn refuse_xfa(document: &Value) -> Result<()> {
+    let Some(form) = catalog(document)?
+        .get("/AcroForm")
+        .filter(|form| !form.is_null())
+    else {
+        return Ok(());
+    };
+    let form = match form.as_str() {
+        Some(reference) => &document["qpdf"][1][format!("obj:{reference}")]["value"],
+        None => form,
+    };
+    ensure!(
+        form.is_object() && form["/XFA"].is_null(),
+        "Page assembly cannot preserve XFA or unresolved form data; originals and existing output preserved"
+    );
+    Ok(())
 }
 
 fn attachment_names(document: &Value) -> Result<HashSet<String>> {
@@ -109,7 +142,7 @@ impl<'a> Graph<'a> {
         }
         Ok(None)
     }
-    fn destination(&mut self, value: &'a Value, depth: usize) -> Result<()> {
+    fn destination(&mut self, value: &'a Value, depth: usize, primary_catalog: bool) -> Result<()> {
         self.step(depth)?;
         let value = self.resolve(value)?;
         if let Some(array) = value.as_array() {
@@ -123,11 +156,17 @@ impl<'a> Graph<'a> {
             return Ok(());
         }
         if let Some(destination) = value.get("/D") {
-            return self.destination(destination, depth + 1);
+            return self.destination(destination, depth + 1, primary_catalog);
         }
         let name = value
             .as_str()
             .context("Unsupported local page-link destination")?;
+        // A secondary link may match a name in the output catalog while pointing
+        // to a different page than it did in its own document.
+        ensure!(
+            primary_catalog,
+            "Named page link requires its source catalog"
+        );
         // Old catalog /Dests uses PDF name keys; name-tree keys are PDF strings.
         let legacy_key = if name.starts_with('/') {
             name.to_owned()
@@ -139,7 +178,7 @@ impl<'a> Graph<'a> {
         if let Some(legacy) = self.catalog.get("/Dests") {
             let legacy = self.resolve(legacy)?;
             if let Some(target) = legacy.get(&legacy_key) {
-                return self.destination(target, depth + 1);
+                return self.destination(target, depth + 1, primary_catalog);
             }
         }
         let lookup = name.strip_prefix('/').map(|text| format!("u:{text}"));
@@ -149,17 +188,17 @@ impl<'a> Graph<'a> {
                 && let Some(target) =
                     self.named(tree, lookup.as_deref().unwrap_or(name), depth + 1)?
             {
-                return self.destination(target, depth + 1);
+                return self.destination(target, depth + 1, primary_catalog);
             }
         }
         bail!("Retained page link has an unresolved named destination")
     }
-    fn action(&mut self, value: &'a Value, depth: usize) -> Result<()> {
+    fn action(&mut self, value: &'a Value, depth: usize, primary_catalog: bool) -> Result<()> {
         self.step(depth)?;
         let value = self.resolve(value)?;
         if let Some(actions) = value.as_array() {
             for action in actions {
-                self.action(action, depth + 1)?;
+                self.action(action, depth + 1, primary_catalog)?;
             }
             return Ok(());
         }
@@ -168,18 +207,26 @@ impl<'a> Graph<'a> {
             self.destination(
                 action.get("/D").context("Missing local link target")?,
                 depth + 1,
+                primary_catalog,
             )?;
         }
         if let Some(next) = action.get("/Next") {
-            self.action(next, depth + 1)?;
+            self.action(next, depth + 1, primary_catalog)?;
         }
         Ok(())
     }
-    fn page_links(&mut self, document: &'a Value) -> Result<()> {
-        for page in document["pages"]
-            .as_array()
-            .context("Missing output pages")?
-        {
+    fn page_links(
+        &mut self,
+        pages: &'a [Value],
+        source_pages: &[SourcePage],
+        preserve_catalog: bool,
+    ) -> Result<()> {
+        ensure!(
+            pages.len() == source_pages.len(),
+            "Output has an unexpected page count"
+        );
+        for (page, source_page) in pages.iter().zip(source_pages) {
+            let primary_catalog = preserve_catalog && source_page.source == 0;
             self.step(0)?;
             let dictionary = self.resolve(
                 page.get("object")
@@ -202,10 +249,10 @@ impl<'a> Graph<'a> {
                     .as_object()
                     .context("Invalid output annotation dictionary")?;
                 if let Some(destination) = annotation.get("/Dest") {
-                    self.destination(destination, 0)?;
+                    self.destination(destination, 0, primary_catalog)?;
                 }
                 if let Some(action) = annotation.get("/A") {
-                    self.action(action, 0)?;
+                    self.action(action, 0, primary_catalog)?;
                 }
                 if let Some(additional) = annotation.get("/AA") {
                     let additional = self
@@ -213,7 +260,7 @@ impl<'a> Graph<'a> {
                         .as_object()
                         .context("Invalid annotation actions")?;
                     for action in additional.values() {
-                        self.action(action, 0)?;
+                        self.action(action, 0, primary_catalog)?;
                     }
                 }
             }
@@ -225,6 +272,8 @@ impl<'a> Graph<'a> {
 pub(crate) fn validate(
     document: &Value,
     attachments: &HashSet<String>,
+    plan: &PagePlan,
+    preserve_catalog: bool,
     cancel: Option<&AtomicBool>,
 ) -> Result<()> {
     crate::background_jobs::check_cancelled(cancel)?;
@@ -232,22 +281,11 @@ pub(crate) fn validate(
         &attachment_names(document)? == attachments,
         "Page assembly changed the catalog attachment inventory; originals and existing output preserved"
     );
-    let objects = document["qpdf"][1]
-        .as_object()
-        .context("Missing output object graph")?;
-    let root = objects
-        .get("trailer")
-        .and_then(|trailer| trailer.get("value"))
-        .and_then(|value| value.get("/Root"))
-        .and_then(Value::as_str)
-        .context("Missing output catalog")?;
-    let catalog = objects
-        .get(&format!("obj:{root}"))
-        .and_then(|record| record.get("value"))
-        .context("Missing output catalog object")?;
-    let pages = document["pages"]
+    let catalog = catalog(document)?;
+    let output_pages = document["pages"]
         .as_array()
-        .context("Missing output page inventory")?
+        .context("Missing output page inventory")?;
+    let pages = output_pages
         .iter()
         .map(|page| {
             page["object"]
@@ -256,7 +294,7 @@ pub(crate) fn validate(
         })
         .collect::<Result<HashSet<_>>>()?;
     Graph { objects: &document["qpdf"][1], catalog, pages, remaining: 1_000_000, cancel }
-        .page_links(document)
+        .page_links(output_pages, plan.pages(), preserve_catalog)
         .context("Page assembly cannot preserve retained internal page links; originals and existing output preserved")
 }
 
@@ -264,6 +302,20 @@ pub(crate) fn validate(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    fn validate(
+        document: &Value,
+        attachments: &HashSet<String>,
+        cancel: Option<&AtomicBool>,
+    ) -> Result<()> {
+        super::validate(
+            document,
+            attachments,
+            &PagePlan::new(vec![1]).unwrap(),
+            true,
+            cancel,
+        )
+    }
 
     fn document(destination: Value) -> Value {
         json!({

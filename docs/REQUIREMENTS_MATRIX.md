@@ -188,8 +188,10 @@ opening protected documents above. The [28 November exact-main baseline](plannin
 reproduces insert/replace/merge rejection with unchanged inputs and destination;
 unlocked controls pass. A password-continuation candidate and generated GUI
 lifecycle suite are now implemented; native/runtime/platform qualification is pending. A [retained-link/attachment guard candidate](planning/progress/T07-compatibility-guard-2026-11-28.md)
-addresses reproduced metadata losses; native qualification and broader compatibility
-remain pending. This does not extend the existing R-PAGE or password acceptance.
+addresses reproduced metadata losses, including XFA streams and colliding named
+destinations. Poppler on approved main verified pixels and extracted text on all
+nine untouched contract pages. Native qualification of the candidate and broader
+compatibility remain pending. This does not extend the existing R-PAGE or password acceptance.
 
 
 Portable-helper coverage preparation (14 November): R-PLAT-7's staging check now

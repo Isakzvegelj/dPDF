@@ -273,11 +273,12 @@ input is snapshotted once and retained across retries. Additional snapshots have
 a 256-MiB operation budget, including ciphertext plus plaintext while unlocking.
 CLI page assembly remains noninteractive; open/extract a suitable copy first.
 Page operations refuse edits that would discard catalog attachments or leave a
-retained internal link without a target in the output page tree. Catalog
-attachments from secondary inputs and from extracted copies are currently
-unsupported. Primary catalog attachments are retained for other page edits.
-This is a limited compatibility guard; general destination-tree repair and
-complex form/annotation compatibility remain under qualification.
+retained internal link without its intended catalog or a page in the output.
+Named links that need a secondary or discarded catalog, catalog attachments
+from secondary inputs or extraction, and XFA forms require a different workflow.
+The app reports the reason and leaves the original and existing output intact.
+Other page edits retain the primary catalog and its attachment inventory.
+Complex form and annotation compatibility remains under qualification.
 
 Theme, sidebar visibility,
 view layout, printer name, and print scaling persist in `preferences.json` under
