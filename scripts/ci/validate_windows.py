@@ -80,7 +80,7 @@ def plan(source, binary, pdfium, qpdf, mode, python=sys.executable, cargo='cargo
                 arguments += ['--marks'] if marks else ['--placement', '--pdfium', str(pdfium), '--qpdf', str(qpdf)]
                 name = ('clipboard-image-' if marks else 'clipboard-placement-') + scale.replace('.', '-')
                 tests.append((name, [python, str(source / 'scripts' / 'check-clipboard.py'), *arguments], 180))
-        for name in ('about', 'review-ui', 'passwords', 'recovery', 'windows-print'):
+        for name in ('about', 'review-ui', 'passwords', 'protected-pages', 'recovery', 'windows-print'):
             args = common.copy()
             if name != 'about':
                 args += ['--pdfium', str(pdfium), '--qpdf', str(qpdf)]

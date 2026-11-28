@@ -1,20 +1,21 @@
 # Implementation progress index
 
-Current local base: e7bec799b0d5ff30175fa28cd2ff743d9b9b4a72, merged PR #15.
-Focused text-history fix #12 is included.
-This is a development worktree with preserved uncommitted documentation and
-async helper work, not a release candidate. Refer to task cards for full scope;
-partial increments below do not replace their exit criteria.
+Current implementation base (28 November): approved main
+`a01be80e8e820ba864f69171a4999f1ae871b602`, including merged T03 and T05.
+T07 now runs in a separate persistent worktree; the original dirty checkout is
+preserved. Historical receipts below describe their recorded sources, not new
+acceptance. Refer to task cards for full scope; partial increments do not replace
+their exit criteria. No release/version/tag or production-baking change.
 
 | Task | State | Evidence / next action |
 | --- | --- | --- |
 | T01 | DONE for public portability | Public unit split merged #5; installed authority integration remains separately pending |
 | T02 | DONE for reconciliation/publication | T02-documentation-2026-11-13.md; canonical documentation and plan/evidence merged in PR #15; later receipts remain pending |
-| T03 | REVIEW for PDF/print helper increment | Drafts #10/#16/#17 retain dependency order and experienced lifecycle gate. Functional e71a6726 passed all jobs, eighteen helper windows and exact-source native print/discovery replays; manual platform/operator evidence remains separate. See T03-print-ownership-2026-11-14.md |
+| T03 | Implementation merged #10/#16/#17 | Included in main a01be80; hosted main checks pass. Historical lifecycle receipts retain their source identities; manual platform/operator acceptance remains separate |
 | T04 | DONE for implementation/generated checks | Shared selectors and history fixes merged #4/#9/#12/#13; explicit focus rules and three-scale native X11 replays. See T04-exit-2026-11-13.md; actual Wayland/Windows visual/input acceptance remains T06 |
-| T05 | PENDING T03 | Generated headless baseline exists; full performance baseline and high-zoom tiles not implemented |
+| T05 | Implementation merged #26 | Main a01be80 includes high-zoom tiles, viewport landmarks and clipped-edge controls; hosted main checks pass. Broader platform/operator acceptance remains open |
 | T06 | PENDING T04/T05 | Exact-source real Wayland/Windows input/clipboard acceptance required |
-| T07 | PENDING T03 | Protected secondary inputs and metadata/refusal compatibility |
+| T07 | IN_PROGRESS | [Exact-main protected-input baseline](T07-protected-inputs-2026-11-28.md); password continuation and metadata/refusal compatibility remain open |
 | T08 | PENDING T03 | Native Windows driver/spool measurements and qualified optimization |
 | T09 | PENDING T08 | Physical Fedora/Windows printers and measured ruler output |
 | T10 | PENDING T06/T07/T09 | Mark/recovery/interop and physical sizing acceptance |

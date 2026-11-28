@@ -3,6 +3,7 @@ use super::*;
 use std::sync::mpsc;
 mod page_helper;
 mod print_helper;
+mod protected_pages;
 
 // Explicit diagnostic mode: exercises a real desktop window and exits. It never prints.
 #[derive(Default)]
@@ -44,6 +45,11 @@ pub(super) struct SmokeCheck {
     bookmark_target: Option<usize>,
     save_folder: Option<tempfile::TempDir>,
     save_source: Vec<u8>,
+    protected_request: Option<crate::pdf::PagePasswordRequest>,
+    protected_prompts: usize,
+    protected_retries: usize,
+    protected_wait: u32,
+    protected_saved_text: bool,
 }
 
 impl SmokeCheck {
@@ -1313,6 +1319,10 @@ impl SmokeCheck {
         if let Some(error) = &app.engine_error {
             self.failure = Some(error.clone());
             let _ = slint::quit_event_loop();
+            return;
+        }
+        if let Ok(mode) = std::env::var("DPDF_SMOKE_PROTECTED_PAGES") {
+            self.protected_pages_advance(app, ui, &mode);
             return;
         }
         if let Ok(mode) = std::env::var("DPDF_SMOKE_HELPER") {

@@ -74,6 +74,8 @@ export component Workspace inherits Window {
     in property <bool> password-required;
     in property <string> password-file;
     in property <string> password-error;
+    in property <string> password-title;
+    in property <string> password-note;
     in-out property <string> password-text;
     callback submit-password();
     callback cancel-password();
@@ -552,7 +554,7 @@ export component Workspace inherits Window {
                 }
             }
             if root.page-ops-visible: Rectangle {
-                height: 102px; background: Palette.alternate-background;
+                height: 124px; background: Palette.alternate-background;
                 VerticalLayout {
                     padding: 5px; spacing: 4px;
                     Text { text: "Save an edited copy. Page assembly invalidates existing cryptographic signatures in the result."; color: Palette.foreground; overflow: elide; }
@@ -564,6 +566,7 @@ export component Workspace inherits Window {
                         Button { text: root.export-busy ? "Saving…" : "Save edited copy…"; enabled: !root.export-busy; clicked => { root.export-pages(); } }
                         Button { text: "Close"; clicked => { root.page-ops-visible = false; } }
                     }
+                    Text { text: "Edited copies are unencrypted. Original files are preserved."; color: Palette.foreground; overflow: elide; }
                     Text { text: root.page-operation == 1 ? "Insert PDF/image before the target page; page count + 1 appends. Images fit A4." : root.page-operation == 7 ? "Drag thumbnails to set output order, then Save edited copy. Page text stays in original order until export." : root.page-operation == 0 ? "Replace with a PDF page or PNG/JPEG scan. Images fit the target page without cropping." : root.page-operation == 4 ? "Append PDFs or PNG/JPEG scans in selected order. Images fit A4." : "Blank page selection means all pages. Existing source files are preserved."; color: Palette.foreground; overflow: elide; }
                 }
             }
@@ -802,14 +805,15 @@ export component Workspace inherits Window {
             x:0px;y:0px;width:parent.width;height:parent.height;background:#00000070;
             TouchArea {}
             Rectangle {
-                width:min(460px,parent.width - 24px); height:204px;
+                width:min(460px,parent.width - 24px); height:root.password-note == "" ? 204px : 252px;
                 x:(parent.width - self.width)/2;y:(parent.height - self.height)/2;
                 background:Palette.background;border-width:1px;border-color:Palette.border;border-radius:4px;
                 VerticalLayout {
                     padding:12px;spacing:8px;
-                    Text {text:"Open protected PDF";font-weight:600;color:Palette.foreground;}
+                    Text {text:root.password-title;font-weight:600;color:Palette.foreground;}
                     Text {text:root.password-file;overflow:elide;color:Palette.foreground;}
                     Text {text:root.password-error;overflow:elide;color:Palette.foreground;}
+                    if root.password-note != "": Text {text:root.password-note;wrap:word-wrap;color:Palette.foreground;}
                     password-input := LineEdit {text <=> root.password-text;input-type:password;accepted=>{root.submit-password();}}
                     HorizontalLayout {
                         Rectangle {horizontal-stretch:1;}

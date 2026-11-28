@@ -35,11 +35,19 @@ pub struct Frame {
     pub rgba: Vec<u8>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PagePasswordRequest {
+    pub id: DocumentId,
+    pub generation: u64,
+    pub input: u64,
+}
+
 pub enum Command {
     Open(DocumentId, PathBuf),
     OpenSnapshot(DocumentId, PathBuf, Arc<Vec<u8>>),
     Snapshot(DocumentId),
     Unlock(DocumentId, String),
+    PagePassword(PagePasswordRequest, Option<String>),
     LoadReview(DocumentId, u64),
     PrintReviewed {
         id: DocumentId,
@@ -132,6 +140,7 @@ pub enum Event {
     Snapshot(DocumentId, Arc<Vec<u8>>),
     OpenFailed(DocumentId, String),
     PasswordRequired(DocumentId, PathBuf, bool),
+    PagePasswordRequired(PagePasswordRequest, PathBuf, bool),
     ReviewLoaded(
         DocumentId,
         u64,
@@ -537,6 +546,7 @@ enum ReviewWork {
 enum ReviewData {
     Print(Box<print_jobs::Ready>),
     PageImage(Box<page_jobs::Image>),
+    PagePassword(Box<page_jobs::Password>),
     Exported(crate::assembly::StagedExport),
     Decrypted(Arc<Vec<u8>>),
     Inspected {
@@ -660,6 +670,7 @@ fn recovery_completed(
                 ReviewData::Cleaned(_)
                 | ReviewData::Decrypted(_)
                 | ReviewData::Exported(_)
+                | ReviewData::PagePassword(_)
                 | ReviewData::PageImage(_)
                 | ReviewData::Print(_),
             ) => {
@@ -854,6 +865,7 @@ fn review_completed<'a>(
         Ok(
             ReviewData::Decrypted(_)
             | ReviewData::Exported(_)
+            | ReviewData::PagePassword(_)
             | ReviewData::PageImage(_)
             | ReviewData::Print(_),
         ) => review_finished(
@@ -1082,6 +1094,11 @@ pub fn start() -> Worker {
                         selected_text(&document.pdf.pages().get(page as i32)?, bounds)
                     })().map_err(|error| format!("{error:#}"));
                     let _ = responses.send(Event::SelectedText { id, token, text: result });
+                }
+                Some(Command::PagePassword(target, password)) => {
+                    if let Ok(jobs) = &background {
+                        page_jobs::password_reply(&mut page_pending, jobs, &responses, target, password);
+                    }
                 }
                 Some(Command::ExportPages { id, operation, additional, destination }) => {
                     let result = background.as_mut().map_err(|error| anyhow::anyhow!("{error:#}"))
