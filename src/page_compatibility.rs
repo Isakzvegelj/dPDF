@@ -87,8 +87,9 @@ impl<'a> Graph<'a> {
                 .resolve(values)?
                 .as_array()
                 .context("Invalid destination names")?;
-            ensure!(values.len() % 2 == 0, "Invalid destination name pairs");
-            for pair in values.chunks_exact(2) {
+            let (pairs, remainder) = values.as_chunks::<2>();
+            ensure!(remainder.is_empty(), "Invalid destination name pairs");
+            for pair in pairs {
                 self.step(depth)?;
                 if self.resolve(&pair[0])?.as_str() == Some(name) {
                     return Ok(Some(&pair[1]));
@@ -144,12 +145,11 @@ impl<'a> Graph<'a> {
         let lookup = name.strip_prefix('/').map(|text| format!("u:{text}"));
         if let Some(names) = self.catalog.get("/Names") {
             let names = self.resolve(names)?;
-            if let Some(tree) = names.get("/Dests") {
-                if let Some(target) =
+            if let Some(tree) = names.get("/Dests")
+                && let Some(target) =
                     self.named(tree, lookup.as_deref().unwrap_or(name), depth + 1)?
-                {
-                    return self.destination(target, depth + 1);
-                }
+            {
+                return self.destination(target, depth + 1);
             }
         }
         bail!("Retained page link has an unresolved named destination")

@@ -71,3 +71,14 @@ named-link input: authenticate (including a wrong-password retry), then require
 metadata refusal before publication with the pre-existing destination and all
 sources unchanged. This checks the combined continuation/guard path and remains
 native-runtime PENDING until the final source is qualified.
+
+## First native source gate
+
+Candidate `d4897f68ac409f70f7d899bda501743b2d8011f6`, run 46199673852,
+Linux job 141148891130, failed Clippy with two diagnostics: constant-size
+`chunks_exact(2)` should use `as_chunks::<2>()`, and the named-destination lookup
+had a collapsible nested `if`. Its Rust 1.92 source check completed successfully;
+no runtime suite ran and this is not feature acceptance. The correction uses
+fixed-size name pairs with the same odd-remainder refusal, and a let-chain for
+the lookup. No lint is suppressed, validation removed or build cap changed.
+Require complete exact-source gates on the corrected candidate.
