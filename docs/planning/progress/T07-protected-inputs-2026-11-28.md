@@ -106,3 +106,28 @@ and require explicit isolated config/data directories before it can start. This
 is diagnostic setup, not a password/backend workaround or relaxed assertion.
 Retain the same native fixture checks and require complete validation of the
 corrected source. No timeout was increased and no check removed.
+
+## Protected-stream comparison correction
+
+Hosted run 46200460931 built PR head `6f409b92b265c8ce5a502ef1f18a548ac598d259`
+through Linux merge commit `b94b2cea0d158238bfa57249c721eace24687ddc`. The only
+failed Linux native suite was `protected-pages`. Its first replacement completed
+wrong-password retry and publication, then failed the fixture’s raw-stream
+comparison. A qpdf control confirmed that fixture encryption compressed the
+secondary page stream. Decryption with stream preservation kept those encoded
+bytes and restored exact decoded content. The original assertion compared
+the result to the pre-encryption stream encoding.
+
+The corrected test compares untouched primary raw streams against the original
+primary, and appended or replaced raw streams against the actual protected
+input read by qpdf with its password on stdin. It also verifies the protected
+fixture’s decoded streams match its plaintext source. Source and destination
+identity, page counts, encryption removal, lifecycle and secret checks remain.
+
+Artifact 15286032219 retained that run’s Linux executable. Its archive, source
+tree, executable, PDFium and runtime checksums were verified before replay. On
+Fedora 45 with qpdf 12.4.2 and a private Xvfb display, the corrected test passed
+all 16 cases on executable SHA-256
+`c68cff6fdf71156c43be64856d01446d0680aab284bbdeb7ccdb3a2f2b235a93`. The original
+hosted run remains failed. The final source, including the subsequent metadata
+guards, requires a new hosted run and native Windows desktop acceptance.

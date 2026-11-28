@@ -79,13 +79,25 @@ def main():
             stream.write(b'%PDF-1.7\n')
             stream.truncate(256 * 1024 * 1024 + 1)
         with private.display(root, args.xvfb) as display_env:
-            def streams(path):
-                pages = json.loads(run([qpdf, '--json', '--json-key=pages', str(path)]).stdout)['pages']
-                return [[run([qpdf, '--show-object=' + ','.join(ref.split()[:2]),
-                              '--raw-stream-data', str(path)]).stdout for ref in page['contents']]
+            def streams(path, *, secret=None, mode='--raw-stream-data'):
+                command, kwargs = [qpdf], {}
+                if secret is not None:
+                    command.append('--password-file=-')
+                    kwargs['input'] = secret.encode() + b'\n'
+                pages = json.loads(run([*command, '--json', '--json-key=pages', str(path)], **kwargs).stdout)['pages']
+                return [[run([*command, '--show-object=' + ','.join(ref.split()[:2]),
+                              mode, str(path)], **kwargs).stdout for ref in page['contents']]
                         for page in pages]
 
-            original_streams, secondary_streams = streams(primary), streams(plain)
+            original_streams = streams(primary)
+            secondary_streams = {}
+            decoded_plain = streams(plain, mode='--filtered-stream-data')
+            for path, secret in ((locked, password), (second, password), (different, different_password),
+                                 (legacy, password), (empty, '')):
+                # Creating the encrypted fixture may compress streams. Read the
+                # actual selected bytes with qpdf, and also check their decoded content.
+                secondary_streams[path] = streams(path, secret=secret)
+                assert streams(path, secret=secret, mode='--filtered-stream-data') == decoded_plain
             cases = [('replace', 'unlock', [locked], 1, 10),
                      ('insert', 'unlock', [locked], 1, 11),
                      ('merge', 'unlock', [locked, second], 2, 12),
@@ -140,10 +152,10 @@ def main():
                     assert int(run([qpdf, '--show-npages', str(destination)]).stdout) == expected_pages
                     assert subprocess.run([qpdf, '--is-encrypted', str(destination)], capture_output=True, timeout=30).returncode == 2
                     actual = streams(destination)
-                    if operation == 'replace':
-                        assert actual[:9] == original_streams[:9] and actual[9:] == secondary_streams
-                    else:
-                        assert actual[:10] == original_streams and actual[10:] == secondary_streams * (expected_pages - 10)
+                    untouched = 9 if operation == 'replace' else 10
+                    expected_secondary = [page for path in inputs for page in secondary_streams[path]]
+                    assert actual[:untouched] == original_streams[:untouched], 'Untouched primary stream changed'
+                    assert actual[untouched:] == expected_secondary, 'Authenticated secondary stream changed'
                 for folder in (case / 'data', case / 'config'):
                     for path in folder.rglob('*'):
                         if path.is_file():
