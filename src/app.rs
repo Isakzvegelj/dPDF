@@ -3374,12 +3374,13 @@ fn run_window(paths: Vec<PathBuf>, smoke: bool) -> Result<(), slint::PlatformErr
     ui.set_app_version(env!("CARGO_PKG_VERSION").into());
     let smoke_preferences = std::env::var_os("DPDF_SMOKE_PREFERENCES").is_some();
     if smoke
-        && std::env::var_os("DPDF_SMOKE_HELPER").is_some()
+        && (std::env::var_os("DPDF_SMOKE_HELPER").is_some()
+            || std::env::var_os("DPDF_SMOKE_PROTECTED_PAGES").is_some())
         && (std::env::var_os("DPDF_CONFIG_DIR").is_none()
             || std::env::var_os("DPDF_DATA_DIR").is_none())
     {
         return Err(slint::PlatformError::Other(
-            "Helper diagnostic requires isolated config and data directories".into(),
+            "Page/helper diagnostics require isolated config and data directories".into(),
         ));
     }
     if smoke && smoke_preferences && std::env::var_os("DPDF_CONFIG_DIR").is_none() {
@@ -3409,6 +3410,7 @@ fn run_window(paths: Vec<PathBuf>, smoke: bool) -> Result<(), slint::PlatformErr
         !smoke
             || std::env::var_os("DPDF_SMOKE_REVIEW").is_some()
             || std::env::var_os("DPDF_SMOKE_HELPER").is_some()
+            || std::env::var_os("DPDF_SMOKE_PROTECTED_PAGES").is_some()
             || std::env::var_os("DPDF_SMOKE_PHYSICAL").is_some(),
     )));
     {

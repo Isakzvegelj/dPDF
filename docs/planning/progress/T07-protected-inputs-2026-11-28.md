@@ -90,3 +90,19 @@ prompt is open. The latter intentionally changes the generated destination befor
 resumption, then requires refusal with that alias's bytes unchanged. Other
 cancellation cases preserve the original pre-existing destination. Both additions
 remain native-runtime PENDING until the final source is tested.
+
+## First native diagnostic failure and correction
+
+Superseded candidate `dc54aa7df43424619aa47e6f7d0c71780983db27`, run
+46197931037, passed Linux Clippy, debug/release unit tests, release build and
+existing helper/password corpora. Its new `protected-pages` suite failed at
+stage 0: the smoke mode waited for review-ready state without opting into the
+automatic review loader used by helper diagnostics. It did not reach the new
+password workflow; no feature PASS can be inferred. The run was superseded by
+the combined metadata candidate and cancelled; Windows validation was incomplete.
+
+Corrected `run_window` to opt the protected-page diagnostic into review loading
+and require explicit isolated config/data directories before it can start. This
+is diagnostic setup, not a password/backend workaround or relaxed assertion.
+Retain the same native fixture checks and require complete validation of the
+corrected source. No timeout was increased and no check removed.
