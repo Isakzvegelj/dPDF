@@ -243,3 +243,13 @@ inventory comparison, compiled regression and package qualification remain open.
 `chrono` 0.4.45 unmaintained. Plan a separate migration with its use sites and
 dependents. OSV package version matching leaves native engine and system-library
 applicability, build features and downstream patches to separate review.
+
+The first hosted Linux debug test run (46202187164) failed in the existing
+metadata-helper timeout fixture before the expected deadline. The log did not
+retain the error cause. A generated child-process control reproduced Linux
+`ETXTBSY` when another process retained an inherited writable script descriptor.
+The same fixture started normally after that descriptor closed. The assembly
+metadata and page-count tests now reuse the encrypted-helper fixture writer,
+which writes and closes scripts in a short-lived child. The deadline assertion
+also retains the actual error. No production code path or limit changed. The
+updated head requires a complete hosted run.
