@@ -494,7 +494,14 @@ pub fn export_plan(
     preserve_catalog: bool,
     create_plan: impl FnOnce(Vec<usize>) -> Result<PagePlan>,
 ) -> Result<ExportResult> {
-    export_plan_cancellable(sources, destination, preserve_catalog, create_plan, None)
+    export_plan_inner(
+        sources,
+        destination,
+        preserve_catalog,
+        create_plan,
+        None,
+        true,
+    )
 }
 
 pub(crate) fn export_cancellable(
@@ -503,12 +510,13 @@ pub(crate) fn export_cancellable(
     destination: &Path,
     cancel: Option<&std::sync::atomic::AtomicBool>,
 ) -> Result<ExportResult> {
-    export_plan_cancellable(
+    export_plan_inner(
         sources,
         destination,
         operation.kind != OperationKind::Extract,
         |counts| build_plan(counts, operation),
         cancel,
+        true,
     )
 }
 
@@ -518,6 +526,26 @@ pub(crate) fn export_plan_cancellable(
     preserve_catalog: bool,
     create_plan: impl FnOnce(Vec<usize>) -> Result<PagePlan>,
     cancel: Option<&std::sync::atomic::AtomicBool>,
+) -> Result<ExportResult> {
+    // Rendered overlay/print preparation has its own metadata semantics. Keep
+    // the page-operation guard scoped to explicit assembly entry points.
+    export_plan_inner(
+        sources,
+        destination,
+        preserve_catalog,
+        create_plan,
+        cancel,
+        false,
+    )
+}
+
+fn export_plan_inner(
+    sources: &[SourceSnapshot],
+    destination: &Path,
+    preserve_catalog: bool,
+    create_plan: impl FnOnce(Vec<usize>) -> Result<PagePlan>,
+    cancel: Option<&std::sync::atomic::AtomicBool>,
+    check_page_metadata: bool,
 ) -> Result<ExportResult> {
     crate::background_jobs::check_cancelled(cancel)?;
     if sources.is_empty() {
@@ -565,6 +593,16 @@ pub(crate) fn export_plan_cancellable(
     if plan.pages().is_empty() || plan.pages().len() > 100_000 {
         bail!("Select between 1 and 100,000 output pages");
     }
+    let attachments = if check_page_metadata {
+        Some(crate::page_compatibility::attachments(
+            &snapshots,
+            &plan,
+            preserve_catalog,
+            cancel,
+        )?)
+    } else {
+        None
+    };
     let bookmarks = if preserve_catalog {
         crate::page_bookmarks::capture(&snapshots[0], &plan, cancel)?
     } else {
@@ -601,6 +639,10 @@ pub(crate) fn export_plan_cancellable(
     )?;
     if page_count_cancellable(&executable, &temporary, cancel)? != plan.pages().len() {
         bail!("Assembled PDF has an unexpected page count");
+    }
+    if let Some(attachments) = attachments {
+        let metadata = inspect_metadata_cancellable(&temporary, cancel)?;
+        crate::page_compatibility::validate(&metadata, &attachments, cancel)?;
     }
     // Flush with write access (required by Windows), then close before atomic rename.
     std::fs::OpenOptions::new()

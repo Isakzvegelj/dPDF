@@ -21,6 +21,8 @@ impl SmokeCheck {
                         | "queue"
                         | "stale"
                         | "budget"
+                        | "destination-alias"
+                        | "compatibility"
                 ),
                 "Unknown protected page diagnostic"
             );
@@ -99,6 +101,32 @@ impl SmokeCheck {
                     println!(
                         "protected-pages: snapshot budget refused before authentication/publication"
                     );
+                } else if mode == "compatibility" {
+                    anyhow::ensure!(
+                        ui.get_status().contains("cannot preserve"),
+                        "Metadata loss after unlocking was not refused: {}",
+                        ui.get_status()
+                    );
+                    anyhow::ensure!(
+                        !ui.get_password_required()
+                            && app.tabs.len() == 1
+                            && self.protected_retries == 1,
+                        "Metadata refusal did not retire its authenticated operation"
+                    );
+                    println!(
+                        "protected-pages: metadata refused after authentication before publication"
+                    );
+                } else if mode == "destination-alias" {
+                    anyhow::ensure!(
+                        ui.get_status().contains("protected input"),
+                        "Destination alias was not refused: {}",
+                        ui.get_status()
+                    );
+                    anyhow::ensure!(
+                        !ui.get_password_required() && app.tabs.len() == 1,
+                        "Alias refusal retained a prompt or changed the owner"
+                    );
+                    println!("protected-pages: destination alias refused before publication");
                 } else {
                     if !app.tabs.iter().any(|tab| tab.info.path == destination) {
                         // Export completion precedes asynchronous reopening.
@@ -142,6 +170,11 @@ impl SmokeCheck {
                 self.pending_key = Some((false, slint::platform::Key::Return.into()));
                 return Ok(());
             };
+            let passwords: Vec<String> =
+                serde_json::from_str(&std::env::var("DPDF_SMOKE_PAGE_PASSWORDS")?)?;
+            let password = passwords
+                .get(request.input as usize - 1)
+                .ok_or_else(|| anyhow::anyhow!("Missing generated input password"))?;
             if self.protected_request != Some(request) {
                 self.protected_request = Some(request);
                 self.protected_prompts += 1;
@@ -165,6 +198,12 @@ impl SmokeCheck {
                 return Ok(());
             }
             if self.password_attempts == 0 {
+                if mode == "destination-alias" {
+                    let paths: Vec<PathBuf> =
+                        serde_json::from_str(&std::env::var("DPDF_SMOKE_PAGE_INPUTS")?)?;
+                    std::fs::remove_file(&destination)?;
+                    std::fs::hard_link(&paths[0], &destination)?;
+                }
                 if mode == "alias" {
                     let path: Vec<PathBuf> =
                         serde_json::from_str(&std::env::var("DPDF_SMOKE_PAGE_INPUTS")?)?;
@@ -229,7 +268,7 @@ impl SmokeCheck {
                     "Wrong secondary password was not a retry"
                 );
                 self.protected_retries += 1;
-                ui.set_password_text(password.into());
+                ui.set_password_text(password.as_str().into());
                 self.password_attempts = 2;
             }
             self.pending_key = Some((false, slint::platform::Key::Return.into()));

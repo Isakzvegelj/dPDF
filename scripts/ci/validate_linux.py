@@ -37,6 +37,7 @@ def plan(source, binary, pdfium, qpdf, xvfb, desktop=True, print_report=None, ra
              ('engine-paths', [*py, script('check-engine-paths.py'), *engines], 300),
              ('render-tiles', [*py, script('check-render-tiles.py'), *tile_args], 600),
              ('pages', [*py, script('check-pages.py'), *both], 900),
+             ('page-compatibility', [*py, script('check-page-compatibility.py'), *both], 900),
              ('marks', [*py, script('check-marks.py'), '--binary', str(binary)], 600),
              ('overlays', [*py, script('check-overlays.py'), *both], 1200),
              ('page-units', [*py, script('check-page-units.py'), *both], 600),

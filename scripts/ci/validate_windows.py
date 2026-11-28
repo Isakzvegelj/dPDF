@@ -32,7 +32,7 @@ def plan(source, binary, pdfium, qpdf, mode, python=sys.executable, cargo='cargo
              ('clippy', [cargo, 'clippy', '--locked', '--', '-D', 'warnings'], 1500),
              ('format', [cargo, 'fmt', '--check'], 120)]
     common = ['--binary', str(binary)]
-    for name in ('reader', 'pages', 'marks', 'overlays', 'page-units', 'review', 'aliases'):
+    for name in ('reader', 'pages', 'page-compatibility', 'marks', 'overlays', 'page-units', 'review', 'aliases'):
         args = common.copy()
         if name != 'marks':
             args += ['--pdfium', str(pdfium)]

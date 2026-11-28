@@ -24,6 +24,7 @@ mod marks;
 mod native_print;
 mod overlay;
 mod page_bookmarks;
+mod page_compatibility;
 mod pages;
 mod pdf;
 mod pdf_units;

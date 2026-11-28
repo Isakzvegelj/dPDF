@@ -1,0 +1,1111 @@
+{
+  "scope": "generated_page_metadata_baseline_only",
+  "recorded_at": "2026-11-28T22:46:51.966311+00:00",
+  "source_sha": "a01be80e8e820ba864f69171a4999f1ae871b602",
+  "binary_sha256": "8f4464294ac604f37fd530206aaae584da9872c9d7dc08d18568786b60e2353c",
+  "pdfium_sha256": "f728930966f503652b92acc89b9374a2eeca00ce42e26dccd3e4b5c5161b2d64",
+  "qpdf_sha256": "4e1ae7f108826b4cc4217a774e1b1f3c9c41636a3d388cf1ee06b68a79fd68f3",
+  "cases": [
+    {
+      "feature": "named-link",
+      "operation": "replace",
+      "input": {
+        "pages": 2,
+        "links": [
+          {
+            "target_is_output_page": true,
+            "target_page": 2
+          }
+        ],
+        "annotations": [
+          "/Link"
+        ],
+        "labels": [],
+        "form_fields": 0,
+        "attachments": [],
+        "named_destination_count": 1
+      },
+      "exit_code": 0,
+      "source_preserved": true,
+      "output": {
+        "pages": 2,
+        "links": [
+          {
+            "target_is_output_page": false,
+            "target_page": null
+          }
+        ],
+        "annotations": [
+          "/Link"
+        ],
+        "labels": [],
+        "form_fields": 0,
+        "attachments": [],
+        "named_destination_count": 1
+      },
+      "qpdf_check_exit": 0
+    },
+    {
+      "feature": "named-link",
+      "operation": "insert",
+      "input": {
+        "pages": 2,
+        "links": [
+          {
+            "target_is_output_page": true,
+            "target_page": 2
+          }
+        ],
+        "annotations": [
+          "/Link"
+        ],
+        "labels": [],
+        "form_fields": 0,
+        "attachments": [],
+        "named_destination_count": 1
+      },
+      "exit_code": 0,
+      "source_preserved": true,
+      "output": {
+        "pages": 3,
+        "links": [
+          {
+            "target_is_output_page": true,
+            "target_page": 3
+          }
+        ],
+        "annotations": [
+          "/Link"
+        ],
+        "labels": [],
+        "form_fields": 0,
+        "attachments": [],
+        "named_destination_count": 1
+      },
+      "qpdf_check_exit": 0
+    },
+    {
+      "feature": "named-link",
+      "operation": "merge",
+      "input": {
+        "pages": 2,
+        "links": [
+          {
+            "target_is_output_page": true,
+            "target_page": 2
+          }
+        ],
+        "annotations": [
+          "/Link"
+        ],
+        "labels": [],
+        "form_fields": 0,
+        "attachments": [],
+        "named_destination_count": 1
+      },
+      "exit_code": 0,
+      "source_preserved": true,
+      "output": {
+        "pages": 3,
+        "links": [
+          {
+            "target_is_output_page": false,
+            "target_page": null
+          }
+        ],
+        "annotations": [
+          "/Link"
+        ],
+        "labels": [],
+        "form_fields": 0,
+        "attachments": [],
+        "named_destination_count": 0
+      },
+      "qpdf_check_exit": 0
+    },
+    {
+      "feature": "named-link",
+      "operation": "extract",
+      "input": {
+        "pages": 2,
+        "links": [
+          {
+            "target_is_output_page": true,
+            "target_page": 2
+          }
+        ],
+        "annotations": [
+          "/Link"
+        ],
+        "labels": [],
+        "form_fields": 0,
+        "attachments": [],
+        "named_destination_count": 1
+      },
+      "exit_code": 0,
+      "source_preserved": true,
+      "output": {
+        "pages": 1,
+        "links": [
+          {
+            "target_is_output_page": false,
+            "target_page": null
+          }
+        ],
+        "annotations": [
+          "/Link"
+        ],
+        "labels": [],
+        "form_fields": 0,
+        "attachments": [],
+        "named_destination_count": 0
+      },
+      "qpdf_check_exit": 0
+    },
+    {
+      "feature": "named-link",
+      "operation": "reorder",
+      "input": {
+        "pages": 2,
+        "links": [
+          {
+            "target_is_output_page": true,
+            "target_page": 2
+          }
+        ],
+        "annotations": [
+          "/Link"
+        ],
+        "labels": [],
+        "form_fields": 0,
+        "attachments": [],
+        "named_destination_count": 1
+      },
+      "exit_code": 0,
+      "source_preserved": true,
+      "output": {
+        "pages": 2,
+        "links": [
+          {
+            "target_is_output_page": true,
+            "target_page": 1
+          }
+        ],
+        "annotations": [
+          "/Link"
+        ],
+        "labels": [],
+        "form_fields": 0,
+        "attachments": [],
+        "named_destination_count": 1
+      },
+      "qpdf_check_exit": 0
+    },
+    {
+      "feature": "direct-link",
+      "operation": "replace",
+      "input": {
+        "pages": 2,
+        "links": [
+          {
+            "target_is_output_page": true,
+            "target_page": 2
+          }
+        ],
+        "annotations": [
+          "/Link"
+        ],
+        "labels": [],
+        "form_fields": 0,
+        "attachments": [],
+        "named_destination_count": 0
+      },
+      "exit_code": 0,
+      "source_preserved": true,
+      "output": {
+        "pages": 2,
+        "links": [
+          {
+            "target_is_output_page": false,
+            "target_page": null
+          }
+        ],
+        "annotations": [
+          "/Link"
+        ],
+        "labels": [],
+        "form_fields": 0,
+        "attachments": [],
+        "named_destination_count": 0
+      },
+      "qpdf_check_exit": 0
+    },
+    {
+      "feature": "direct-link",
+      "operation": "insert",
+      "input": {
+        "pages": 2,
+        "links": [
+          {
+            "target_is_output_page": true,
+            "target_page": 2
+          }
+        ],
+        "annotations": [
+          "/Link"
+        ],
+        "labels": [],
+        "form_fields": 0,
+        "attachments": [],
+        "named_destination_count": 0
+      },
+      "exit_code": 0,
+      "source_preserved": true,
+      "output": {
+        "pages": 3,
+        "links": [
+          {
+            "target_is_output_page": true,
+            "target_page": 3
+          }
+        ],
+        "annotations": [
+          "/Link"
+        ],
+        "labels": [],
+        "form_fields": 0,
+        "attachments": [],
+        "named_destination_count": 0
+      },
+      "qpdf_check_exit": 0
+    },
+    {
+      "feature": "direct-link",
+      "operation": "merge",
+      "input": {
+        "pages": 2,
+        "links": [
+          {
+            "target_is_output_page": true,
+            "target_page": 2
+          }
+        ],
+        "annotations": [
+          "/Link"
+        ],
+        "labels": [],
+        "form_fields": 0,
+        "attachments": [],
+        "named_destination_count": 0
+      },
+      "exit_code": 0,
+      "source_preserved": true,
+      "output": {
+        "pages": 3,
+        "links": [
+          {
+            "target_is_output_page": true,
+            "target_page": 3
+          }
+        ],
+        "annotations": [
+          "/Link"
+        ],
+        "labels": [],
+        "form_fields": 0,
+        "attachments": [],
+        "named_destination_count": 0
+      },
+      "qpdf_check_exit": 0
+    },
+    {
+      "feature": "direct-link",
+      "operation": "extract",
+      "input": {
+        "pages": 2,
+        "links": [
+          {
+            "target_is_output_page": true,
+            "target_page": 2
+          }
+        ],
+        "annotations": [
+          "/Link"
+        ],
+        "labels": [],
+        "form_fields": 0,
+        "attachments": [],
+        "named_destination_count": 0
+      },
+      "exit_code": 0,
+      "source_preserved": true,
+      "output": {
+        "pages": 1,
+        "links": [
+          {
+            "target_is_output_page": false,
+            "target_page": null
+          }
+        ],
+        "annotations": [
+          "/Link"
+        ],
+        "labels": [],
+        "form_fields": 0,
+        "attachments": [],
+        "named_destination_count": 0
+      },
+      "qpdf_check_exit": 0
+    },
+    {
+      "feature": "direct-link",
+      "operation": "reorder",
+      "input": {
+        "pages": 2,
+        "links": [
+          {
+            "target_is_output_page": true,
+            "target_page": 2
+          }
+        ],
+        "annotations": [
+          "/Link"
+        ],
+        "labels": [],
+        "form_fields": 0,
+        "attachments": [],
+        "named_destination_count": 0
+      },
+      "exit_code": 0,
+      "source_preserved": true,
+      "output": {
+        "pages": 2,
+        "links": [
+          {
+            "target_is_output_page": true,
+            "target_page": 1
+          }
+        ],
+        "annotations": [
+          "/Link"
+        ],
+        "labels": [],
+        "form_fields": 0,
+        "attachments": [],
+        "named_destination_count": 0
+      },
+      "qpdf_check_exit": 0
+    },
+    {
+      "feature": "annotation",
+      "operation": "replace",
+      "input": {
+        "pages": 2,
+        "links": [],
+        "annotations": [
+          "/Text"
+        ],
+        "labels": [],
+        "form_fields": 0,
+        "attachments": [],
+        "named_destination_count": 0
+      },
+      "exit_code": 0,
+      "source_preserved": true,
+      "output": {
+        "pages": 2,
+        "links": [],
+        "annotations": [
+          "/Text"
+        ],
+        "labels": [],
+        "form_fields": 0,
+        "attachments": [],
+        "named_destination_count": 0
+      },
+      "qpdf_check_exit": 0
+    },
+    {
+      "feature": "annotation",
+      "operation": "insert",
+      "input": {
+        "pages": 2,
+        "links": [],
+        "annotations": [
+          "/Text"
+        ],
+        "labels": [],
+        "form_fields": 0,
+        "attachments": [],
+        "named_destination_count": 0
+      },
+      "exit_code": 0,
+      "source_preserved": true,
+      "output": {
+        "pages": 3,
+        "links": [],
+        "annotations": [
+          "/Text"
+        ],
+        "labels": [],
+        "form_fields": 0,
+        "attachments": [],
+        "named_destination_count": 0
+      },
+      "qpdf_check_exit": 0
+    },
+    {
+      "feature": "annotation",
+      "operation": "merge",
+      "input": {
+        "pages": 2,
+        "links": [],
+        "annotations": [
+          "/Text"
+        ],
+        "labels": [],
+        "form_fields": 0,
+        "attachments": [],
+        "named_destination_count": 0
+      },
+      "exit_code": 0,
+      "source_preserved": true,
+      "output": {
+        "pages": 3,
+        "links": [],
+        "annotations": [
+          "/Text"
+        ],
+        "labels": [],
+        "form_fields": 0,
+        "attachments": [],
+        "named_destination_count": 0
+      },
+      "qpdf_check_exit": 0
+    },
+    {
+      "feature": "annotation",
+      "operation": "extract",
+      "input": {
+        "pages": 2,
+        "links": [],
+        "annotations": [
+          "/Text"
+        ],
+        "labels": [],
+        "form_fields": 0,
+        "attachments": [],
+        "named_destination_count": 0
+      },
+      "exit_code": 0,
+      "source_preserved": true,
+      "output": {
+        "pages": 1,
+        "links": [],
+        "annotations": [
+          "/Text"
+        ],
+        "labels": [],
+        "form_fields": 0,
+        "attachments": [],
+        "named_destination_count": 0
+      },
+      "qpdf_check_exit": 0
+    },
+    {
+      "feature": "annotation",
+      "operation": "reorder",
+      "input": {
+        "pages": 2,
+        "links": [],
+        "annotations": [
+          "/Text"
+        ],
+        "labels": [],
+        "form_fields": 0,
+        "attachments": [],
+        "named_destination_count": 0
+      },
+      "exit_code": 0,
+      "source_preserved": true,
+      "output": {
+        "pages": 2,
+        "links": [],
+        "annotations": [
+          "/Text"
+        ],
+        "labels": [],
+        "form_fields": 0,
+        "attachments": [],
+        "named_destination_count": 0
+      },
+      "qpdf_check_exit": 0
+    },
+    {
+      "feature": "labels",
+      "operation": "replace",
+      "input": {
+        "pages": 2,
+        "links": [],
+        "annotations": [],
+        "labels": [
+          {
+            "index": 0,
+            "label": {
+              "/S": "/r",
+              "/St": 1
+            }
+          },
+          {
+            "index": 1,
+            "label": {
+              "/S": "/D",
+              "/St": 10
+            }
+          }
+        ],
+        "form_fields": 0,
+        "attachments": [],
+        "named_destination_count": 0
+      },
+      "exit_code": 0,
+      "source_preserved": true,
+      "output": {
+        "pages": 2,
+        "links": [],
+        "annotations": [],
+        "labels": [
+          {
+            "index": 0,
+            "label": {
+              "/S": "/r",
+              "/St": 1
+            }
+          },
+          {
+            "index": 1,
+            "label": {
+              "/St": 2
+            }
+          }
+        ],
+        "form_fields": 0,
+        "attachments": [],
+        "named_destination_count": 0
+      },
+      "qpdf_check_exit": 0
+    },
+    {
+      "feature": "labels",
+      "operation": "insert",
+      "input": {
+        "pages": 2,
+        "links": [],
+        "annotations": [],
+        "labels": [
+          {
+            "index": 0,
+            "label": {
+              "/S": "/r",
+              "/St": 1
+            }
+          },
+          {
+            "index": 1,
+            "label": {
+              "/S": "/D",
+              "/St": 10
+            }
+          }
+        ],
+        "form_fields": 0,
+        "attachments": [],
+        "named_destination_count": 0
+      },
+      "exit_code": 0,
+      "source_preserved": true,
+      "output": {
+        "pages": 3,
+        "links": [],
+        "annotations": [],
+        "labels": [
+          {
+            "index": 0,
+            "label": {
+              "/S": "/r",
+              "/St": 1
+            }
+          },
+          {
+            "index": 1,
+            "label": {
+              "/St": 2
+            }
+          },
+          {
+            "index": 2,
+            "label": {
+              "/S": "/D",
+              "/St": 10
+            }
+          }
+        ],
+        "form_fields": 0,
+        "attachments": [],
+        "named_destination_count": 0
+      },
+      "qpdf_check_exit": 0
+    },
+    {
+      "feature": "labels",
+      "operation": "merge",
+      "input": {
+        "pages": 2,
+        "links": [],
+        "annotations": [],
+        "labels": [
+          {
+            "index": 0,
+            "label": {
+              "/S": "/r",
+              "/St": 1
+            }
+          },
+          {
+            "index": 1,
+            "label": {
+              "/S": "/D",
+              "/St": 10
+            }
+          }
+        ],
+        "form_fields": 0,
+        "attachments": [],
+        "named_destination_count": 0
+      },
+      "exit_code": 0,
+      "source_preserved": true,
+      "output": {
+        "pages": 3,
+        "links": [],
+        "annotations": [],
+        "labels": [
+          {
+            "index": 0,
+            "label": {
+              "/St": 1
+            }
+          },
+          {
+            "index": 1,
+            "label": {
+              "/S": "/r",
+              "/St": 1
+            }
+          },
+          {
+            "index": 2,
+            "label": {
+              "/S": "/D",
+              "/St": 10
+            }
+          }
+        ],
+        "form_fields": 0,
+        "attachments": [],
+        "named_destination_count": 0
+      },
+      "qpdf_check_exit": 0
+    },
+    {
+      "feature": "labels",
+      "operation": "extract",
+      "input": {
+        "pages": 2,
+        "links": [],
+        "annotations": [],
+        "labels": [
+          {
+            "index": 0,
+            "label": {
+              "/S": "/r",
+              "/St": 1
+            }
+          },
+          {
+            "index": 1,
+            "label": {
+              "/S": "/D",
+              "/St": 10
+            }
+          }
+        ],
+        "form_fields": 0,
+        "attachments": [],
+        "named_destination_count": 0
+      },
+      "exit_code": 0,
+      "source_preserved": true,
+      "output": {
+        "pages": 1,
+        "links": [],
+        "annotations": [],
+        "labels": [
+          {
+            "index": 0,
+            "label": {
+              "/S": "/r",
+              "/St": 1
+            }
+          }
+        ],
+        "form_fields": 0,
+        "attachments": [],
+        "named_destination_count": 0
+      },
+      "qpdf_check_exit": 0
+    },
+    {
+      "feature": "labels",
+      "operation": "reorder",
+      "input": {
+        "pages": 2,
+        "links": [],
+        "annotations": [],
+        "labels": [
+          {
+            "index": 0,
+            "label": {
+              "/S": "/r",
+              "/St": 1
+            }
+          },
+          {
+            "index": 1,
+            "label": {
+              "/S": "/D",
+              "/St": 10
+            }
+          }
+        ],
+        "form_fields": 0,
+        "attachments": [],
+        "named_destination_count": 0
+      },
+      "exit_code": 0,
+      "source_preserved": true,
+      "output": {
+        "pages": 2,
+        "links": [],
+        "annotations": [],
+        "labels": [
+          {
+            "index": 0,
+            "label": {
+              "/S": "/D",
+              "/St": 10
+            }
+          },
+          {
+            "index": 1,
+            "label": {
+              "/S": "/r",
+              "/St": 1
+            }
+          }
+        ],
+        "form_fields": 0,
+        "attachments": [],
+        "named_destination_count": 0
+      },
+      "qpdf_check_exit": 0
+    },
+    {
+      "feature": "form",
+      "operation": "replace",
+      "input": {
+        "pages": 2,
+        "links": [],
+        "annotations": [
+          "/Widget"
+        ],
+        "labels": [],
+        "form_fields": 1,
+        "attachments": [],
+        "named_destination_count": 0
+      },
+      "exit_code": 0,
+      "source_preserved": true,
+      "output": {
+        "pages": 2,
+        "links": [],
+        "annotations": [
+          "/Widget"
+        ],
+        "labels": [],
+        "form_fields": 1,
+        "attachments": [],
+        "named_destination_count": 0
+      },
+      "qpdf_check_exit": 0
+    },
+    {
+      "feature": "form",
+      "operation": "insert",
+      "input": {
+        "pages": 2,
+        "links": [],
+        "annotations": [
+          "/Widget"
+        ],
+        "labels": [],
+        "form_fields": 1,
+        "attachments": [],
+        "named_destination_count": 0
+      },
+      "exit_code": 0,
+      "source_preserved": true,
+      "output": {
+        "pages": 3,
+        "links": [],
+        "annotations": [
+          "/Widget"
+        ],
+        "labels": [],
+        "form_fields": 1,
+        "attachments": [],
+        "named_destination_count": 0
+      },
+      "qpdf_check_exit": 0
+    },
+    {
+      "feature": "form",
+      "operation": "merge",
+      "input": {
+        "pages": 2,
+        "links": [],
+        "annotations": [
+          "/Widget"
+        ],
+        "labels": [],
+        "form_fields": 1,
+        "attachments": [],
+        "named_destination_count": 0
+      },
+      "exit_code": 0,
+      "source_preserved": true,
+      "output": {
+        "pages": 3,
+        "links": [],
+        "annotations": [
+          "/Widget"
+        ],
+        "labels": [],
+        "form_fields": 1,
+        "attachments": [],
+        "named_destination_count": 0
+      },
+      "qpdf_check_exit": 0
+    },
+    {
+      "feature": "form",
+      "operation": "extract",
+      "input": {
+        "pages": 2,
+        "links": [],
+        "annotations": [
+          "/Widget"
+        ],
+        "labels": [],
+        "form_fields": 1,
+        "attachments": [],
+        "named_destination_count": 0
+      },
+      "exit_code": 0,
+      "source_preserved": true,
+      "output": {
+        "pages": 1,
+        "links": [],
+        "annotations": [
+          "/Widget"
+        ],
+        "labels": [],
+        "form_fields": 1,
+        "attachments": [],
+        "named_destination_count": 0
+      },
+      "qpdf_check_exit": 0
+    },
+    {
+      "feature": "form",
+      "operation": "reorder",
+      "input": {
+        "pages": 2,
+        "links": [],
+        "annotations": [
+          "/Widget"
+        ],
+        "labels": [],
+        "form_fields": 1,
+        "attachments": [],
+        "named_destination_count": 0
+      },
+      "exit_code": 0,
+      "source_preserved": true,
+      "output": {
+        "pages": 2,
+        "links": [],
+        "annotations": [
+          "/Widget"
+        ],
+        "labels": [],
+        "form_fields": 1,
+        "attachments": [],
+        "named_destination_count": 0
+      },
+      "qpdf_check_exit": 0
+    },
+    {
+      "feature": "attachment",
+      "operation": "replace",
+      "input": {
+        "pages": 2,
+        "links": [],
+        "annotations": [],
+        "labels": [],
+        "form_fields": 0,
+        "attachments": [
+          "fixture.txt"
+        ],
+        "named_destination_count": 0
+      },
+      "exit_code": 0,
+      "source_preserved": true,
+      "output": {
+        "pages": 2,
+        "links": [],
+        "annotations": [],
+        "labels": [],
+        "form_fields": 0,
+        "attachments": [
+          "fixture.txt"
+        ],
+        "named_destination_count": 0
+      },
+      "qpdf_check_exit": 0
+    },
+    {
+      "feature": "attachment",
+      "operation": "insert",
+      "input": {
+        "pages": 2,
+        "links": [],
+        "annotations": [],
+        "labels": [],
+        "form_fields": 0,
+        "attachments": [
+          "fixture.txt"
+        ],
+        "named_destination_count": 0
+      },
+      "exit_code": 0,
+      "source_preserved": true,
+      "output": {
+        "pages": 3,
+        "links": [],
+        "annotations": [],
+        "labels": [],
+        "form_fields": 0,
+        "attachments": [
+          "fixture.txt"
+        ],
+        "named_destination_count": 0
+      },
+      "qpdf_check_exit": 0
+    },
+    {
+      "feature": "attachment",
+      "operation": "merge",
+      "input": {
+        "pages": 2,
+        "links": [],
+        "annotations": [],
+        "labels": [],
+        "form_fields": 0,
+        "attachments": [
+          "fixture.txt"
+        ],
+        "named_destination_count": 0
+      },
+      "exit_code": 0,
+      "source_preserved": true,
+      "output": {
+        "pages": 3,
+        "links": [],
+        "annotations": [],
+        "labels": [],
+        "form_fields": 0,
+        "attachments": [],
+        "named_destination_count": 0
+      },
+      "qpdf_check_exit": 0
+    },
+    {
+      "feature": "attachment",
+      "operation": "extract",
+      "input": {
+        "pages": 2,
+        "links": [],
+        "annotations": [],
+        "labels": [],
+        "form_fields": 0,
+        "attachments": [
+          "fixture.txt"
+        ],
+        "named_destination_count": 0
+      },
+      "exit_code": 0,
+      "source_preserved": true,
+      "output": {
+        "pages": 1,
+        "links": [],
+        "annotations": [],
+        "labels": [],
+        "form_fields": 0,
+        "attachments": [],
+        "named_destination_count": 0
+      },
+      "qpdf_check_exit": 0
+    },
+    {
+      "feature": "attachment",
+      "operation": "reorder",
+      "input": {
+        "pages": 2,
+        "links": [],
+        "annotations": [],
+        "labels": [],
+        "form_fields": 0,
+        "attachments": [
+          "fixture.txt"
+        ],
+        "named_destination_count": 0
+      },
+      "exit_code": 0,
+      "source_preserved": true,
+      "output": {
+        "pages": 2,
+        "links": [],
+        "annotations": [],
+        "labels": [],
+        "form_fields": 0,
+        "attachments": [
+          "fixture.txt"
+        ],
+        "named_destination_count": 0
+      },
+      "qpdf_check_exit": 0
+    }
+  ],
+  "status": "BASELINE_RECORDED_NOT_FEATURE_ACCEPTANCE"
+}

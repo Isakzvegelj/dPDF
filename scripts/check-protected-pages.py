@@ -36,6 +36,7 @@ def main():
     args = parser.parse_args()
     binary, pdfium, qpdf = (str(path.resolve()) for path in (args.binary, args.pdfium, args.qpdf))
     sample, private = module('sample', 'make-sample.py'), module('private', 'private-display.py')
+    metadata = module('metadata', 'reproduce-page-metadata.py')
     with tempfile.TemporaryDirectory(prefix='dpdf-protected-pages-') as directory:
         root = Path(directory)
         primary, plain, mutation = (root / name for name in ('primary.pdf', 'secondary.pdf', 'mutation.pdf'))
@@ -48,13 +49,13 @@ def main():
         def run(command, **kwargs):
             return subprocess.run(command, capture_output=True, check=True, timeout=60, **kwargs)
 
-        def encrypted(name, bits=256, user=password):
+        def encrypted(name, bits=256, user=password, source=plain):
             path = root / name
             job = root / 'private-job.json'
-            # mkstemp creates private mode before any credential is written.
+            # Create private mode before any fixture credential is written.
             fd = os.open(job, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
             with os.fdopen(fd, 'w', encoding='utf-8') as stream:
-                json.dump({'inputFile': str(plain), 'outputFile': str(path), 'encrypt': {
+                json.dump({'inputFile': str(source), 'outputFile': str(path), 'encrypt': {
                     'userPassword': user, 'ownerPassword': owner,
                     f'{bits}bit': {'useAes': 'y'} if bits == 128 else {}}}, stream)
             try:
@@ -65,8 +66,14 @@ def main():
 
         locked = encrypted('protected.pdf')
         second = encrypted('second.pdf')
+        different_password = secrets.token_urlsafe(32)
+        different = encrypted('different.pdf', user=different_password)
+        credentials = [password, different_password, owner]
         legacy = encrypted('aes128.pdf', bits=128)
         empty = encrypted('empty-password.pdf', user='')
+        named = root / 'named-link.pdf'
+        named.write_bytes(metadata.fixture(sample, 'named-link'))
+        protected_named = encrypted('protected-named-link.pdf', source=named)
         oversized = root / 'over-budget.pdf'
         with oversized.open('wb') as stream:
             stream.write(b'%PDF-1.7\n')
@@ -82,6 +89,7 @@ def main():
             cases = [('replace', 'unlock', [locked], 1, 10),
                      ('insert', 'unlock', [locked], 1, 11),
                      ('merge', 'unlock', [locked, second], 2, 12),
+                     ('merge', 'unlock', [locked, different], 2, 12),
                      ('merge', 'unlock', [legacy], 1, 11),
                      ('merge', 'unlock', [empty], 0, 11),
                      ('merge', 'cancel-first', [locked], 1, None),
@@ -91,6 +99,8 @@ def main():
                      ('merge', 'queue', [locked], 1, 11),
                      ('merge', 'stale', [locked], 1, 11),
                      ('merge', 'budget', [oversized], 0, None),
+                     ('merge', 'destination-alias', [locked], 1, None),
+                     ('merge', 'compatibility', [protected_named], 1, None),
                      ('merge', 'alias', [locked], 1, 11)]
             for index, (operation, mode, inputs, prompts, expected_pages) in enumerate(cases):
                 case = root / f'case-{index}'
@@ -104,15 +114,18 @@ def main():
                            DPDF_SMOKE_PROTECTED_PAGES=mode, DPDF_SMOKE_PAGE_OPERATION=operation,
                            DPDF_SMOKE_PAGE_INPUTS=json.dumps(list(map(str, inputs))),
                            DPDF_SMOKE_PAGE_DESTINATION=str(destination), DPDF_SMOKE_PAGE_PASSWORD=password,
+                           DPDF_SMOKE_PAGE_PASSWORDS=json.dumps([different_password if path == different else password for path in inputs]),
                            DPDF_SMOKE_PAGE_PROMPTS=str(prompts), DPDF_SMOKE_PAGE_MUTATION=str(mutation),
                            DPDF_SMOKE_PAGE_QUEUED=str(second))
                 result = subprocess.run([binary, '--smoke-ui', str(primary)], env=env,
                                         capture_output=True, timeout=90)
                 transcript = result.stdout + result.stderr
-                assert password.encode() not in transcript and owner.encode() not in transcript, 'Credential in diagnostics'
+                assert all(value.encode() not in transcript for value in credentials), 'Credential in diagnostics'
                 if result.returncode:
                     raise RuntimeError(transcript.decode('utf-8', errors='replace'))
-                expected_message = ('snapshot budget refused' if mode == 'budget' else
+                expected_message = ('metadata refused after authentication' if mode == 'compatibility' else
+                                    'destination alias refused' if mode == 'destination-alias' else
+                                    'snapshot budget refused' if mode == 'budget' else
                                     'shutdown while awaiting' if mode == 'shutdown' else
                                     'whole operation cancelled' if expected_pages is None else
                                     'authenticated snapshots, wrong retry and publication verified')
@@ -120,7 +133,8 @@ def main():
                 for path, before in sources.items():
                     assert digest(path) == (digest(mutation) if mode == 'alias' and path == locked else before), 'Source changed unexpectedly'
                 if expected_pages is None:
-                    assert digest(destination) == previous, 'Cancelled/refused operation replaced output'
+                    expected_digest = sources[inputs[0]] if mode == 'destination-alias' else previous
+                    assert digest(destination) == expected_digest, 'Cancelled/refused operation replaced output'
                 else:
                     run([qpdf, '--check', str(destination)])
                     assert int(run([qpdf, '--show-npages', str(destination)]).stdout) == expected_pages
@@ -134,7 +148,7 @@ def main():
                     for path in folder.rglob('*'):
                         if path.is_file():
                             data = path.read_bytes()
-                            assert password.encode() not in data and owner.encode() not in data, 'Credential persisted in fixture state'
+                            assert all(value.encode() not in data for value in credentials), 'Credential persisted in fixture state'
                 print(f'PASS: protected secondary {operation}/{mode}, prompts={prompts}, original/destination safety', flush=True)
 
 

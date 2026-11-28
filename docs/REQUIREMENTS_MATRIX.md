@@ -187,7 +187,9 @@ Protected **secondary** PDFs in page assembly remain a T07 gap, separate from
 opening protected documents above. The [28 November exact-main baseline](planning/progress/T07-protected-inputs-2026-11-28.md)
 reproduces insert/replace/merge rejection with unchanged inputs and destination;
 unlocked controls pass. A password-continuation candidate and generated GUI
-lifecycle suite are now implemented; native/runtime/platform qualification is pending. This does not extend the existing R-PAGE or password acceptance.
+lifecycle suite are now implemented; native/runtime/platform qualification is pending. A [retained-link/attachment guard candidate](planning/progress/T07-compatibility-guard-2026-11-28.md)
+addresses reproduced metadata losses; native qualification and broader compatibility
+remain pending. This does not extend the existing R-PAGE or password acceptance.
 
 
 Portable-helper coverage preparation (14 November): R-PLAT-7's staging check now

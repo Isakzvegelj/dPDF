@@ -65,3 +65,28 @@ Local source format, diff, Python syntax and existing CI script contracts pass
 (25 tests, 4 platform skips). Native compile/Clippy/unit/runtime checks and
 experienced lifecycle review are still PENDING. No feature PASS, metadata
 compatibility acceptance, Windows delivery or task completion is claimed.
+
+## Metadata baseline (exact approved main)
+
+`scripts/reproduce-page-metadata.py` now retains 30 generated combinations of
+named/direct links, text annotations, page labels, a simple form and a catalog
+attachment across replace/insert/merge/extract/reorder. The [recorded baseline](T07-page-metadata-baseline-2026-11-28.json)
+uses the same verified main executable above. Every fixture/output passes qpdf
+structural checking and every source hash is unchanged. Five outputs nevertheless
+have a retained link whose target cannot resolve to an output page: named-link
+replace/merge/extract and direct-link replace/extract. Secondary merge and primary
+extract also drop the generated catalog attachment. Form/annotation/label presence
+in this small corpus is an observation, not semantic/viewer acceptance.
+
+Next bounded compatibility increment: clearly refuse edits that would lose catalog
+attachments or publish retained page links with unresolved/local targets outside
+the output page tree. Keep bookmark repair's current scope; do not claim general
+destination-tree, action-chain, form, annotation or page-label preservation.
+The complete compatibility contract and Scenario B remain open.
+
+The continuation corpus also now covers two inputs with **different** passwords
+and a destination changed into a hard link of the protected input while its
+prompt is open. The latter intentionally changes the generated destination before
+resumption, then requires refusal with that alias's bytes unchanged. Other
+cancellation cases preserve the original pre-existing destination. Both additions
+remain native-runtime PENDING until the final source is tested.
