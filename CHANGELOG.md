@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Refuse an image drawn inside and outside the generated secure-region probe.
+
 - Reject shared signature image resources in the generated secure-region probe.
 
 - Extend the generated secure-region probe to cover associated files, hidden

@@ -3,6 +3,7 @@
 use anyhow::{Context, Result, bail, ensure};
 use pdfium_render::prelude::*;
 use std::{
+    collections::HashSet,
     io::Write,
     marker::PhantomData,
     os::raw::{c_int, c_ulong, c_void},
@@ -15,6 +16,7 @@ const DEVICE_GRID: i32 = 1_000_000;
 const BLOCK_DPI: u32 = 400;
 
 const MAX_SAVED_BYTES: usize = 32 * 1024 * 1024;
+const MAX_IMAGE_COMPARISON_BYTES: usize = 32 * 1024 * 1024;
 
 struct Engine {
     api: Box<dyn PdfiumLibraryBindings>,
@@ -183,6 +185,8 @@ impl<'api, 'data> Document<'api, 'data> {
             ensure!((1..=4000).contains(&count), "REFUSED: invalid object count");
             let [left, bottom, right, top] = geometry.bounds;
             let mut selected = Vec::new();
+            let mut selected_images = Vec::new();
+            let mut retained_images = Vec::new();
             for index in 0..count {
                 let object = api.FPDFPage_GetObject(self.page, index);
                 ensure!(!object.is_null(), "REFUSED: missing page object");
@@ -224,10 +228,62 @@ impl<'api, 'data> Document<'api, 'data> {
                 if intersects {
                     selected.push(object);
                 }
+                if kind == 3 {
+                    if intersects {
+                        selected_images.push(object);
+                    } else {
+                        retained_images.push(object);
+                    }
+                }
             }
             ensure!(!selected.is_empty(), "REFUSED: empty block");
+            self.reject_reused_images(&selected_images, &retained_images)?;
             Ok(selected)
         }
+    }
+
+    fn reject_reused_images(
+        &self,
+        selected: &[FPDF_PAGEOBJECT],
+        retained: &[FPDF_PAGEOBJECT],
+    ) -> Result<()> {
+        if selected.is_empty() || retained.is_empty() {
+            return Ok(());
+        }
+        let mut budget = MAX_IMAGE_COMPARISON_BYTES;
+        // Inputs are live image objects on this page. Bound the total bytes and
+        // compare the exact encoded payloads before removing any objects.
+        let mut image_data = |object| unsafe {
+            let size = self
+                .api
+                .FPDFImageObj_GetImageDataRaw(object, ptr::null_mut(), 0);
+            let length = usize::try_from(size).context("REFUSED: invalid image data length")?;
+            ensure!(
+                (1..=budget).contains(&length),
+                "REFUSED: image ownership comparison exceeds its byte budget"
+            );
+            budget -= length;
+            let mut data = vec![0u8; length];
+            ensure!(
+                self.api
+                    .FPDFImageObj_GetImageDataRaw(object, data.as_mut_ptr().cast(), size)
+                    == size,
+                "REFUSED: image data did not match its reported size"
+            );
+            Ok(data)
+        };
+        let originals = selected
+            .iter()
+            .copied()
+            .map(&mut image_data)
+            .collect::<Result<HashSet<_>>>()?;
+        for image in retained.iter().copied() {
+            ensure!(
+                !originals.contains(&image_data(image)?),
+                "REFUSED: a selected image remains drawn outside the region"
+            );
+        }
+        Ok(())
     }
 
     fn bake(&self) -> Result<(Vec<u8>, Geometry, [i32; 2], usize)> {
@@ -513,7 +569,7 @@ fn require_basic_catalog(document: &serde_json::Value) -> Result<()> {
 // handling is qualified. Alias checks also reject content retained through known keys.
 fn preflight_graph(document: &serde_json::Value) -> Result<()> {
     use serde_json::Value;
-    use std::collections::{HashMap, HashSet};
+    use std::collections::HashMap;
     require_basic_catalog(document)?;
     let objects = document["qpdf"][1]
         .as_object()
@@ -756,6 +812,7 @@ fn fixture(case: &str) -> Result<Vec<u8>> {
                     | "shared-contents"
                     | "shared-image"
                     | "inherited-shared-image"
+                    | "same-page-image-reuse"
                     | "indirect-resources"
             ),
         "Choose a generated case 0..31 or a documented fixture"
@@ -787,6 +844,7 @@ fn fixture(case: &str) -> Result<Vec<u8>> {
         "text-clip"=>b"BT /F1 16 Tf 30 240 Td (OUTSIDE) Tj ET q BT /F1 20 Tf 100 100 Td 7 Tr (HIDDEN_CLIP) Tj ET 30 240 10 10 re f 100 80 100 50 re f Q".to_vec(),
         "path-clip"=>b"q 90 60 190 80 re W n 0 0 400 300 re f Q".to_vec(),
         "marked"=>[b"/Span << /ActualText (OUTSIDE BAKE_LABEL) >> BDC ".as_slice(),standard,b" EMC"].concat(),
+        "same-page-image-reuse"=>[standard.as_slice(),b"q 25 0 0 20 30 190 cm /Sig Do Q\n"].concat(),
         "hidden-layer"=>[standard.as_slice(),b"/OC /Hidden BDC BT /F1 10 Tf 100 80 Td (HIDDEN BLOCK LABEL) Tj ET EMC"].concat(),
         "form"=>b"q 1 0 0 1 100 80 cm /Fm Do Q".to_vec(),
         "empty"=>b"BT /F1 16 Tf 30 240 Td (OUTSIDE only) Tj ET".to_vec(),
