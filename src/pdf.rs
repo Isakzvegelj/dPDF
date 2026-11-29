@@ -1049,14 +1049,14 @@ pub fn start() -> Worker {
                     for generation in cancelled {
                         let state = page_pending.remove(&generation).unwrap();
                         state.request.cancel();
-                        let _ = responses.send(Event::ExportFinished(Err("Page export cancelled: document was closed".into())));
+                        let _ = responses.send(Event::ExportFinished(Ok(None)));
                     }
                     let cancelled: Vec<_> = overlay_pending.iter()
                         .filter(|(_, state)| state.request.id == id).map(|(generation, _)| *generation).collect();
                     for generation in cancelled {
                         let state = overlay_pending.remove(&generation).unwrap();
                         state.request.cancel();
-                        let _ = responses.send(Event::ExportFinished(Err("Export cancelled: document was closed".into())));
+                        let _ = responses.send(Event::ExportFinished(Ok(None)));
                     }
                     let cancelled: Vec<_> = working_pending.iter()
                         .filter(|(_, state)| state.request.id == id).map(|(generation, _)| *generation).collect();

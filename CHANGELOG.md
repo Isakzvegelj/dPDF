@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Report an export cancelled by closing its tab as a cancellation.
+
 - Record native review export checks for note edits made while an earlier copy is saving.
 
 - Refuse page edits that combine copies of the same review workspace and

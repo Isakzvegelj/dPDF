@@ -112,6 +112,10 @@ Independent qpdf checks verified both native notes, their matching review
 metadata and all 50 decoded page-content streams. Poppler extracted identical
 source text from both copies. The source PDF bytes were unchanged.
 
+In a separate run, closing the unsaved tab and confirming discard cancelled
+the held export. The original PDF was unchanged and there was no output,
+staged PDF or checkpoint for the discarded draft.
+
 Other independent editor and annotation combinations, Windows pointer/text
 and print input, physical queues and owner Scenario E remain open. Production
 baking independence remains a later qualification.

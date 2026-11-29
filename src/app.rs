@@ -2735,10 +2735,8 @@ impl Application {
                             );
                             self.open(ui, result.path);
                         }
-                        Ok(None) => ui.set_status("Page export cancelled".into()),
-                        Err(message) => {
-                            ui.set_status(format!("Page export failed: {message}").into())
-                        }
+                        Ok(None) => ui.set_status("Export cancelled".into()),
+                        Err(message) => ui.set_status(format!("Export failed: {message}").into()),
                     }
                 }
                 Event::PrintFinished(result) => {
