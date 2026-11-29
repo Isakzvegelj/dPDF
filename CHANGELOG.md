@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Keep the pending visual mark when Review Export is requested before placement.
+  The reader asks the user to place the mark or cancel placement before saving.
+
 - Exclude NASM preassembled regression golden files from the paired PDFium source
   candidate; retain assembly inputs/notices and record removed-file hashes.
 
