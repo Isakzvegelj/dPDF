@@ -98,3 +98,16 @@ the existing GDI path pending measured native results and review.
 Local checks exercise report validation and existing dialog contracts.
 Physical spool measurements, sheet timings and the optimization decision
 remain open.
+
+## Remember the printer used by the native dialog
+
+On the previous candidate, a generated document sent to a nondefault queue
+in an isolated two-queue CUPS desktop was received once at the chosen queue.
+The next native dialog selected the system default again and the preference
+still had no saved printer.
+
+The native helpers now return the chosen device after a successful submission.
+The reader remembers the device for the next job when the printer preference
+still matches the value used to open the dialog. File output, cancellation and
+errors leave that preference alone. Windows desktop and physical printer
+qualification remain open.

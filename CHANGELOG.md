@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Remember the printer used for a successful native print job. Keep the saved
+  printer when a job is cancelled or printed to a file.
+
 - Make hosted Windows candidate packages from the executable that passed application checks.
 
 - Keep status messages readable when the active review revision has a long name.
