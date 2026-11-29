@@ -164,7 +164,7 @@ jobs:
           pattern: dpdf-windows-*
           path: dist
           merge-multiple: true
-      - name: Attach to the development-preview release
+      - name: Attach to the verified release
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release_ref || github.ref_name }}
@@ -174,7 +174,7 @@ jobs:
           (cd dist && sha256sum -c SHA256SUMS.txt)
           for attempt in $(seq 1 30); do
             gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 && break
-            [ "$attempt" -eq 30 ] && { echo "Release $RELEASE_TAG was not created by the preview publisher" >&2; exit 1; }
+            [ "$attempt" -eq 30 ] && { echo "Release $RELEASE_TAG was not created by the release publisher" >&2; exit 1; }
             sleep 20
           done
           python3 - <<'PYCODE'

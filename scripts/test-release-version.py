@@ -96,6 +96,25 @@ class ReleaseVersionTests(unittest.TestCase):
         manifest = json.loads((self.root / 'release.json').read_text())
         self.assertEqual(manifest['tag'], 'v0.1.1')
 
+    def test_stable_intent_uses_standard_and_retains_channel_on_resume(self):
+        if INTEGRATION_POLICY is None:
+            self.preflight.return_value = 'v0.2.0\n'
+        view = release.prepare('stable')
+        self.assertEqual(view['tag'], 'v0.2.0')
+        self.assertEqual(view['channel'], 'stable')
+        self.assertEqual(release.prepare('stable'), view)
+        with self.assertRaisesRegex(ValueError, 'requested intent'):
+            release.prepare('patch')
+        notes = (self.root / view['notes']).read_text()
+        self.assertTrue(notes.startswith('# dPDF v0.2.0 — stable'))
+        self.assertNotIn('remains reserved', notes)
+        self.assertIn('Current version: 0.2.0 — stable.', (self.root / 'README.md').read_text())
+        self.assertIn('## 0.2.0 - ', (self.root / 'CHANGELOG.md').read_text())
+        manifest = self.root / 'release.json'
+        manifest.write_text(json.dumps(dict(view, channel='development-preview')))
+        with self.assertRaisesRegex(ValueError, 'channel mismatch'):
+            release.verify('v0.2.0')
+
     def snapshot(self):
         return {str(path.relative_to(self.root)): path.read_bytes()
                 for path in self.root.rglob('*') if path.is_file()}

@@ -44,8 +44,7 @@ Requires:       hicolor-icon-theme
 %description
 dPDF is a native PDF workspace with fast viewing, printing, tabs, search,
 page replacement and assembly, visual signatures and independent review remarks.
-This is a development preview, not a qualified stable milestone. Secure signature
-block production export remains disabled. dPDF-owned source is Apache-2.0;
+Secure signature block production export remains disabled. dPDF-owned source is Apache-2.0;
 Slint uses its GPL-3.0-only option for this open-source application distribution.
 
 %prep

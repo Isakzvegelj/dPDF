@@ -6,6 +6,8 @@ import os
 from pathlib import Path
 import re
 
+from release_channel import is_release_tag
+
 
 def read(path):
     return json.loads(path.read_text()) if path.is_file() else None
@@ -33,16 +35,16 @@ def sync(path, pages, publications):
         checkpoint = read(path)
         target = checkpoint['target']
         tag, commit = target['tag'], target['source_commit']
-        if target.get('frozen') is not True or not re.fullmatch(r'v0\.1\.\d{1,2}', tag) \
+        if target.get('frozen') is not True or not is_release_tag(tag) \
                 or not re.fullmatch(r'[a-f0-9]{40}', commit):
-            raise ValueError('A frozen existing-preview target is required')
+            raise ValueError('A frozen existing release target is required')
         milestones = checkpoint['milestones']
         for name in ('CODE_READY', 'TAGGED'):
             if milestones[name].get('source_commit') != commit:
                 raise ValueError('Checkpoint source milestones differ from the frozen target')
         backfill_ready = True
         for previous_tag, row in checkpoint.get('backfill', {}).items():
-            if not re.fullmatch(r'v0\.1\.\d{1,2}', previous_tag) \
+            if not is_release_tag(previous_tag) \
                     or not re.fullmatch(r'[a-f0-9]{40}', row['source_commit']):
                 raise ValueError('Invalid backfill identity')
             receipt = page_receipt(pages, previous_tag, row['source_commit'])
