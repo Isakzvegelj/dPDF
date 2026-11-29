@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Report Linux print-to-file destination rejections without implying that a job was queued.
+
 - Retry unsaved draft recovery after a storage failure without requiring another edit.
 
 - Clarify that draft recovery restores unsaved edits from a local snapshot.
