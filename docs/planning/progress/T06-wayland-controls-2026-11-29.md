@@ -69,17 +69,35 @@ result.
 
 ## Mixed-scale Wayland regression
 
-The verified main binary was moved from a native 2× Weston output to a native
-1× output with page 2 active. The title and page stayed selected. Toolbar and
-sidebar pixels from the prior scale remained visible after the move settled.
-The protocol trace confirms both output scales, the window leaving the
-2× output, and new 1180×800 buffers replacing 2360×1600 buffers.
+The verified main binary and the installed Fedora v0.1.54 RPM both left stale
+toolbar and sidebar pixels after moving the reader between native 1× and 2×
+Weston outputs. The title and page 2 stayed selected. The protocol trace
+confirmed both output changes and buffer dimensions of 1180×800 and 2360×1600.
 
 Softbuffer 0.4.8 recreated the Wayland buffer at the new dimensions and
-retained its age. Slint uses that age to choose partial paint. The local patch
-resets the age each time a Wayland buffer is resized so the new pixel layout
-gets a full repaint. Hosted builds and replay of both move directions remain
-pending for the patched source.
+retained its age. Slint uses that age to choose partial paint. The patch
+resets the age when the size changes so the new pixel layout gets a full
+repaint.
+
+On the patched build, both native output moves passed. The table shows the
+fraction of window pixels that changed after switching the theme away and
+back to force a repaint. The control threshold was 0.50%. Page 2 stayed
+selected and the input PDFs remained byte-identical on all three builds.
+
+| Verified runtime | Stationary at 2× | 2× to 1× | 1× to 2× |
+| --- | ---: | ---: | ---: |
+| Fedora v0.1.54 (`e06b05b`) | 0.196% | 22.436% | 12.513% |
+| Approved main (`a01be80`) | 0.196% | 22.418% | 12.006% |
+| Patched candidate (`c7f2017`) | 0.196% | 0.176% | 0.176% |
+
+[Hosted run 46207882387](https://github.com/w3fans/dPDF/actions/runs/46207882387)
+passed 38 Linux and 20 Windows checks and the Rust 1.92 source checks on both
+platforms. The Linux artifact (15289206909, merge tree
+`2a1cbf2a32fd6aa958334aa1c3999dbb60ca8cd9`) provided the executable with SHA-256
+`c44f1a81450840488e80b0663f2516922a5f5e12a818d2d0b62550056ed2af0f`.
+That binary passed both output moves, native Nautilus hover cancellation
+and two-file drop, keyboard tab switching and the initialized Mutter reader
+and clipboard checks at 1×, 1.5× and 2×.
 
 ## Remaining T06 acceptance
 
