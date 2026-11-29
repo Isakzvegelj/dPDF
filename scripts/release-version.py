@@ -58,7 +58,8 @@ def prepare():
             raise ValueError('Pending preview does not match the package version')
         return verify()
     current = version()
-    policy = ROOT / 'ops/release-policy.json'
+    installed_policy = ROOT / '.agents/release-policy.yaml'
+    policy = installed_policy if installed_policy.is_file() else ROOT / 'ops/release-policy.json'
     target = subprocess.check_output([str(ROOT / 'release.sh'), 'preflight', 'patch', current,
                                      str(policy), str(ROOT)], text=True).strip()
     subprocess.run([str(ROOT / 'release.sh'), 'validate-result', 'patch', current, target, str(policy)], check=True)
