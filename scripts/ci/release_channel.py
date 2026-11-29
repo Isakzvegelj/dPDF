@@ -13,7 +13,7 @@ def release_channel(version):
 
 
 def tag_channel(tag):
-    if not tag.startswith('v'):
+    if not isinstance(tag, str) or not tag.startswith('v'):
         raise ValueError('Release identity requires an existing version tag')
     return release_channel(tag[1:])
 
