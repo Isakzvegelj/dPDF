@@ -240,33 +240,62 @@ impl PreparedExport {
         let input = scratch.path().join("source.pdf");
         std::fs::write(&input, original.bytes.as_slice())?;
         let source = assembly::inspect_metadata_cancellable(&input, cancel)?;
-        let mut overlays = Vec::new();
-        for ((source, page), unit) in sources.zip(self.replacements).zip(self.units) {
+        let pages = source["pages"]
+            .as_array()
+            .context("Missing source pages")?
+            .len();
+        let mut selection = vec![serde_json::json!({"file": ".", "range": "1-z"})];
+        for (source, page) in sources.zip(self.replacements.iter()) {
             crate::background_jobs::check_cancelled(cancel)?;
             let path = scratch.path().join(format!("marks-{page}.pdf"));
-            let bytes = crate::pdf_units::set_image_page_unit_cancellable(
-                Arc::unwrap_or_clone(source.bytes),
-                unit,
-                cancel,
-            )?;
-            std::fs::write(&path, bytes)?;
-            overlays.push(serde_json::json!({"file": assembly::path_string(&path)?, "to": (page + 1).to_string()}));
+            std::fs::write(&path, source.bytes.as_slice())?;
+            selection
+                .push(serde_json::json!({"file": assembly::path_string(&path)?, "range": "1"}));
         }
         let job_path = scratch.path().join("overlay.json");
-        let job = serde_json::json!({
-            "inputFile": assembly::path_string(&input)?,
-            "outputFile": assembly::path_string(staged.path())?,
-            "streamData": "preserve", "objectStreams": "preserve", "overlay": overlays,
-        });
-        std::fs::write(&job_path, serde_json::to_vec(&job)?)?;
         let qpdf = assembly::qpdf_executable();
-        assembly::run_qpdf_cancellable(
-            Command::new(&qpdf).arg(format!(
-                "--job-json-file={}",
-                assembly::path_string(&job_path)?
-            )),
-            "Overlay marks onto existing layered pages",
+        let select = |input: &Path, output: &Path, pages: Vec<serde_json::Value>| -> Result<()> {
+            let job = serde_json::json!({
+                "inputFile": assembly::path_string(input)?,
+                "outputFile": assembly::path_string(output)?,
+                "streamData": "preserve", "objectStreams": "disable", "pages": pages,
+            });
+            std::fs::write(&job_path, serde_json::to_vec(&job)?)?;
+            assembly::run_qpdf_cancellable(
+                Command::new(&qpdf).arg(format!(
+                    "--job-json-file={}",
+                    assembly::path_string(&job_path)?
+                )),
+                "Stage pages for layered mark export",
+                cancel,
+            )?;
+            Ok(())
+        };
+        // Copy the mark resources into the same object table, append a mark
+        // invocation to each original page, then omit the companion pages.
+        let joined = scratch.path().join("joined.pdf");
+        select(&input, &joined, selection)?;
+        let document = assembly::inspect_metadata_cancellable(&joined, cancel)?;
+        let changes = crate::page_compatibility::attach_layered_marks(
+            &document,
+            &joined,
+            scratch.path(),
+            pages,
+            &self.replacements,
             cancel,
+        )?;
+        assembly::rewrite_metadata(
+            &joined,
+            scratch.path(),
+            changes,
+            "Attach layered page marks",
+            "preserve",
+            cancel,
+        )?;
+        select(
+            &joined,
+            staged.path(),
+            vec![serde_json::json!({"file": ".", "range": format!("1-{pages}")})],
         )?;
         assembly::run_qpdf_cancellable(
             Command::new(&qpdf)
@@ -276,10 +305,6 @@ impl PreparedExport {
             cancel,
         )?;
         let output = assembly::inspect_metadata_cancellable(staged.path(), cancel)?;
-        let pages = source["pages"]
-            .as_array()
-            .context("Missing source pages")?
-            .len();
         ensure!(
             output["pages"].as_array().map(Vec::len) == Some(pages),
             "Mark export changed the page count"
@@ -449,22 +474,15 @@ pub(crate) fn prepare_with_metadata(
         let mut edited = pdfium.create_new_pdf()?;
         let original_page = document.pages().get(index as i32)?;
         if layered {
-            let media = original_page.boundaries().media()?.bounds;
+            let boundaries = original_page.boundaries();
+            let media = boundaries
+                .media()
+                .or_else(|_| boundaries.bounding())?
+                .bounds;
             let mut page = edited
                 .pages_mut()
                 .create_page_at_start(PdfPagePaperSize::Custom(media.width(), media.height()))?;
             page.boundaries_mut().set_media(media)?;
-            for kind in [
-                PdfPageBoundaryBoxType::Crop,
-                PdfPageBoundaryBoxType::Trim,
-                PdfPageBoundaryBoxType::Bleed,
-                PdfPageBoundaryBoxType::Art,
-            ] {
-                if let Ok(bounds) = original_page.boundaries().get(kind) {
-                    page.boundaries_mut().set(kind, bounds.bounds)?;
-                }
-            }
-            page.set_rotation(original_page.rotation()?);
         } else {
             edited
                 .pages_mut()

@@ -130,7 +130,7 @@ def main():
                 for rotation in (0, 90, 180, 270):
                     source = folder / 'optional-content.pdf'
                     source.write_bytes(compatibility.layered_pdf(fixtures.sample, alternate=True, rotation=rotation,
-                                                             cropped=cropped, unit=unit))
+                                                                cropped=cropped, unit=unit, inherited_boxes=rotation == 90))
                     saved_input = source.read_bytes()
                     before = raster(source, 1)
                     untouched = raster(source, 2)
@@ -157,6 +157,10 @@ def main():
                             assert pixels[lo:hi] == before[2][lo:hi], (unit, cropped, rotation, y, start, end)
                     assert raster(output, 2) == untouched and streams(output)[1] == untouched_streams
                     assert source.read_bytes() == saved_input
+        second = copy.deepcopy(placed)
+        second['page'] = 2
+        export([placed, second], source)
+        assert raster(output, 1) == raster(output, 2)
         print('PASS: marks on layered pages preserve hidden content, physical position and untouched pages', flush=True)
 
         another = copy.deepcopy(mark)

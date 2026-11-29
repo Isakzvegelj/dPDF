@@ -142,6 +142,17 @@ pub(crate) fn verify_optional_content(
     layers::verify_preserved(source, output, cancel)
 }
 
+pub(crate) fn attach_layered_marks(
+    document: &Value,
+    input: &Path,
+    scratch: &Path,
+    original_pages: usize,
+    marked: &[usize],
+    cancel: Option<&AtomicBool>,
+) -> Result<Map<String, Value>> {
+    layers::attach_marks(document, input, scratch, original_pages, marked, cancel)
+}
+
 fn refuse_xfa(document: &Value) -> Result<()> {
     let Some(form) = catalog(document)?
         .get("/AcroForm")

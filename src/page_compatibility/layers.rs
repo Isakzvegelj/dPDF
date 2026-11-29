@@ -1,11 +1,16 @@
 //! Keep document-level optional content settings with their page references.
 use super::{Graph, catalog_key, is_reference, page_at, page_inventory, page_reference};
-use crate::{assembly::rewrite_metadata, pages::PagePlan};
+use crate::{
+    assembly::{path_string, qpdf_executable, rewrite_metadata, run_qpdf_cancellable},
+    pages::PagePlan,
+};
 use anyhow::{Context, Result, ensure};
 use serde_json::{Map, Value, json};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
+    io::Write,
     path::Path,
+    process::Command,
     sync::atomic::AtomicBool,
 };
 
@@ -90,6 +95,136 @@ pub(super) fn verify_preserved(
         "Mark export changed the original PDF layer configuration; originals and existing output preserved"
     );
     Ok(())
+}
+
+pub(super) fn attach_marks(
+    document: &Value,
+    input: &Path,
+    scratch: &Path,
+    original_pages: usize,
+    marked: &[usize],
+    cancel: Option<&AtomicBool>,
+) -> Result<Map<String, Value>> {
+    let pages = page_inventory(document)?;
+    ensure!(
+        pages.len() == original_pages + marked.len(),
+        "Missing companion mark pages"
+    );
+    let last = document["qpdf"][0]["maxobjectid"]
+        .as_u64()
+        .context("Missing PDF object counter")?;
+    ensure!(
+        last <= u64::from(u32::MAX) - 1 - 2 * marked.len() as u64,
+        "Too many PDF objects for mark export"
+    );
+    let prefix = format!("{} 0 R", last + 1);
+    let file = scratch.join("mark-prefix.txt");
+    std::fs::write(&file, b"q\n")?;
+    let mut changes = Map::from_iter([(
+        format!("obj:{prefix}"),
+        json!({"stream": {"dict": {}, "datafile": path_string(&file)?}}),
+    )]);
+    let mut graph = Graph::new(document, cancel)?;
+    for (index, &target) in marked.iter().enumerate() {
+        graph.step(0)?;
+        let target_key = page_key(document, target)?;
+        let mark_key = page_key(document, original_pages + index)?;
+        let target_page = &graph.objects[&target_key]["value"];
+        let mark_page = &graph.objects[&mark_key]["value"];
+        let resource_value = graph.resolve(&target_page["/Resources"])?;
+        let mut resources = optional_dictionary(resource_value)?;
+        let mut xobjects = optional_dictionary(graph.resolve(&resource_value["/XObject"])?)?;
+        let name = (1..)
+            .map(|index| format!("/dPDFMark{index}"))
+            .find(|name| !xobjects.contains_key(name))
+            .unwrap();
+        let form = Map::from_iter([
+            ("/Type".into(), json!("/XObject")),
+            ("/Subtype".into(), json!("/Form")),
+            (
+                "/BBox".into(),
+                graph.resolve(&mark_page["/MediaBox"])?.clone(),
+            ),
+            (
+                "/Resources".into(),
+                json!(optional_dictionary(
+                    graph.resolve(&mark_page["/Resources"])?
+                )?),
+            ),
+        ]);
+        let mark_streams = array(&mut graph, &pages[original_pages + index]["contents"])?;
+        let form_ref = if let [stream] = mark_streams {
+            let reference = stream_reference(stream)?;
+            let original = graph.objects[format!("obj:{reference}")]["stream"]["dict"]
+                .as_object()
+                .context("Missing mark content stream")?;
+            let mut dictionary = original.clone();
+            dictionary.extend(form);
+            changes.insert(
+                format!("obj:{reference}"),
+                json!({"stream": {"dict": dictionary}}),
+            );
+            reference.to_owned()
+        } else {
+            ensure!(!mark_streams.is_empty(), "Missing rendered mark contents");
+            let file = scratch.join(format!("mark-form-{index}.txt"));
+            let mut data = std::fs::File::create(&file)?;
+            for stream in mark_streams {
+                let reference = stream_reference(stream)?;
+                let object = reference.trim_end_matches(" R").replace(' ', ",");
+                let output = run_qpdf_cancellable(
+                    Command::new(qpdf_executable())
+                        .arg(format!("--show-object={object}"))
+                        .arg("--filtered-stream-data")
+                        .arg(path_string(input)?.as_ref()),
+                    "Read rendered mark contents",
+                    cancel,
+                )?;
+                data.write_all(&output.stdout)?;
+                data.write_all(b"\n")?;
+            }
+            let reference = format!("{} 0 R", last + 2 + 2 * index as u64);
+            changes.insert(
+                format!("obj:{reference}"),
+                json!({"stream": {"dict": form,"datafile": path_string(&file)?}}),
+            );
+            reference
+        };
+        xobjects.insert(name.clone(), json!(form_ref));
+        resources.insert("/XObject".into(), json!(xobjects));
+        let suffix = format!("{} 0 R", last + 3 + 2 * index as u64);
+        let file = scratch.join(format!("mark-suffix-{index}.txt"));
+        std::fs::write(&file, format!("\nQ\nq\n{name} Do\nQ\n"))?;
+        changes.insert(
+            format!("obj:{suffix}"),
+            json!({"stream": {"dict": {}, "datafile": path_string(&file)?}}),
+        );
+        let mut contents = vec![json!(prefix)];
+        contents.extend_from_slice(array(&mut graph, &pages[target]["contents"])?);
+        contents.push(json!(suffix));
+        let mut page = target_page.clone();
+        page["/Contents"] = json!(contents);
+        page["/Resources"] = json!(resources);
+        changes.insert(target_key, json!({"value": page}));
+    }
+    Ok(changes)
+}
+
+fn optional_dictionary(value: &Value) -> Result<Map<String, Value>> {
+    if value.is_null() {
+        return Ok(Map::new());
+    }
+    value
+        .as_object()
+        .cloned()
+        .context("Invalid PDF resource dictionary")
+}
+
+fn stream_reference(value: &Value) -> Result<&str> {
+    value
+        .as_str()
+        .filter(|text| is_reference(text))
+        .context("Invalid mark content reference")
 }
 
 fn page_key(document: &Value, index: usize) -> Result<String> {
