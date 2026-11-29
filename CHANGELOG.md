@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Verify rendered signature and stamp size in Firefox and Papers PDF printing.
+
 - Show a selection prompt in the mark library until an asset is loaded.
 
 - Preserve primary catalog associated files and refuse page edits that would
