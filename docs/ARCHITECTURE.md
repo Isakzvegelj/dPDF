@@ -344,9 +344,11 @@ and quad points; a catalog string stores versioned revision/filter metadata,
 including empty revision sets. qpdf's [partial JSON object updates](https://qpdf.readthedocs.io/en/stable/json.html)
 modify annotation/catalog dictionaries while preserving page content streams.
 Retained comment references stay stable so popup/reply links survive. Removal
-retires owned threads and nulls their dictionaries, while unrelated annotations
-remain. Metadata reads synchronize native text, position and deletion; duplicate
-owned names fail safely rather than silently choosing one. Counts, strings,
+retires registered review threads and nulls their dictionaries, while unrelated
+and unregistered annotations remain. Metadata reads synchronize native text,
+position and deletion. Page assembly refuses duplicate native IDs and imports
+from another copy of a retained review workspace before replacing a destination.
+Annotations from another workspace remain native PDF comments. Counts, strings,
 metadata and subprocess output have explicit limits.
 
 The reader first displays its page, then loads review data on the PDF worker.

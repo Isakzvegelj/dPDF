@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Refuse page edits that combine copies of the same review workspace and
+  preserve native remarks left unregistered by older merges.
+
 - Show a selection prompt in the mark library until an asset is loaded.
 
 - Preserve primary catalog associated files and refuse page edits that would

@@ -386,7 +386,8 @@ pub(crate) fn validate(
         .collect::<Result<HashSet<_>>>()?;
     Graph { objects: &document["qpdf"][1], catalog, pages, remaining: 1_000_000, cancel }
         .page_links(output_pages, plan.pages(), preserve_catalog)
-        .context("Page assembly cannot preserve retained internal page links; originals and existing output preserved")
+        .context("Page assembly cannot preserve retained internal page links; originals and existing output preserved")?;
+    crate::review::validate_assembled_review(document, plan, cancel)
 }
 
 #[cfg(test)]
