@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Keep native print errors visible when desktop libraries write multiline
+  warnings.
+
 - Exclude NASM preassembled regression golden files from the paired PDFium source
   candidate; retain assembly inputs/notices and record removed-file hashes.
 
