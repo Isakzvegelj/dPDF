@@ -111,3 +111,18 @@ The reader remembers the device for the next job when the printer preference
 still matches the value used to open the dialog. File output, cancellation and
 errors leave that preference alone. Windows desktop and physical printer
 qualification remain open.
+
+## Refresh the Windows printer list
+
+The staged Windows reader failed when Print Options requested configured
+queues. The equivalent diagnostic returned the unsupported-platform error.
+[Hosted baseline](https://github.com/w3fans/dPDF/actions/runs/46319211194)
+
+Print Options now enumerates installed printers and connections through the
+existing cancellable helper. The staged application matched the operating
+system's single configured queue and passed the UTF-16 bounds regression.
+The same run found a Rust lint that was corrected in the next candidate.
+[Hosted application checks](https://github.com/w3fans/dPDF/actions/runs/46320280015)
+
+Interactive printer selection and physical output remain pending on the
+dedicated Windows test machine.
