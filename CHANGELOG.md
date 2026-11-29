@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Check the portable Windows build against the printers configured by Windows.
+- Refresh the configured Windows printer list from Print Options.
 
 - Remember the printer used for a successful native print job. Keep the saved
   printer when a job is cancelled or printed to a file.

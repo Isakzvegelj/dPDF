@@ -77,23 +77,23 @@ def main():
                                           env=env, text=True, timeout=20)
         expected_version = tomllib.loads((source / 'Cargo.toml').read_text())['package']['version']
         assert version.startswith('dPDF ' + expected_version + ' '), version
-        powershell = system / 'System32' / 'WindowsPowerShell' / 'v1.0' / 'powershell.exe'
-        system_printers = subprocess.run(
-            [str(powershell), '-NoProfile', '-NonInteractive', '-Command',
-             '[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; '
-             '$ErrorActionPreference="Stop"; '
-             'ConvertTo-Json -Compress -InputObject @((Get-Printer).Name)'],
-            cwd=unrelated, env=env, check=True, capture_output=True, text=True,
-            encoding='utf-8-sig', timeout=30,
-        )
-        configured = json.loads(system_printers.stdout)
-        assert isinstance(configured, list) and all(isinstance(name, str) for name in configured)
         discovery = subprocess.run([str(staged / 'dpdf.exe'), '--list-printers'], cwd=unrelated,
                                    env=env, text=True, encoding='utf-8', capture_output=True, timeout=12)
         assert discovery.returncode == 0, 'Portable printer discovery failed: ' + discovery.stderr
         printers = json.loads(discovery.stdout)
         assert isinstance(printers, list) and all(isinstance(name, str) and name for name in printers)
         assert printers == sorted(set(printers)), 'Printer list is not sorted and deduplicated'
+        powershell = system / 'System32' / 'WindowsPowerShell' / 'v1.0' / 'powershell.exe'
+        system_printers = subprocess.run(
+            [str(powershell), '-NoProfile', '-NonInteractive', '-Command',
+             '[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; '
+             '$ErrorActionPreference="Stop"; '
+             'ConvertTo-Json -Compress -InputObject @(Get-Printer | ForEach-Object {$_.Name})'],
+            cwd=unrelated, env=env, check=True, capture_output=True, text=True,
+            encoding='utf-8-sig', timeout=30,
+        )
+        configured = json.loads(system_printers.stdout)
+        assert isinstance(configured, list) and all(isinstance(name, str) for name in configured)
         assert {name.casefold() for name in printers} == {name.casefold() for name in configured}, (
             f'Printer discovery returned {len(printers)} names, but Windows reports {len(configured)}'
         )

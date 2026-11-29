@@ -111,6 +111,17 @@ fn main() -> anyhow::Result<()> {
             );
             return Ok(());
         }
+        #[cfg(target_os = "windows")]
+        if first == "--list-printers-worker" {
+            if args.next().is_some() {
+                anyhow::bail!("--list-printers-worker takes no arguments");
+            }
+            println!(
+                "{}",
+                serde_json::to_string(&windows_print::configured_printers()?)?
+            );
+            return Ok(());
+        }
         #[cfg(target_os = "linux")]
         if first == "--native-print" || first == "--test-native-print" {
             return native_print::run_cli(args, first == "--test-native-print");

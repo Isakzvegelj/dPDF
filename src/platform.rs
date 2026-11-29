@@ -158,7 +158,27 @@ pub fn discover_printers(cancel: Option<&AtomicBool>) -> Result<Vec<String>> {
     {
         discover_cups_printers(Path::new("lpstat"), cancel)
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(target_os = "windows")]
+    {
+        let output = crate::helper_process::run(
+            Command::new(std::env::current_exe()?).arg("--list-printers-worker"),
+            b"",
+            crate::helper_process::Limits {
+                timeout: std::time::Duration::from_secs(5),
+                stdout: 64 * 1024,
+                stderr: 2048,
+            },
+            cancel,
+        )?;
+        if !output.status.success() {
+            bail!(
+                "Printer discovery failed: {}",
+                native_print_error_detail(&output.stderr)
+            );
+        }
+        serde_json::from_slice(&output.stdout).context("Read the Windows printer list")
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
     {
         let _ = cancel;
         bail!(
