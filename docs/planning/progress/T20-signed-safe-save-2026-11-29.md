@@ -20,4 +20,12 @@ The worker now checks the destination against the opened source with the
 shared file-identity guard before atomic replacement. The regressions exercise
 the source pathname, its hard-link alias, a missing source pathname and
 replacement of a separate output with the byte-exact opened snapshot.
-Hosted checks and native replay of the corrected build are pending.
+
+[Hosted Linux and Windows checks](https://github.com/w3fans/dPDF/actions/runs/46222204036)
+passed. The corrected [Linux executable](https://github.com/w3fans/dPDF/actions/runs/46222204036/artifacts/15294896405)
+passed the same five-operation GTK replay on private Fedora Wayland. It
+refused the hard-link alias, the pathname after an external update and the
+pathname after source removal. Both the fresh and replacement copies kept
+the exact opened bytes, and Poppler confirmed the separate copy's full
+signature. The tested source tree matches main after [PR #36](https://github.com/w3fans/dPDF/pull/36).
+Native Windows operator validation remains open.

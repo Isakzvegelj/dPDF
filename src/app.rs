@@ -1427,6 +1427,18 @@ impl Application {
         }
     }
 
+    fn clear_thumbnail_bitmap(&self, page: usize) {
+        if let Some(row) = self
+            .sidebar
+            .iter()
+            .position(|item| item.page as usize == page)
+            && let Some(mut item) = self.sidebar.row_data(row)
+        {
+            item.bitmap = Default::default();
+            self.sidebar.set_row_data(row, item);
+        }
+    }
+
     fn rebuild_sidebar(&mut self, ui: &Workspace) {
         self.thumb_frames.clear();
         ui.set_sidebar_y(0.0);
@@ -2143,15 +2155,7 @@ impl Application {
                 .collect();
             for page in to_clear {
                 self.thumb_frames.remove(&page);
-                if let Some(row) = self
-                    .sidebar
-                    .iter()
-                    .position(|item| item.page as usize == page)
-                    && let Some(mut data) = self.sidebar.row_data(row)
-                {
-                    data.bitmap = Default::default();
-                    self.sidebar.set_row_data(row, data);
-                }
+                self.clear_thumbnail_bitmap(page);
             }
         }
         for key in keys {
@@ -2299,6 +2303,12 @@ impl Application {
                                     ));
                                 }
                                 if self.tabs[self.active].info.id == id {
+                                    if present {
+                                        // The render worker switched to the clean review snapshot.
+                                        for page in std::mem::take(&mut self.thumb_frames) {
+                                            self.clear_thumbnail_bitmap(page);
+                                        }
+                                    }
                                     self.review_controls(ui);
                                     self.relayout(ui, false);
                                     self.refresh_reviews(ui);
@@ -3345,7 +3355,7 @@ fn run_window(paths: Vec<PathBuf>, smoke: bool) -> Result<(), slint::PlatformErr
         smoke && !smoke_preferences,
         !smoke || std::env::var_os("DPDF_SMOKE_RECOVERY").is_some(),
         !smoke
-            || std::env::var_os("DPDF_SMOKE_REVIEW").is_some()
+            || std::env::var_os("DPDF_SMOKE_REVIEW").is_some_and(|mode| mode != "thumbnails")
             || std::env::var_os("DPDF_SMOKE_HELPER").is_some()
             || std::env::var_os("DPDF_SMOKE_PHYSICAL").is_some(),
     )));
