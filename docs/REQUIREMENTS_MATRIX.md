@@ -138,12 +138,12 @@ The normal GNOME and Windows operator checks remain open.
 | ID | Status | Main files | Automated tests | Linux | Hosted Win | Windows test machine | User | Remaining / blocker |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | R-SIG-1 import file/clipboard | Automated tests passed | `src/mark_studio.rs` | `check-marks.py`, `check-clipboard.py --marks` | ✓ X11 and [private Mutter bridge](planning/progress/T06-wayland-controls-2026-11-29.md) | ✓ | ✓ v0.1.14 (file) | – | Dedicated Windows and Fedora manual clipboard checks. Camera import remains later |
-| R-SIG-2 library + metadata | Automated tests passed | `src/marks.rs`, `src/storage.rs` | `check-marks.py`, asset lock tests | ✓ | ✓ | ✓ v0.1.14 | – | — |
+| R-SIG-2 library + metadata | Automated and generated native checks passed | `src/marks.rs`, `src/storage.rs`, `src/mark_studio.rs` | `check-marks.py`, asset lock and studio selection checks | ✓ [Fedora Wayland chooser replay](planning/progress/T10-native-combined-marks-2026-11-29.md) | ✓ | ✓ v0.1.14 | – | Current packaged Windows library selection |
 | R-SIG-3 cleanup studio | Automated tests passed | `src/mark_studio.rs`, `src/imaging.rs` | studio smoke (crop drag, deskew, save) | ✓ | ✓ | ✓ v0.1.14 | – | Real phone/scanner images |
-| R-SIG-4 sizing mm/aspect/opacity/default | Automated tests passed | `src/placement_ui.rs`, `src/marks.rs` | smoke placement, Undo/Redo | ✓ X11 + Wayland diag | ✓ | – | – | Printed-ruler check |
+| R-SIG-4 sizing mm/aspect/opacity/default | Automated tests passed | `src/placement_ui.rs`, `src/marks.rs` | smoke placement, Undo/Redo | ✓ [55 mm signature and 40 mm stamp measured in the PDF](planning/progress/T10-native-combined-marks-2026-11-29.md) | ✓ | – | – | Printed-ruler check |
 | R-SIG-5 physical size, not pixels | Automated tests passed | `src/overlay.rs`, `src/pdf_units.rs` | `check-overlays.py` (192 cases incl. UserUnit 1/2/0.5) | ✓ | ✓ | – | – | — |
-| R-SIG-6 preview + simple overlay export | Automated tests passed | `src/overlay.rs`, `src/app/ui_smoke.rs` | `check-overlays.py`, smoke export | ✓ | ✓ | ✓ v0.1.14 | – | **Gate:** Scenario C |
-| R-SIG-7 works in common viewers | Implemented | — | Poppler cross-check for some cases | partial | – | – | – | External-viewer qualification |
+| R-SIG-6 preview + simple overlay export | Automated and generated native checks passed | `src/overlay.rs`, `src/app/ui_smoke.rs` | `check-overlays.py`, smoke export | ✓ [combined Fedora overlay](planning/progress/T10-native-combined-marks-2026-11-29.md) | ✓ | ✓ v0.1.14 | – | **Gate:** packaged Windows and operator Scenario C |
+| R-SIG-7 works in common viewers | External-viewer evidence for generated combined marks | — | qpdf masks and Poppler rendered pixel comparison | ✓ [Papers 51.1 and Poppler](planning/progress/T10-native-combined-marks-2026-11-29.md) | – | – | – | Windows external-viewer qualification |
 
 ## Secure Signature Block (v0.6.0)
 

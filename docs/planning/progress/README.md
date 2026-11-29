@@ -16,7 +16,7 @@ for acceptance still due on the actual release candidate.
 | T07 | REVIEW | [#27](https://github.com/w3fans/dPDF/pull/27) adds the protected input queue and compatibility checks. [Refreshed hosted checks passed](https://github.com/w3fans/dPDF/actions/runs/46214710275), with 36 compatibility cases on each platform and 16 protected-source cases on Linux. Experienced lifecycle/metadata review and owner Scenario B remain |
 | T08 | IN_PROGRESS | [Merged Windows virtual timing](T08-windows-print-measurements-2026-11-29.md) includes separate GDI job IDs and phase measurements for 50 pages and page 7. Physical driver and spool measurements and the optimization decision remain |
 | T09 | FIXTURES_READY | [Physical printer qualification](T09-physical-print-2026-11-29.md) includes page-7 and 40 mm ruler fixtures with exact input hashes. Physical queues, sheet measurements and signed-off results remain pending on Fedora and Windows |
-| T10 | PENDING T06/T07/T09 | Mark/recovery/interop and physical sizing acceptance |
+| T10 | IN_PROGRESS | [Native combined overlays and library selection](T10-native-combined-marks-2026-11-29.md) passed on Fedora. Physical sizing, Windows desktop package acceptance, and operator Scenario C remain pending |
 | T11 | IN_PROGRESS | [Fedora review round trips](T11-review-interop-2026-11-29.md) cover Papers note edits and adding, moving and deleting a Firefox annotation. Windows pointer/text input, print and owner Scenario E remain |
 | T12 | REVIEW | SECURE-REGION-CONTRACT.md requires experienced PDF review; no GO received |
 | T13–T18 | PENDING dependency chain | Removal proof, backend, region UI, templates, modes and independent security/product qualification remain open; production baking stays disabled |
