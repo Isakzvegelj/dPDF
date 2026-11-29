@@ -86,6 +86,8 @@ pending for the patched source.
 Complete operator pointer and file-manager checks, independent clipboard
 readback and mixed-DPI moves on a normal Fedora GNOME session and the dedicated
 Windows test desktop.
-The approved-main hosted Windows desktop attempt is
-[run 46205628188](https://github.com/w3fans/dPDF/actions/runs/46205628188).
-Keep Racun7's operator evidence tied to its own build and test receipt.
+The approved-main hosted Windows desktop run passed 46 suites, including
+native OLE drop, viewport, tabs, clipboard, password handling and Microsoft
+Print to PDF. Its artifact identifies a visible input desktop and the exact
+approved main commit. Keep Racun7's operator evidence tied to its own build
+and test receipt. [Hosted desktop run 46205628188](https://github.com/w3fans/dPDF/actions/runs/46205628188)
