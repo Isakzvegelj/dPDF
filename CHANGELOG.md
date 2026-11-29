@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Record the hosted and native acceptance evidence for the reader and page-editing candidates.
+
 - Keep the pending visual mark when Review Export is requested before placement.
   The reader asks the user to place the mark or cancel placement before saving.
 

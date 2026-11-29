@@ -207,8 +207,8 @@ explicit default-app starting states and owner acceptance remain separate gates.
 
 | Milestone | State | Open gates |
 | --- | --- | --- |
-| v0.2.0 | Reader features implemented; v0.1.54 Fedora/hosted evidence recorded; status bar covered | Physical printer output on Fedora and Windows (#3); Windows test machine Windows 11 desktop and print qualification (#4); Wayland/Explorer drops; manual installer/default-app acceptance (v0.1.54 Windows/Fedora automated package qualification recorded); long-document performance; Scenario A recorded on both platforms (#5); owner acceptance |
-| v0.4.0 | Page operations and simple-overlay signatures implemented and tested; qpdf 11 compatibility restored | Scenarios B/C in external viewers; real scans and printed-ruler size check (#7); Windows test machine retest |
+| v0.2.0 | Reader implemented. The guarded reader candidate passed hosted Linux and Windows and a targeted native Fedora export replay. The combined reader baseline has native Wayland file-manager and virtual print evidence. [Reader readiness](planning/progress/T20-reader-readiness-2026-11-29.md) | Physical printer output on Fedora and Windows (#3), Windows 11 desktop and print (#4), final package and default-app acceptance, representative desktop performance, Scenario A on both platforms (#5), owner acceptance, and independent PDFium release decision. |
+| v0.4.0 | Page operations and simple-overlay signatures implemented. qpdf 11 compatibility restored. The [guarded page-editing candidate](https://github.com/w3fans/dPDF/actions/runs/46276105439) passed hosted Linux and Windows. A native Fedora protected export retained the review note and placed mark with the encrypted source unchanged. | Complete Scenarios B/C acceptance, physical ruler check (#7), Windows test machine retest and package qualification. |
 | v0.6.0 | Remarks/revisions implemented and tested, including remark Undo/Redo; Secure Signature Block is a prototype only | Production preflight/worker; region UI, margins, anchors, templates; warnings; Scenario D in independent editors (#8); digital seal design |
 
 ## Release tooling evidence (2026-11-13)
