@@ -1,0 +1,39 @@
+# Stable reader readiness — 29 November 2026
+
+**Published preview v0.1.54 is available. v0.2.0 acceptance is open.**
+The [reader walkthrough](../../TESTING.md#scenario-a--first-stable-milestone)
+and [milestone gates](../../MILESTONES.md#v020--stable-fast-reader) define the
+owner and platform checks.
+
+## Builds with evidence
+
+| Build | Verified scope |
+| --- | --- |
+| [Published v0.1.54](https://github.com/w3fans/dPDF/releases/tag/v0.1.54), `e06b05b5f1e91e9e9e99b97967842bad4996bc67` | Hosted Linux/Windows, Windows MSI and portable ZIP, Fedora 44/45 native packages and installed Wayland smoke. [Preview release evidence](../../RELEASE-STATUS.md) |
+| Approved main `a01be80e8e820ba864f69171a4999f1ae871b602` | Includes the merged helper lifecycle stack and [bounded high-zoom rendering](https://github.com/w3fans/dPDF/pull/26). [Hosted Windows desktop](https://github.com/w3fans/dPDF/actions/runs/46205628188) passed 46 checks including native file drop, clipboard, reader layouts and Microsoft Print to PDF. |
+| [Wayland redraw fix](https://github.com/w3fans/dPDF/pull/30), `c7f2017e54d9d8875247d7e3e3148c9ba035d00c` | Correct repaint after both 1×/2× Weston output moves, the native Nautilus multi-file transfer and initialized Mutter reader/clipboard tests at 1×, 1.5× and 2×. The tested revision and artifact identifiers are in the [Wayland receipt](T06-wayland-controls-2026-11-29.md). |
+
+The preview and approved-main binaries both reproduced stale Wayland toolbar and
+sidebar pixels after moving between the 1× and 2× Weston outputs. The candidate
+restored repaint results to the stationary-control tolerance in both directions.
+The observed reproduction and replay are recorded in the
+[Wayland receipt](T06-wayland-controls-2026-11-29.md#mixed-scale-wayland-regression).
+
+## Acceptance status
+
+| Gate | Evidence observed | Remaining evidence |
+| --- | --- | --- |
+| T01–T02 portability and source records | Public adapter tests and canonical plan/requirement review landed. | Existing installed-controller and release handoff checks for the actual candidate. |
+| T03–T05 helper bounds, compact controls and performance | Helper stack and tile implementation merged. Generated geometry and GUI measurements are recorded. | Representative office PDFs on acceptance machines, plus affected checks on the combined candidate. |
+| T06 desktop input | Native compositor fixtures on Fedora and hosted Windows desktop checks. | Operator GNOME and Windows Explorer input, clipboard and resize/mixed-DPI checks. [Windows test machine checklist](https://github.com/w3fans/dPDF/issues/4) |
+| T08 Windows compact print | On approved main, hosted Microsoft Print to PDF produced all 50 pages in 17.906 s and 10,948,952 bytes, and page 7 in 1.203 s and 217,030 bytes. Those numbers cover the dialog-through-file validation interval and finished virtual output. | Native candidate submission phases, actual spool bytes, sheet timing and an optimization decision under equivalent driver settings. [Measurement change](https://github.com/w3fans/dPDF/pull/29) |
+| T09 physical printing | Existing generated Fedora print-to-file and CUPS receiver cases and Windows virtual output. | Physical page and scale checks on Fedora and Windows, including page 7 and signed-off printer receipts. [Physical-print checklist](https://github.com/w3fans/dPDF/issues/3) |
+| T19 packaging | Published Windows and Fedora packages qualified. The dependency-update branch passed [hosted validation](https://github.com/w3fans/dPDF/actions/runs/46204273082) and isolated Fedora staged desktop launch. | Native package install, upgrade, default app and user-data retention for the actual candidate. [Dependency update](https://github.com/w3fans/dPDF/pull/28) |
+| T20 owner walkthrough and handoff | Scenario A steps and generated fixture are available in TESTING. | Owner walkthrough on both platforms, exact-candidate receipts and release authority approval. [Scenario A checklist](https://github.com/w3fans/dPDF/issues/5) |
+
+For each completed operator check, record the exact source and executable hash,
+OS/desktop and display scale, the test document hash, observations and the
+result. Record printer model, driver, paper, job bytes and sheet timings for
+physical runs. Retain report links with the release candidate and repeat checks
+affected by any subsequent source change. Mark every unavailable case as
+pending with its specific prerequisite.

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Update the stable-reader readiness record with verified build identities and
+  the outstanding desktop, printing and owner acceptance checks.
+
 - Repaint resized Wayland drawing buffers so moving the reader between display
   scales does not leave old toolbar or sidebar pixels.
 

@@ -17,11 +17,11 @@ input and owner acceptance remain open. Requirement IDs and wording are in
 [PRODUCT_SPEC.md](PRODUCT_SPEC.md); remaining work maps to the
 [implementation-plan coverage ledger](planning/IMPLEMENTATION-PLAN.md#requirement-coverage-ledger).
 
-## Unmerged PDF/print helper candidate (14 November 2026)
+## PDF/print helper qualification
 
-Drafts [#10](https://github.com/w3fans/dPDF/pull/10),
+The lifecycle stack from [#10](https://github.com/w3fans/dPDF/pull/10),
 [#16](https://github.com/w3fans/dPDF/pull/16) and
-[#17](https://github.com/w3fans/dPDF/pull/17) supply source-bound lifecycle evidence
+[#17](https://github.com/w3fans/dPDF/pull/17) is integrated on main. The November 14 qualification supplies source-bound lifecycle evidence
 for page assembly R-PLAT-4/R-PAGE-1/4/5/6, overlay saves and native/quick printing
 R-PRN-1/2/3/5/6. Final functional head e71a6726 passed all hosted jobs in run
 43532813603 and eighteen held-helper window cases. Exact-source native Linux
@@ -30,10 +30,10 @@ shutdown, discovery cancellation, source/scratch preservation and no retry after
 ambiguous submission. [Progress receipt](planning/progress/T03-print-ownership-2026-11-14.md)
 retains exact hashes, failures, inherited-group policy and nested-reaping scope.
 
-These drafts remain unmerged pending experienced lifecycle review. They do not
-promote any row below to platform qualified or user accepted. In particular
-R-PRN-5/6 physical/Windows-driver gates, package/operator acceptance and T05's
-aggregate memory/performance work remain open. Production baking is disabled.
+R-PRN-5/6 physical and Windows-driver gates, package/operator acceptance,
+and representative office performance still require their own evidence. The
+[stable-reader readiness record](planning/progress/T20-reader-readiness-2026-11-29.md)
+tracks the remaining v0.2.0 checks.
 
 ## Status vocabulary
 

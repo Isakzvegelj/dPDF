@@ -1,32 +1,31 @@
 # Implementation progress index
 
-Current local base: e7bec799b0d5ff30175fa28cd2ff743d9b9b4a72, merged PR #15.
-Focused text-history fix #12 is included.
-This is a development worktree with preserved uncommitted documentation and
-async helper work, not a release candidate. Refer to task cards for full scope;
-partial increments below do not replace their exit criteria.
+The latest reader readiness checkpoint records the published v0.1.54 preview,
+the approved source exercised on a hosted Windows desktop, and current
+development evidence. See the [stable-reader readiness record](T20-reader-readiness-2026-11-29.md)
+for acceptance still due on the actual release candidate.
 
 | Task | State | Evidence / next action |
 | --- | --- | --- |
 | T01 | DONE for public portability | Public unit split merged #5; installed authority integration remains separately pending |
 | T02 | DONE for reconciliation/publication | T02-documentation-2026-11-13.md; canonical documentation and plan/evidence merged in PR #15; later receipts remain pending |
-| T03 | REVIEW for PDF/print helper increment | Drafts #10/#16/#17 retain dependency order and experienced lifecycle gate. Functional e71a6726 passed all jobs, eighteen helper windows and exact-source native print/discovery replays; manual platform/operator evidence remains separate. See T03-print-ownership-2026-11-14.md |
+| T03 | Lifecycle stack merged | #10/#16/#17 integrated on main. Held-helper, exact-source native print and discovery evidence is retained in [T03 print ownership](T03-print-ownership-2026-11-14.md). Operator and physical-print checks remain in T06/T09/T20 |
 | T04 | DONE for implementation/generated checks | Shared selectors and history fixes merged #4/#9/#12/#13; explicit focus rules and three-scale native X11 replays. See T04-exit-2026-11-13.md; actual Wayland/Windows visual/input acceptance remains T06 |
-| T05 | PENDING T03 | Generated headless baseline exists; full performance baseline and high-zoom tiles not implemented |
+| T05 | Tiles merged, representative performance pending | [#26](https://github.com/w3fans/dPDF/pull/26) landed bounded high-zoom tiles and native geometry diagnostics. [Repeat and memory-plateau evidence](T05-high-zoom-2026-11-15.md) uses generated documents. Record office-document performance on the acceptance platforms |
 | T06 | IN_PROGRESS | [Private Wayland controls](T06-wayland-controls-2026-11-29.md) cover viewport, tabs, clipboard and thumbnail reorder. The redraw fix passed both native Weston output moves. Operator GNOME and Windows acceptance remains open |
-| T07 | PENDING T03 | Protected secondary inputs and metadata/refusal compatibility |
-| T08 | PENDING T03 | Native Windows driver/spool measurements and qualified optimization |
+| T07 | REVIEW | [#27](https://github.com/w3fans/dPDF/pull/27) adds the protected input queue and compatibility checks. [Candidate hosted checks passed](https://github.com/w3fans/dPDF/actions/runs/46202622397). Experienced lifecycle/metadata review and owner Scenario B remain |
+| T08 | IN_PROGRESS | The [approved-main hosted desktop](https://github.com/w3fans/dPDF/actions/runs/46205628188) measured virtual PDF output. [#29](https://github.com/w3fans/dPDF/pull/29) adds GDI phase timing. Native candidate timing, physical spool measurements and the optimization decision remain |
 | T09 | PENDING T08 | Physical Fedora/Windows printers and measured ruler output |
 | T10 | PENDING T06/T07/T09 | Mark/recovery/interop and physical sizing acceptance |
 | T11 | PENDING T06/T10 | Review interop/native and complete Scenario E |
 | T12 | REVIEW | SECURE-REGION-CONTRACT.md requires experienced PDF review; no GO received |
 | T13–T18 | PENDING dependency chain | Removal proof, backend, region UI, templates, modes and independent security/product qualification remain open; production baking stays disabled |
 | T19 | IN_PROGRESS | Parser advisory patch merged #14 with full native/geometry/notice/UI gates; dependency inventory, package checks and bounded compiler investigation continue; real upgrade/default/data acceptance remains separate |
-| T20 | PENDING milestone gates | No owner A–E or stable milestone approval inferred |
+| T20 | IN_PROGRESS | [Stable-reader readiness](T20-reader-readiness-2026-11-29.md) records tested identities and outstanding v0.2.0 gates. Owner A–E and stable milestone approval remain pending |
 | T21 | PENDING T12 | Digital-seal interface planning remains open |
 | T22 | OPTIONAL backlog | Optional enhancements excluded from the baseline plan |
 
-## Current source and external work
+## Earlier progress and branch receipts
 
 PR #14 merged as 1adea6f519160c89934a20d8c183885fa4a03fab after final head
 f3cb4bf331d398d113131b07cf278612c2a2e059 passed every job in run 43510850834.
