@@ -129,7 +129,7 @@ The normal GNOME and Windows operator checks remain open.
 | R-PAGE-3 drag reorder | Automated tests passed in existing CI | `src/app.rs` | smoke thumbnail drag/edge scroll | ✓ X11, initialized Mutter | ✓ | – | – | [Cold 1× Mutter diagnostic timeout](planning/progress/T06-wayland-controls-2026-11-29.md) and real pointer acceptance remain open |
 | R-PAGE-4 extract | Automated tests passed | `src/assembly.rs` | `check-pages.py` (clean catalog) | ✓ | ✓ | ✓ v0.1.14 | – | — |
 | R-PAGE-5 merge | Automated tests passed | `src/assembly.rs` | `check-pages.py` | ✓ | ✓ | ✓ v0.1.14 | – | — |
-| R-PAGE-6 replace with PDF/scan | Automated tests passed for the existing corpus. New retained-link regression requires validation. | `src/assembly.rs`, `src/image_pages.rs`, `src/page_bookmarks.rs`, `src/page_compatibility.rs` | `check-pages.py` (EXIF, alpha, JPEG passthrough, UserUnit, bookmarks, internal links) | ✓ | ✓ | ✓ v0.1.14 | – | Representative real-office files and external-viewer link navigation |
+| R-PAGE-6 replace with PDF/scan | Exact CVF replacement and corrected compatibility suites passed. Papers followed the retained Contents link in the 83-page report. | `src/assembly.rs`, `src/image_pages.rs`, `src/page_bookmarks.rs`, `src/page_compatibility.rs` | `check-pages.py` (EXIF, alpha, JPEG passthrough, UserUnit, bookmarks, internal links) | ✓ | ✓ | ✓ v0.1.14 | – | Preserve the logical label on the replaced page and complete Scenario B on Racun7 |
 | R-PAGE-7 rotate pages | Automated tests passed | `src/pages.rs` | `check-pages.py` | ✓ | ✓ | ✓ v0.1.14 | – | — |
 | R-PAGE-8 contract page 10 | Automated tests passed | as above | exact raw streams and pixels on pages 1–9 | ✓ | ✓ | ✓ v0.1.14 | – | **Gate:** Scenario B in external viewers |
 
