@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Write generated assembly helpers in a short-lived child to avoid parallel test launch races. Keep the actual launch error on a missed timeout assertion.
+
+- Update the locked `url` dependency to 2.5.9 for RUSTSEC-2026-0592 and refresh the Linux and Windows dependency notices.
+
 - Repaint resized Wayland drawing buffers so moving the reader between display
   scales does not leave old toolbar or sidebar pixels.
 

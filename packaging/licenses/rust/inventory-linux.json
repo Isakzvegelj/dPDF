@@ -2,11 +2,11 @@
   "schema": 1,
   "target": "x86_64-unknown-linux-gnu",
   "config_fingerprint": "6340cdac1f8bf1ca3966afa0de2b69b15d8d4e1ee732e2b31abc4f4d4eead8da",
-  "lock_fingerprint": "a94ba2a4af9ce61fc39b21dc7bc38ab4aa3919e7f306d9068bb64bf2d8fd13bb",
+  "lock_fingerprint": "c2de38fd27af7b0e6282b23d5b044674584e6603ec31be921c39899760549470",
   "scope": "Cargo target tree: normal/build/proc-macro dependencies",
   "audit_status": "inventory_only",
   "qualified_for_binary_distribution": false,
-  "dependency_fingerprint": "1868da9e94813cefe87f2c4b32d1fad660cd599e24a72500d532a0f5f74d8adc",
+  "dependency_fingerprint": "af5e634539b2a6f18a4900f10267fcf928041f21a61ce71d5fc51364b5d2c718",
   "components": [
     {
       "name": "ab_glyph",
@@ -2012,10 +2012,10 @@
     },
     {
       "name": "form_urlencoded",
-      "version": "1.2.2",
+      "version": "1.2.3",
       "license_declaration": "MIT OR Apache-2.0",
       "repository": "https://github.com/servo/rust-url",
-      "registry_checksum": "cb4cb245038516f5f85277875cdaa4f7d2c9a0fa0468de06ed190163b1581fcf",
+      "registry_checksum": "afa489199eaffb1211795df1c6236ce1ad0d41a6fa45250add73e3b02420f06e",
       "resolved_features": [
         "alloc",
         "std"
@@ -7231,10 +7231,10 @@
     },
     {
       "name": "url",
-      "version": "2.5.8",
+      "version": "2.5.9",
       "license_declaration": "MIT OR Apache-2.0",
       "repository": "https://github.com/servo/rust-url",
-      "registry_checksum": "ff67a8a4397373c3ef660812acab3268222035010ab8680ec4215f38ba3d0eed",
+      "registry_checksum": "f00cd2407bb42c0ef17be88d4cf020f5cceffd121665bac9b8b9493a369b3b1a",
       "resolved_features": [
         "default",
         "serde",
