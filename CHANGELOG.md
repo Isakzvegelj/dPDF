@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Extend the generated secure-region probe to cover associated files, hidden
+  layers, annotations on other pages and unsupported custom page units.
+
 - Exclude NASM preassembled regression golden files from the paired PDFium source
   candidate; retain assembly inputs/notices and record removed-file hashes.
 
