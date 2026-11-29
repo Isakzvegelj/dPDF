@@ -39,6 +39,27 @@ class Measurements(unittest.TestCase):
         self.assertEqual(case['output_to_source_ratio'], case['output_bytes'] / case['source_bytes'])
         self.assertGreaterEqual(case['seconds'], 0)
 
+    def test_windows_report_requires_ordered_gdi_phases_and_a_job_identity(self):
+        self.benchmark = Benchmark('microsoft-print-to-pdf', self.source)
+        record = dict(job_id=7, port='PORTPROMPT:', start_doc_return_us=10,
+                      first_page_draw_return_us=120, before_end_doc_us=150, end_doc_return_us=230)
+
+        def submit(measurements=None):
+            result = self.submit()
+            if measurements is not None:
+                result['gdi_submission'] = measurements
+            return result
+
+        with self.assertRaisesRegex(ValueError, 'Missing Windows GDI'):
+            self.measure(submit)
+        with self.assertRaisesRegex(ValueError, 'phase order'):
+            self.measure(lambda: submit(dict(record, end_doc_return_us=29)))
+        with self.assertRaisesRegex(ValueError, 'job identity'):
+            self.measure(lambda: submit(dict(record, job_id=0)))
+        self.assertEqual(self.benchmark.report['cases'], [])
+        self.measure(lambda: submit(record))
+        self.assertEqual(self.benchmark.report['cases'][0]['gdi_submission'], record)
+
     def test_validation_failure_never_records_a_success(self):
         def invalid(result):
             raise ValueError('Malformed or incomplete spooled PDF')

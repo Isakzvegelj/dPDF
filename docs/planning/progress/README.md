@@ -15,7 +15,7 @@ partial increments below do not replace their exit criteria.
 | T05 | PENDING T03 | Generated headless baseline exists; full performance baseline and high-zoom tiles not implemented |
 | T06 | IN_PROGRESS | [Private Wayland controls](T06-wayland-controls-2026-11-29.md) cover viewport, tabs, clipboard and thumbnail reorder. The redraw fix passed both native Weston output moves. Operator GNOME and Windows acceptance remains open |
 | T07 | PENDING T03 | Protected secondary inputs and metadata/refusal compatibility |
-| T08 | PENDING T03 | Native Windows driver/spool measurements and qualified optimization |
+| T08 | IN_PROGRESS | [Virtual queue instrumentation](T08-windows-print-measurements-2026-11-29.md); dedicated Windows baseline, printer spool measurements and optimization decision pending |
 | T09 | PENDING T08 | Physical Fedora/Windows printers and measured ruler output |
 | T10 | PENDING T06/T07/T09 | Mark/recovery/interop and physical sizing acceptance |
 | T11 | PENDING T06/T10 | Review interop/native and complete Scenario E |

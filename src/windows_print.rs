@@ -9,6 +9,7 @@ use std::{
     io::Read,
     path::PathBuf,
     ptr::{null, null_mut},
+    time::Instant,
 };
 use windows_sys::Win32::{
     Foundation::{GlobalFree, HWND},
@@ -223,6 +224,7 @@ impl Dialog {
 
 struct SpoolJob {
     dc: HDC,
+    id: i32,
     active: bool,
 }
 impl Drop for SpoolJob {
@@ -243,10 +245,15 @@ impl SpoolJob {
             lpszDatatype: null(),
             fwType: 0,
         };
-        if unsafe { StartDocW(dc, &info) } <= 0 {
+        let id = unsafe { StartDocW(dc, &info) };
+        if id <= 0 {
             return Err(std::io::Error::last_os_error()).context("Start Windows print job");
         }
-        Ok(Self { dc, active: true })
+        Ok(Self {
+            dc,
+            id,
+            active: true,
+        })
     }
     fn draw(&self, page: &PdfPage<'_>, fit: bool, unit: f64) -> Result<serde_json::Value> {
         let dc = self.dc;
@@ -494,16 +501,33 @@ pub fn run_cli(mut args: impl Iterator<Item = OsString>, diagnostic: bool) -> Re
     if let Some(output) = &output {
         crate::storage::ensure_separate_output(output, &[&source])?;
     }
+    let started = diagnostic.then(Instant::now);
     let job = SpoolJob::start(dialog.raw.hDC, &name, output_text.as_deref())?;
+    let start_doc_return = started.map(|start| start.elapsed().as_micros());
+    let mut first_page_draw_return = None;
     let mut metrics = Vec::with_capacity(selected.len());
     for &index in &selected {
         let unit = units.as_ref().map_or(1.0, |units| units[index]);
         metrics.push(job.draw(&pdf.pages().get(index as i32)?, fit, unit)?);
+        if metrics.len() == 1 {
+            first_page_draw_return = started.map(|start| start.elapsed().as_micros());
+        }
     }
+    let before_end_doc = started.map(|start| start.elapsed().as_micros());
+    let job_id = job.id;
     job.finish()?;
-    println!(
-        "{}",
-        serde_json::json!({"status":"submitted","pages_drawn":selected,"metrics":metrics,"printer":device})
-    );
+    let end_doc_return = started.map(|start| start.elapsed().as_micros());
+    let mut result = serde_json::json!({"status":"submitted","pages_drawn":selected,"metrics":metrics,"printer":device});
+    if diagnostic {
+        result["gdi_submission"] = serde_json::json!({
+            "job_id": job_id,
+            "port": port,
+            "start_doc_return_us": start_doc_return,
+            "first_page_draw_return_us": first_page_draw_return,
+            "before_end_doc_us": before_end_doc,
+            "end_doc_return_us": end_doc_return,
+        });
+    }
+    println!("{result}");
     Ok(())
 }

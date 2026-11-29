@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Record GDI job IDs, submission phases, and the available driver file version
+  and hash in the Windows virtual-print benchmark.
+
 - Write generated assembly helpers in a short-lived child to avoid parallel test launch races. Keep the actual launch error on a missed timeout assertion.
 
 - Update the locked `url` dependency to 2.5.9 for RUSTSEC-2026-0592 and refresh the Linux and Windows dependency notices.

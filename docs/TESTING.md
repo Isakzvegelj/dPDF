@@ -482,8 +482,15 @@ Each measurement records source/output byte counts, their ratio, SHA-256 hashes,
 selected zero-based pages and scaling. Elapsed time includes dialog startup,
 submission, spool completion and qpdf/page-count validation. It is not pure engine
 time and has no fixed speed threshold across runners. A cancelled or invalid job
-or a changed source produces no successful measurement. Reports can survive a
-later suite failure; check the enclosing validation report before claiming a pass.
+or a changed source produces no successful measurement. Windows additionally
+records the job ID, selected port, and four times in microseconds from just before
+`StartDocW`. These mark the return of `StartDocW`, return of the first page draw
+(including `EndPage`), entry into `EndDoc`, and return of `EndDoc`. The queue and
+driver query runs outside those measurements. An unavailable query is explicit.
+Use these values for application submission timing and exact job correlation.
+An operator or device sensor supplies the time when paper actually emerges.
+Reports can survive a later suite failure; check the enclosing validation report
+before claiming a pass.
 The output PDF size is not the physical printer's spool/transport size. Original
 PDF size is a comparison reference, not a measured CUPS submission. Direct-PDF
 native printing and real office-printer performance remain work for R-PRN-6.
