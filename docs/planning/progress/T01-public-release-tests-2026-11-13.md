@@ -28,7 +28,7 @@ Checks on 2026-11-13 in this Linux checkout:
 - Explicit integration: `PYTHONDONTWRITEBYTECODE=1 python3 scripts/test-release-version.py --integration-policy ops/release-policy.json`:
   seven passed, two injected-failure/result unit cases deliberately skipped.
   This exercises copied public release.sh and tracked policy with the real local
-  installed controller, using temporary fixtures. It does not qualify AVF.
+  installed controller, using temporary fixtures. Release-authority qualification is pending.
 - `python3 scripts/release-version.py verify`: PASS, v0.1.54.
 - `cargo fmt --check` and `git diff --check`: PASS.
 - No Rust compile, native app/printing tests or publication: tooling-only change.
@@ -42,7 +42,7 @@ Relevant requirements: release-tool reproducibility; no application requirement
 or platform qualification is promoted. Historical audit counts remain baseline
 observations. Requirement evidence is noted in REQUIREMENTS_MATRIX.
 
-Next: reviewer/authority operator runs the explicit integration command on AVF,
+Next: reviewer/authority operator runs the explicit integration command on the registered release authority,
 records its controller identity and reviews public CI. Then close T01 when its
 exit evidence is satisfied. Continue T02 documentation reconciliation meanwhile.
 Rollback: revert the focused adapter/test/CI/docs changes; retain unrelated Astra
@@ -84,9 +84,9 @@ routine-merge rule, squash-merged PR #5 with expected-head protection to main
 released notes, stable transitions or publication changed.
 
 T01's explicit exit permits installed integration to have a separate receipt OR
-PENDING status. Earlier receipt wording requiring AVF execution before closing
+PENDING status. Earlier receipt wording requiring execution on the registered release authority before closing
 the public-source task was stricter than the task card; that inference is corrected
-here. AVF/controller operational integration is still pending before relying on
+here. Release-authority controller integration is still pending before relying on
 this candidate for an authority release, rather than reported as passed.
 
 Local reconciliation: fetched merged main, asserted no staged user changes,
