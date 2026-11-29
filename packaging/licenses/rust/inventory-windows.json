@@ -2,11 +2,11 @@
   "schema": 1,
   "target": "x86_64-pc-windows-msvc",
   "config_fingerprint": "6340cdac1f8bf1ca3966afa0de2b69b15d8d4e1ee732e2b31abc4f4d4eead8da",
-  "lock_fingerprint": "7ac59ee7cbd8bb76c5779b0bdd0c93806c804bf0f0ff03a26159dd2b17eebf6b",
+  "lock_fingerprint": "c2de38fd27af7b0e6282b23d5b044674584e6603ec31be921c39899760549470",
   "scope": "Cargo target tree: normal/build/proc-macro dependencies",
   "audit_status": "inventory_only",
   "qualified_for_binary_distribution": false,
-  "dependency_fingerprint": "0144c892e2e677a438329408fe61b652acc9614d75fd223be0dbc19524015638",
+  "dependency_fingerprint": "4ecb4c0f9e5373a17a2f17c528660c2baa5170ea79ceb5b420ad5d4f8b84924a",
   "components": [
     {
       "name": "adler2",
@@ -4290,7 +4290,7 @@
       "version": "0.4.8",
       "license_declaration": "MIT OR Apache-2.0",
       "repository": "https://github.com/rust-windowing/softbuffer",
-      "registry_checksum": "aac18da81ebbf05109ab275b157c22a653bb3c12cf884450179942f81bcbf6c3",
+      "registry_checksum": null,
       "resolved_features": [
         "as-raw-xcb-connection",
         "bytemuck",
