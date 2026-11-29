@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Link the reader readiness guide to the current desktop and physical printing checklists.
+
 - Use the installed project policy on the registered release authority so its
   0rig compatibility controller can prepare the next patch.
 
