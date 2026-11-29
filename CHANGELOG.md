@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Support the stable release channel through the existing version, GitHub
+  publication and Fedora packaging adapters.
+
 - Use the installed project policy on the registered release authority so its
   0rig compatibility controller can prepare the next patch.
 

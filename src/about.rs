@@ -19,6 +19,7 @@ impl Session {
     pub fn new() -> Result<Self> {
         let ui = AboutWindow::new()?;
         ui.set_app_version(env!("CARGO_PKG_VERSION").into());
+        ui.set_preview_release(crate::is_development_preview());
         ui.set_support_url(SUPPORT_URL.into());
         let weak = ui.as_weak();
         ui.on_close_about(move || {

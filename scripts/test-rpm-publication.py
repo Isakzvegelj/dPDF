@@ -171,7 +171,8 @@ class Publication(unittest.TestCase):
 
     def test_release_version_is_read_never_invented(self):
         self.assertEqual(srpm.version_from_manifest('[package]\nversion="0.1.45"\n'), '0.1.45')
-        for version in ('0.2.0', '0.1.100', '0.1.4\n%post bad'):
+        self.assertEqual(srpm.version_from_manifest('[package]\nversion="0.2.0"\n'), '0.2.0')
+        for version in ('0.3.0', '0.1.100', '0.1.4\n%post bad'):
             with self.assertRaises(ValueError):
                 srpm.version_from_manifest('[package]\nversion="' + version + '"\n')
         self.assertEqual(srpm.render_spec('Version: @VERSION@', '0.1.45'), 'Version: 0.1.45')
@@ -210,13 +211,15 @@ class AssetAPI:
         self.uploads = []
         self.ambiguous = False
         self.bad_digest = False
+        self.prerelease = True
 
     def __call__(self, endpoint):
         if '/git/ref/tags/' in endpoint:
             return {'object': {'type': 'commit', 'sha': self.commit}}
         if '/releases/tags/' in endpoint:
-            return dict(id=12, tag_name='v0.1.49', draft=False, prerelease=True,
-                        html_url='https://github.com/w3fans/dPDF/releases/tag/v0.1.49')
+            tag = endpoint.rsplit('/', 1)[1]
+            return dict(id=12, tag_name=tag, draft=False, prerelease=self.prerelease,
+                        html_url='https://github.com/w3fans/dPDF/releases/tag/' + tag)
         if '/releases/12/assets?' in endpoint:
             return copy.deepcopy(self.items)
         raise AssertionError(endpoint)
@@ -244,6 +247,15 @@ class ReleaseAssets(unittest.TestCase):
     def publish(self):
         return publisher.attach_verified_assets('v0.1.49', 'a' * 40, self.paths,
                                                  self.api, self.api.upload)
+
+    def test_stable_page_must_be_verified_before_upload(self):
+        with self.assertRaisesRegex(ValueError, 'matching channel'):
+            publisher.attach_verified_assets('v0.2.0', self.api.commit, self.paths, self.api, self.api.upload)
+        self.assertEqual(self.api.uploads, [])
+        self.api.prerelease = False
+        result = publisher.attach_verified_assets('v0.2.0', self.api.commit, self.paths, self.api, self.api.upload)
+        self.assertEqual(result['status'], 'VERIFIED')
+        self.assertEqual(result['tag'], 'v0.2.0')
 
     def test_verified_retry_never_uploads_twice(self):
         result = self.publish()

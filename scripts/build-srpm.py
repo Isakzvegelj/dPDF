@@ -12,13 +12,13 @@ import tarfile
 import tempfile
 import tomllib
 from file_digest import sha256_file
+from ci.release_channel import release_channel
 ROOT = Path(__file__).resolve().parent.parent
 
 
 def version_from_manifest(manifest):
     version = tomllib.loads(manifest)['package']['version']
-    if not re.fullmatch(r'0\.1\.\d{1,2}', version):
-        raise ValueError('Package development previews only; stable milestones need acceptance')
+    release_channel(version)
     return version
 
 

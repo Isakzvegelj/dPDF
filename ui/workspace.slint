@@ -12,7 +12,7 @@ export struct MarkTile { index:int, px:float, py:float, pw:float, ph:float, bitm
 
 export component Workspace inherits Window {
     icon: @image-url("assets/dpdf.svg");
-    title: root.has-document ? root.document-title + " — dPDF" : "dPDF — Reader preview";
+    title: root.has-document ? root.document-title + " — dPDF" : "dPDF — " + (root.preview-release ? "Reader preview" : "Reader");
     preferred-width: 1180px; preferred-height: 800px;
     min-width: 900px; min-height: 540px;
     property <bool> compact-toolbar: false;
@@ -40,6 +40,7 @@ export component Workspace inherits Window {
     in-out property <string> operation-pages;
     in-out property <string> operation-source-pages: "1";
     in property <string> app-version;
+    in property <bool> preview-release: true;
     in property <bool> has-document;
     in-out property <bool> review-visible:false;
     in property <bool> review-ready;
@@ -397,7 +398,7 @@ export component Workspace inherits Window {
 
                     if root.native-printing: Button { text: root.compact-toolbar ? "Print…" : "Print options…"; enabled: root.has-document; clicked => { root.print-visible = true; } }
                     Rectangle { horizontal-stretch: 1; }
-                    if !root.compact-toolbar: Text { text: "Reader preview · v" + root.app-version; min-width: 0px; overflow: elide; vertical-alignment: center; color: Palette.foreground; }
+                    if !root.compact-toolbar: Text { text: (root.preview-release ? "Reader preview" : "Reader") + " · v" + root.app-version; min-width: 0px; overflow: elide; vertical-alignment: center; color: Palette.foreground; }
                 }
             }
             tab-strip := ScrollView {

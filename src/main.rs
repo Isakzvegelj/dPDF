@@ -43,14 +43,21 @@ mod windows_print;
 
 pub use dpdf_ui::*;
 
+fn is_development_preview() -> bool {
+    let version = env!("CARGO_PKG_VERSION");
+    version.starts_with("0.1.") || version.contains("-beta.")
+}
+
 fn main() -> anyhow::Result<()> {
     let mut args = std::env::args_os().skip(1);
     if let Some(first) = args.next() {
         if first == "--version" {
-            println!(
-                "dPDF {} (reader development preview)",
-                env!("CARGO_PKG_VERSION")
-            );
+            let channel = if is_development_preview() {
+                "reader development preview"
+            } else {
+                "stable reader"
+            };
+            println!("dPDF {} ({channel})", env!("CARGO_PKG_VERSION"));
             return Ok(());
         }
         if first == "--probe-block" {

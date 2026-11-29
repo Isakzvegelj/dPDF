@@ -216,8 +216,10 @@ main and the annotated tag are pushed atomically, and existing tags are never mo
 A failed build leaves a resumable private pending-release marker; retry the same
 command after correcting the failure.
 
-The tag workflow publishes a GitHub development preview using GitHub CLI and its
-repository-scoped ephemeral Actions token.
+Use `./release.sh stable` after the approved milestone acceptance on the
+registered release authority. The tag workflow verifies the release manifest
+and publishes the GitHub release with the corresponding stable or development
+preview classification.
 
 ### Windows installer and portable zip
 

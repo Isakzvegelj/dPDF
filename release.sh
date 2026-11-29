@@ -6,9 +6,10 @@ if [[ -f ops/project.env ]]; then source ops/project.env; fi
 if [[ "${1:-}" == delivery-status || "${1:-}" == deliver ]]; then
     exec python3 scripts/ci/release_page.py "$@"
 fi
-if [[ "${1:-}" == patch ]]; then
+if [[ "${1:-}" =~ ^(patch|minor|major|stable)$ ]]; then
+    intent="$1"
     export PYTHONOPTIMIZE=0
-    [[ $# -eq 1 && "${PROJECT_COPY_ROLE:-active-source}" == active-source ]] || { echo 'Run ./release.sh patch from the editable source.' >&2; exit 2; }
+    [[ $# -eq 1 && "${PROJECT_COPY_ROLE:-active-source}" == active-source ]] || { echo "Run ./release.sh $intent from the editable source." >&2; exit 2; }
     mkdir -p .agents/runtime
     exec 8>.agents/runtime/preview-prepare.lock
     flock -w 60 8
@@ -34,7 +35,7 @@ if [[ "${1:-}" == patch ]]; then
     PYTHONDONTWRITEBYTECODE=1 python3 scripts/check-cargo-notices.py --target linux
     PYTHONDONTWRITEBYTECODE=1 python3 scripts/check-cargo-notices.py --target windows
     PYTHONDONTWRITEBYTECODE=1 python3 scripts/check-desktop.py
-    python3 scripts/release-version.py prepare
+    python3 scripts/release-version.py prepare --intent "$intent"
     cargo fmt --check
     cargo test --locked --release
     cargo clippy --locked -- -D warnings
@@ -86,7 +87,7 @@ if [[ "${1:-}" == patch ]]; then
     fi
     if [[ -n "${DPDF_PDFIUM_DISTRIBUTION:-}" ]]; then ./scripts/stage-linux.sh /app/dPDF; fi
     ./scripts/sync-release.sh
-    "${DPDF_RELEASE_CHECKOUT:-/app/dPDF/source}/release.sh" publish-preview
+    "${DPDF_RELEASE_CHECKOUT:-/app/dPDF/source}/release.sh" publish-release
     rm .agents/runtime/preview-pending.json
     exit 0
 fi
@@ -104,9 +105,9 @@ if [[ "${1:-}" == upstream ]]; then
     PYTHONDONTWRITEBYTECODE=1 python3 scripts/upstream-sync.py --source "$PWD" --checkout "$checkout" "$@"
     exit 0
 fi
-if [[ "${1:-}" == checkpoint || "${1:-}" == publish-preview ]]; then
+if [[ "${1:-}" == checkpoint || "${1:-}" == publish-release || "${1:-}" == publish-preview ]]; then
     operation="$1"
-    [[ $# -eq 1 ]] || { echo 'Usage: ./release.sh checkpoint|publish-preview' >&2; exit 2; }
+    [[ $# -eq 1 ]] || { echo 'Usage: ./release.sh checkpoint|publish-release' >&2; exit 2; }
     checkout="${DPDF_RELEASE_CHECKOUT:-/app/dPDF/source}"
     if [[ "${PROJECT_COPY_ROLE:-active-source}" != build-release ]]; then
         ./scripts/sync-release.sh
@@ -138,14 +139,16 @@ if [[ "${1:-}" == checkpoint || "${1:-}" == publish-preview ]]; then
     fi
     ./.agents/validate
     tag=""
-    if [[ "$operation" == publish-preview ]]; then
+    if [[ "$operation" != checkpoint ]]; then
+        channel="$(python3 scripts/release-version.py verify --channel)"
         tag="$(python3 scripts/release-version.py verify --binary "${DPDF_SOURCE_CHECKOUT:-/zDev/dPDF}/target/release/dpdf")"
-        [[ "$(git symbolic-ref --short HEAD)" == main ]] || { echo 'Preview releases belong on main.' >&2; exit 2; }
+        [[ "$operation" != publish-preview || "$channel" == development-preview ]] || { echo 'The historical preview command requires a preview release.' >&2; exit 2; }
+        [[ "$(git symbolic-ref --short HEAD)" == main ]] || { echo 'Releases belong on main.' >&2; exit 2; }
     fi
     git add -- .
     git diff --cached --check
     if ! git diff --cached --quiet; then
-        if [[ -n "$tag" ]]; then message="Release $tag development preview";
+        if [[ -n "$tag" ]]; then message="Release $tag (${channel//-/ })";
         else message="$(awk '/^## Unreleased/ {active=1; next} active && /^## / {exit} active && /^- / {sub(/^- /, ""); print; exit}' CHANGELOG.md)"; fi
         [[ -n "$message" ]] || { echo 'Checkpoint needs an Unreleased changelog entry.' >&2; exit 2; }
         git commit -m "$message"
@@ -182,7 +185,7 @@ fi
 case "${1:-}" in
     next|preflight|validate-result|sync|rollback-check) exec "$controller" "$@" ;;
     *)
-        echo 'Usage: ./release.sh delivery-status | deliver --tag TAG | upstream [--dry-run] | patch | checkpoint | next | preflight | validate-result | sync | rollback-check' >&2
+        echo 'Usage: ./release.sh delivery-status | deliver --tag TAG | upstream [--dry-run] | patch | minor | major | stable | checkpoint | next | preflight | validate-result | sync | rollback-check' >&2
         echo 'This adapter accepts standard release-controller subcommands; see docs/BUILDING.md.' >&2
         exit 2
         ;;
