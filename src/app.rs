@@ -2278,13 +2278,22 @@ impl Application {
             studio.set_document(self.tabs.get(self.active).map(|t| t.info.id));
             if let Some(mark) = studio.take_mark() {
                 if let Some(index) = self.tabs.iter().position(|t| t.info.id == mark.document) {
+                    let interrupted_copy = self.edited_copy_confirmation.is_some();
+                    if interrupted_copy {
+                        self.finish_edited_copy_confirmation(ui, false);
+                    }
                     self.activate(ui, index);
                     self.pending_mark = Some(mark);
                     ui.set_review_tool(0);
                     self.mark_controls(ui);
                     self.clear_selection(ui);
                     ui.set_mark_pending(true);
-                    ui.set_status("Click a page to place the mark; Esc cancels".into());
+                    let status = if interrupted_copy {
+                        "Edited copy cancelled. Click a page to place the new mark; Esc cancels."
+                    } else {
+                        "Click a page to place the mark; Esc cancels"
+                    };
+                    ui.set_status(status.into());
                 } else {
                     ui.set_status("Placement cancelled: the target document was closed".into());
                 }
