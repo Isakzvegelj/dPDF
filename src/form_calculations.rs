@@ -1,6 +1,6 @@
 //! Preserve the calculation order of retained PDF form fields.
 use crate::{assembly::inspect_metadata_cancellable, pages::PagePlan};
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Map, Value, json};
 use std::{
     collections::{HashMap, HashSet},
