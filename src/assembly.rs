@@ -602,6 +602,10 @@ pub(crate) fn export_plan_cancellable(
     if page_count_cancellable(&executable, &temporary, cancel)? != plan.pages().len() {
         bail!("Assembled PDF has an unexpected page count");
     }
+    if preserve_catalog && plan.pages().iter().any(|page| page.source != 0) {
+        let assembled = inspect_metadata_cancellable(&temporary, cancel)?;
+        crate::review::validate_assembled_review(&assembled, &plan, cancel)?;
+    }
     // Flush with write access (required by Windows), then close before atomic rename.
     std::fs::OpenOptions::new()
         .write(true)
