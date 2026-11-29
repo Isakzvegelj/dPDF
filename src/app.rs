@@ -572,6 +572,10 @@ impl Application {
         self.review_changed(ui, true);
     }
     fn export_review(&mut self, ui: &Workspace) {
+        if self.pending_mark.is_some() {
+            ui.set_status("Click to place the pending mark or press Esc".into());
+            return;
+        }
         let Some(tab) = self.tabs.get(self.active) else {
             return;
         };

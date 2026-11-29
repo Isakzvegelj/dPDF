@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Keep the pending visual mark when Review Export is requested before placement.
+  The reader asks the user to place the mark or cancel placement before saving.
+
 - Show when the current draft lacks a recovery copy after deleting checkpoints.
 
 - Report Linux print-to-file destination rejections without implying that a job was queued.
