@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Accept thumbnail drops across the full upper half of a row in page reorder mode.
+
 - Exclude NASM preassembled regression golden files from the paired PDFium source
   candidate; retain assembly inputs/notices and record removed-file hashes.
 

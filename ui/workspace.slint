@@ -627,7 +627,7 @@ export component Workspace inherits Window {
                                     }
                                     if root.sidebar-tab==2: Button {x:parent.width - 30px;y:0px;width:28px;height:28px;text:"×";clicked=>{root.select-remark(index,true);}}
                                     before-drop := DropArea {
-                                        height: parent.height / 2;
+                                        y: 0px; height: parent.height / 2;
                                         can-drop(event) => { root.arranging && root.can-drop-page(event.data) ? DragAction.move : DragAction.none }
                                         dropped(event) => { root.drop-page(event.data, index, true); return DragAction.move; }
                                     }

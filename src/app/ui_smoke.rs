@@ -1568,9 +1568,10 @@ impl SmokeCheck {
                 let x = ui.get_sidebar_window_x() + ui.get_sidebar_width() / 2.0;
                 let height = ui.get_thumbnail_height();
                 let stride = height + ui.get_thumbnail_spacing();
+                // Target the top half of the first row below the edge-scroll strip.
                 self.pending_selection = Some((
-                    slint::LogicalPosition::new(x, y + height * 0.25),
                     slint::LogicalPosition::new(x, y + stride + height * 0.75),
+                    slint::LogicalPosition::new(x, y + height * 0.2),
                 ));
                 self.stage = 24;
             }
