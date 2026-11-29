@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Report Linux print-to-file destination rejections without implying that a job was queued.
+
 - Preselect the configured CUPS default in the native Linux print dialog when
   dPDF has no saved printer choice.
 
