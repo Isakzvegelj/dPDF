@@ -543,7 +543,7 @@ fn export_plan_inner(
     preserve_catalog: bool,
     create_plan: impl FnOnce(Vec<usize>) -> Result<PagePlan>,
     cancel: Option<&std::sync::atomic::AtomicBool>,
-    check_form_metadata: bool,
+    check_page_metadata: bool,
 ) -> Result<ExportResult> {
     crate::background_jobs::check_cancelled(cancel)?;
     if sources.is_empty() {
@@ -591,7 +591,7 @@ fn export_plan_inner(
     if plan.pages().is_empty() || plan.pages().len() > 100_000 {
         bail!("Select between 1 and 100,000 output pages");
     }
-    let calculations = if check_form_metadata {
+    let (calculations, mut layers) = if check_page_metadata {
         crate::form_calculations::FormCalculations::inspect_sources(
             &snapshots,
             &plan,
@@ -599,7 +599,7 @@ fn export_plan_inner(
             cancel,
         )?
     } else {
-        crate::form_calculations::FormCalculations::default()
+        (Default::default(), Default::default())
     };
     let bookmarks = if preserve_catalog {
         crate::page_bookmarks::capture(&snapshots[0], &plan, cancel)?
@@ -613,7 +613,7 @@ fn export_plan_inner(
         .into_temp_path();
     let job_path = scratch.path().join("assembly.json");
     let mut assembly = job(&plan, &snapshots, &temporary, preserve_catalog, major)?;
-    if calculations.is_present() {
+    if calculations.is_present() || layers.is_present() {
         // Expand object streams before applying pointer-based metadata edits.
         assembly["objectStreams"] = json!("disable");
     }
@@ -624,16 +624,18 @@ fn export_plan_inner(
         cancel,
     )?;
     crate::page_bookmarks::restore(&bookmarks, &temporary, scratch.path(), cancel)?;
-    if calculations.is_present() {
+    if calculations.is_present() || layers.is_present() {
         let assembled = inspect_metadata_cancellable(&temporary, cancel)?;
         let mut changes = serde_json::Map::new();
         calculations.restore(&assembled, &mut changes, cancel)?;
+        layers.restore(&assembled, &mut changes, cancel)?;
         if !changes.is_empty() {
             rewrite_metadata(
                 &temporary,
                 scratch.path(),
                 changes,
-                "Restore assembled PDF form calculations",
+                "Restore assembled PDF metadata",
+                "preserve",
                 cancel,
             )?;
         }
@@ -649,9 +651,10 @@ fn export_plan_inner(
         bail!("Assembled PDF has an unexpected page count");
     }
     let validate_review = preserve_catalog && plan.pages().iter().any(|page| page.source != 0);
-    if validate_review || calculations.is_present() {
+    if validate_review || calculations.is_present() || layers.is_present() {
         let assembled = inspect_metadata_cancellable(&temporary, cancel)?;
         calculations.validate(&assembled, cancel)?;
+        layers.validate(&assembled, cancel)?;
         if validate_review {
             crate::review::validate_assembled_review(&assembled, &plan, cancel)?;
         }
@@ -673,11 +676,12 @@ fn export_plan_inner(
     })
 }
 
-fn rewrite_metadata(
+pub(crate) fn rewrite_metadata(
     input: &Path,
     scratch: &Path,
     changes: serde_json::Map<String, Value>,
     operation: &str,
+    object_streams: &str,
     cancel: Option<&std::sync::atomic::AtomicBool>,
 ) -> Result<()> {
     let patch = scratch.join("metadata-patch.json");
@@ -691,7 +695,7 @@ fn rewrite_metadata(
             .arg(path_string(input)?.as_ref())
             .arg(format!("--update-from-json={}", path_string(&patch)?))
             .arg("--stream-data=preserve")
-            .arg("--object-streams=preserve")
+            .arg(format!("--object-streams={object_streams}"))
             .arg(path_string(&output)?.as_ref()),
         operation,
         cancel,

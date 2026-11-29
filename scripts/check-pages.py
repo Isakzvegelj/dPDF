@@ -82,6 +82,102 @@ def inspect_calculations(qpdf, pdf):
     return order, pages
 
 
+def layered_pdf(sample, hidden=6, alternate=False, rotation=0, cropped=False, unit=1, inherited_boxes=False):
+    content = (b'q /OC /First BDC 0 0 1 rg 30 40 60 70 re f EMC '
+               b'/OC /Second BDC 1 0 0 rg 150 40 60 70 re f EMC Q\n')
+    alternate_config = ' /Configs [<< /Name (Alternate view) /OFF [5 0 R] >>]' if alternate else ''
+    boxes = f'/MediaBox [0 0 300 200] /Rotate {rotation}'
+    if cropped:
+        boxes += ' /CropBox [10 10 280 190]'
+    parent_boxes = boxes if inherited_boxes else ''
+    page_boxes = '' if inherited_boxes else boxes
+    page_boxes += f' /UserUnit {unit}'
+    if cropped:
+        page_boxes += ' /TrimBox [12 14 275 186]'
+    return sample.write_pdf([
+        b'<< /Type /Catalog /Pages 2 0 R /OCProperties 8 0 R >>',
+        (f'<< /Type /Pages /Count 2 /Kids [3 0 R 7 0 R] {parent_boxes} '
+         '/Resources << /Properties << /First 5 0 R /Second 6 0 R >> >> >>').encode(),
+        f'<< /Type /Page /Parent 2 0 R {page_boxes} /Contents 4 0 R >>'.encode(),
+        b'<< /Length %d >>\nstream\n%sendstream' % (len(content), content),
+        b'<< /Type /OCG /Name (First layer) >>',
+        b'<< /Type /OCG /Name (Second layer) >>',
+        f'<< /Type /Page /Parent 2 0 R {page_boxes} /Contents 4 0 R >>'.encode(),
+        (f'<< /OCGs [5 0 R 6 0 R] /D << /Order [5 0 R [6 0 R]] /OFF [{hidden} 0 R] '
+         f'/Locked [{hidden} 0 R] /RBGroups [[5 0 R 6 0 R]] >>{alternate_config} >>').encode(),
+    ])
+
+
+def check_layers(binary, qpdf, env, root, sample, clean):
+    layered, different, alternate, compressed = (root / name for name in (
+        'layers.pdf', 'opposite layers.pdf', 'alternate layers.pdf', 'compressed layers.pdf'))
+    layered.write_bytes(layered_pdf(sample))
+    different.write_bytes(layered_pdf(sample, hidden=5))
+    alternate.write_bytes(layered_pdf(sample, alternate=True))
+    subprocess.run([qpdf, str(layered), '--object-streams=generate', str(compressed)],
+                   capture_output=True, check=True, timeout=30)
+    before = {path: path.read_bytes() for path in (layered, different, alternate, compressed, clean)}
+
+    def verify(path, page, hidden):
+        ppm = root / 'layer-frame.ppm'
+        subprocess.run([binary, '--render-page', str(path), str(page), str(ppm), '300'],
+                       env=env, capture_output=True, check=True, timeout=30)
+        magic, dimensions, maximum, image = ppm.read_bytes().split(b'\n', 3)
+        assert (magic, dimensions, maximum) == (b'P6', b'300 200', b'255')
+        left, right = (tuple(image[(120 * 300 + x) * 3: (120 * 300 + x) * 3 + 3]) for x in (50, 170))
+        white = (255, 255, 255)
+        assert (left, right) == ((white, (255, 0, 0)) if hidden == 5 else ((0, 0, 255), white)), (path, page, left, right)
+
+    def assembly(name, primary, pages='', selected='', secondary=None):
+        output = root / f'layers {name}.pdf'
+        args = [binary, '--assemble', name, str(primary), str(output), pages, selected]
+        if secondary:
+            args.append(str(secondary))
+        result = subprocess.run(args, env=env, capture_output=True, timeout=90)
+        assert result.returncode == 0, result.stderr
+        subprocess.run([qpdf, '--check', str(output)], capture_output=True, check=True, timeout=30)
+        data = json.loads(subprocess.check_output([qpdf, '--json', str(output)], timeout=30))
+        objects = data['qpdf'][1]
+        def resolve(value):
+            return objects['obj:' + value]['value'] if isinstance(value, str) else value
+        props = resolve(resolve(objects['trailer']['value']['/Root'])['/OCProperties'])
+        for page in data['pages']:
+            assert not any(key.startswith('/dPDFOptionalContent') for key in resolve(page['object']))
+        return output, resolve(props['/OCGs']), resolve(props.get('/Configs')), resolve(props['/D'])
+
+    verify(layered, 1, 6)
+    verify(different, 1, 5)
+    inserted, groups, _, _ = assembly('insert', clean, '2', '1', compressed)
+    assert len(groups) == 2
+    verify(inserted, 2, 6)
+    replaced, groups, _, _ = assembly('replace', clean, '1', '2', layered)
+    assert len(groups) == 2
+    verify(replaced, 1, 6)
+    extracted, groups, configs, _ = assembly('extract', alternate, '2')
+    assert len(groups) == 2 and len(configs) == 1
+    verify(extracted, 1, 6)
+    reordered, groups, configs, _ = assembly('reorder', alternate, '2,1')
+    assert len(groups) == 2 and len(configs) == 1
+    verify(reordered, 2, 6)
+    merged, groups, _, defaults = assembly('merge', layered, secondary=different)
+    assert len(set(groups)) == 4
+    assert len(defaults['/OFF']) == len(defaults['/Locked']) == len(defaults['/RBGroups']) == 2
+    assert len(defaults['/Order']) == 4
+    verify(merged, 1, 6)
+    verify(merged, 3, 5)
+    print('PASS: insert, replace, extract, reorder and merge keep the visibility of PDF layers', flush=True)
+
+    existing = root / 'existing layered output.pdf'
+    existing.write_bytes(clean.read_bytes())
+    sentinel = existing.read_bytes()
+    result = subprocess.run([binary, '--assemble', 'merge', str(layered), str(existing), '', '', str(alternate)],
+                            env=env, capture_output=True, timeout=90)
+    assert result.returncode and b'alternate configurations' in result.stderr, result.stderr
+    assert existing.read_bytes() == sentinel
+    assert all(path.read_bytes() == contents for path, contents in before.items())
+    print('PASS: incompatible layered merge preserves both inputs and the existing output', flush=True)
+
+
 def check_calculated_forms(binary, qpdf, env, root, sample, clean):
     raw = root / 'calculated raw.pdf'
     raw.write_bytes(calculated_form(sample))
@@ -175,6 +271,7 @@ def main():
         originals = {path: hashlib.sha256(path.read_bytes()).digest() for path in (primary, signed, extra)}
         original, signed_streams, extra_streams = streams(primary), streams(signed), streams(extra)
         check_calculated_forms(binary, qpdf, env, folder, sample, signed)
+        check_layers(binary, qpdf, env, folder, sample, signed)
 
         result = folder / 'contract (final) @copy.pdf'
         replacement = assemble("replace", primary, result, "10", "1", signed)

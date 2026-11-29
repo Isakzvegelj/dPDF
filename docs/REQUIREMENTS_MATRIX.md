@@ -128,7 +128,7 @@ The normal GNOME and Windows operator checks remain open.
 | R-PAGE-2 remove | Automated tests passed | `src/pages.rs` | `check-pages.py` | ✓ | ✓ | ✓ v0.1.14 | – | — |
 | R-PAGE-3 drag reorder | Automated tests passed in existing CI | `src/app.rs` | smoke thumbnail drag/edge scroll | ✓ X11, initialized Mutter | ✓ | – | – | [Cold 1× Mutter diagnostic timeout](planning/progress/T06-wayland-controls-2026-11-29.md) and real pointer acceptance remain open |
 | R-PAGE-4 extract | Automated tests passed | `src/assembly.rs` | `check-pages.py` (clean catalog) | ✓ | ✓ | ✓ v0.1.14 | – | — |
-| R-PAGE-5 merge | Automated tests cover page content and PDF form calculations | `src/assembly.rs`, `src/form_calculations.rs` | `check-pages.py` | ✓ | ✓ | ✓ v0.1.14 | – | Calculated forms retain their field names and formula order when the required fields can be preserved |
+| R-PAGE-5 merge | Automated tests cover page content and PDF form calculations | `src/assembly.rs`, `src/form_calculations.rs` | `check-pages.py` (including PDF layer visibility) | ✓ | ✓ | ✓ v0.1.14 | – | Calculated forms retain their field names and formula order when the required fields can be preserved |
 | R-PAGE-6 replace with PDF/scan | Automated tests passed | `src/assembly.rs`, `src/image_pages.rs`, `src/page_bookmarks.rs` | `check-pages.py` (EXIF, alpha, JPEG passthrough, UserUnit, bookmarks) | ✓ | ✓ | ✓ v0.1.14 | – | Representative real-office files |
 | R-PAGE-7 rotate pages | Automated tests passed | `src/pages.rs` | `check-pages.py` | ✓ | ✓ | ✓ v0.1.14 | – | — |
 | R-PAGE-8 contract page 10 | Automated tests passed | as above | exact raw streams and pixels on pages 1–9 | ✓ | ✓ | ✓ v0.1.14 | – | **Gate:** Scenario B in external viewers |
@@ -142,7 +142,7 @@ The normal GNOME and Windows operator checks remain open.
 | R-SIG-3 cleanup studio | Automated tests passed | `src/mark_studio.rs`, `src/imaging.rs` | studio smoke (crop drag, deskew, save) | ✓ | ✓ | ✓ v0.1.14 | – | Real phone/scanner images |
 | R-SIG-4 sizing mm/aspect/opacity/default | Automated tests passed | `src/placement_ui.rs`, `src/marks.rs` | smoke placement, Undo/Redo | ✓ X11 + Wayland diag | ✓ | – | – | Printed-ruler check |
 | R-SIG-5 physical size, not pixels | Automated tests passed | `src/overlay.rs`, `src/pdf_units.rs` | `check-overlays.py` (192 cases incl. UserUnit 1/2/0.5) | ✓ | ✓ | – | – | — |
-| R-SIG-6 preview + simple overlay export | Automated tests passed | `src/overlay.rs`, `src/app/ui_smoke.rs` | `check-overlays.py`, smoke export | ✓ | ✓ | ✓ v0.1.14 | – | **Gate:** Scenario C |
+| R-SIG-6 preview + simple overlay export | Automated tests passed | `src/overlay.rs`, `src/app/ui_smoke.rs` | `check-overlays.py` (including PDF layer visibility), smoke export | ✓ | ✓ | ✓ v0.1.14 | – | **Gate:** Scenario C |
 | R-SIG-7 works in common viewers | Implemented | — | Poppler cross-check for some cases | partial | – | – | – | External-viewer qualification |
 
 ## Secure Signature Block (v0.6.0)
