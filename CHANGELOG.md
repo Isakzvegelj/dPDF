@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Record review annotation round trips in Papers and Firefox and the isolated
+  Fedora 45 preview RPM upgrade and removal.
+
 - Add generated physical-print qualification fixtures for page ranges, rotation
   and cropped pages, and 40 mm marks at three PDF user units.
 
