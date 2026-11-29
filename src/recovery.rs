@@ -279,7 +279,7 @@ pub enum Request {
     Save {
         id: DocumentId,
         generation: u64,
-        draft: Draft,
+        draft: Box<Draft>,
         supersedes: Option<PathBuf>,
     },
     Remove {
