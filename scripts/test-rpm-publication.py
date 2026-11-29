@@ -6,9 +6,11 @@ import sys
 import types
 import io
 import json
+import os
 from pathlib import Path
 import re
 import shutil
+import subprocess
 import tempfile
 import tarfile
 import unittest
@@ -31,6 +33,20 @@ release_adapter = module('release_adapter', 'release-version.py')
 
 
 class Publication(unittest.TestCase):
+    def test_standalone_asset_publisher_starts_in_operator_layout(self):
+        scripts = Path(__file__).resolve().parent
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path in ('publish-copr.py', 'file_digest.py', 'ci/release_channel.py'):
+                shutil.copyfile(scripts / path, root / Path(path).name)
+            result = subprocess.run(
+                [sys.executable, str(root / 'publish-copr.py'), '--help'],
+                cwd=root, env=dict(os.environ, PYTHONPATH='', PYTHONDONTWRITEBYTECODE='1'),
+                capture_output=True, text=True, timeout=15,
+            )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('--attach-only', result.stdout)
+
     def test_ambiguous_submission_is_not_silently_repeated(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

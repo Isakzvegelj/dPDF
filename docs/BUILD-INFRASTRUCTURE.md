@@ -144,10 +144,12 @@ Cargo caches in `~/.config/dpdf/publication.env`. The worker is capped at half a
 CPU, 1 GiB soft memory, 1536 MiB maximum and 128 MiB swap, independently of the
 unchanged remote compiler limits. Its lock serializes publications.
 
-When deploying stable support, update the existing installed
-`local_copr.py` and `release_page.py` with their matching
-`release_channel.py` helper. Both workers continue to verify the exact
-immutable tag, source identity and publication receipts.
+When deploying stable support, install `local_copr.py`, `release_page.py`,
+`delivery_checkpoint.py`, `release_channel.py` and `check_pr_policy.py`
+from `scripts/ci` alongside `publish-copr.py` and `file_digest.py` from
+`scripts`. Use the same reviewed source for all files in the existing
+operator directory. The workers continue to verify the exact immutable tag,
+source identity and publication receipts.
 
 The hosted COPR relay is disabled for private repositories. Public use requires
 explicit `DPDF_HOSTED_COPR=true`; retire the local submitter before enabling it.
