@@ -673,7 +673,8 @@ fn update(
     }
     let mut arrays = vec![vec![]; pages.len()];
     for &(page, _, annotation, value) in &all {
-        if text(&value["/NM"]).is_some_and(|name| name.starts_with(&prefix)) {
+        // Managed annotations are emitted from the review model below.
+        if text(&value["/NM"]).is_some_and(|name| main.contains_key(name)) {
             continue;
         }
         let owner = annotation.as_str().and_then(|r| owners.get(r)).or_else(|| {
