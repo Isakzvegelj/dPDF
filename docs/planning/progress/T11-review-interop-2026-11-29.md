@@ -85,6 +85,20 @@ The corrected Linux executable independently re-exported the original failing
 PDF with both native notes and the source bytes preserved.
 [Hosted regression evidence](https://github.com/w3fans/dPDF/actions/runs/46244957729)
 
+## Native clean export from a mixed draft
+
+On the same exact Linux build, native Fedora Wayland controls placed a
+generated stamp and created a note on a 50-page PDF. Review Undo and Redo
+changed only the note. Mark Undo and Redo changed only the stamp. Each step
+was checked against the application's recovery snapshot.
+
+The native **Without dPDF remarks** export kept the 40 mm stamp and its alpha
+mask. qpdf found no annotations or review catalog metadata in the copy.
+Independent checks confirmed all 50 original decoded page-content streams
+and their extracted text survived. The first-page pixel changes stayed within
+the stamp. Both unsaved drafts and the byte-identical recovery checkpoint
+remained in the original tab. The source PDF was unchanged.
+
 Other independent editor and annotation combinations, Windows pointer/text
 and print input, physical queues and owner Scenario E remain open. Production
 baking independence remains a later qualification.
