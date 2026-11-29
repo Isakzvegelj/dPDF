@@ -80,7 +80,22 @@ export component Workspace inherits Window {
     in-out property <string> password-text;
     callback submit-password();
     callback cancel-password();
-    changed password-required => { if root.password-required { password-input.focus(); } else { keys.focus(); } }
+    changed password-required => {
+        if root.password-required { password-input.focus(); }
+        else if root.edited-copy-prompt { cancel-edited-copy.focus(); }
+        else { keys.focus(); }
+    }
+
+    in property <bool> edited-copy-prompt;
+    in property <string> edited-copy-title;
+    in property <string> edited-copy-detail;
+    callback confirm-edited-copy(bool);
+    changed edited-copy-prompt => {
+        if !root.password-required {
+            if root.edited-copy-prompt { cancel-edited-copy.focus(); }
+            else { keys.focus(); }
+        }
+    }
 
     in property <bool> has-recovery;
     in property <bool> recovery-busy;
@@ -187,7 +202,7 @@ export component Workspace inherits Window {
     out property <float> sidebar-window-x: sidebar.absolute-position.x / 1px;
     out property <float> sidebar-window-y: sidebar.absolute-position.y / 1px;
     out property <float> sidebar-width: sidebar.visible-width / 1px;
-    out property <int> page-drag-scroll: root.arranging && root.sidebar-visible && !root.password-required ? (page-drag-top.has-drag ? -1 : page-drag-bottom.has-drag ? 1 : 0) : 0;
+    out property <int> page-drag-scroll: root.arranging && root.sidebar-visible && !root.password-required && !root.edited-copy-prompt ? (page-drag-top.has-drag ? -1 : page-drag-bottom.has-drag ? 1 : 0) : 0;
     in property <length> thumbnail-height: 168px;
     in property <length> thumbnail-spacing: 6px;
     in-out property <string> query;
@@ -242,7 +257,7 @@ export component Workspace inherits Window {
     // Switching document context discards uncommitted field input. Password
     // prompts keep their explicit focus and cancellation policy.
     public function focus-reader() {
-        if !root.password-required { keys.focus(); }
+        if !root.password-required && !root.edited-copy-prompt { keys.focus(); }
     }
     forward-focus: keys;
     keys := FocusScope {
@@ -250,6 +265,20 @@ export component Workspace inherits Window {
             if root.password-required {
                 if event.text==Key.Escape {root.cancel-password();return accept;}
                 return reject;
+            }
+            if root.edited-copy-prompt {
+                if event.text == Key.Escape { root.confirm-edited-copy(false); return accept; }
+                if event.modifiers.control || event.modifiers.alt { return accept; }
+                if event.text == Key.Tab {
+                    if cancel-edited-copy.has-focus { continue-edited-copy.focus(); }
+                    else { cancel-edited-copy.focus(); }
+                    return accept;
+                }
+                if (event.text == Key.Return || event.text == Key.Space)
+                    && (cancel-edited-copy.has-focus || continue-edited-copy.has-focus) {
+                    return reject;
+                }
+                return accept;
             }
             if (event.modifiers.control) {
                 if (event.text == "o") { root.open(); return accept; }
@@ -269,7 +298,7 @@ export component Workspace inherits Window {
             return reject;
         }
         key-pressed(event) => {
-            if root.password-required {return reject;}
+            if root.password-required || root.edited-copy-prompt {return reject;}
             // Text inputs handle native shortcuts first. The other platform's
             // Redo and other unhandled keys must not change an independent draft.
             if root.text-field-focused {return reject;}
@@ -781,7 +810,7 @@ export component Workspace inherits Window {
         // Stable viewport-edge targets keep scrolling independent of recycled
         // thumbnail images. Only this app's page-order payload is accepted.
         Rectangle {
-            visible: root.arranging && root.sidebar-visible && !root.password-required;
+            visible: root.arranging && root.sidebar-visible && !root.password-required && !root.edited-copy-prompt;
             x: sidebar.absolute-position.x; y: sidebar.absolute-position.y;
             width: sidebar.visible-width; height: min(24px, sidebar.visible-height / 3);
             page-drag-top := DropArea {
@@ -791,7 +820,7 @@ export component Workspace inherits Window {
             if page-drag-top.has-drag: Rectangle { height: 3px; background: Palette.accent-background; }
         }
         Rectangle {
-            visible: root.arranging && root.sidebar-visible && !root.password-required;
+            visible: root.arranging && root.sidebar-visible && !root.password-required && !root.edited-copy-prompt;
             x: sidebar.absolute-position.x;
             y: sidebar.absolute-position.y + sidebar.visible-height - self.height;
             width: sidebar.visible-width; height: min(24px, sidebar.visible-height / 3);
@@ -800,6 +829,30 @@ export component Workspace inherits Window {
                 dropped(event) => { root.drop-page-at(event.data, (sidebar.visible-height - parent.height + event.position.y) / 1px); return DragAction.move; }
             }
             if page-drag-bottom.has-drag: Rectangle { y: parent.height - 3px; height: 3px; background: Palette.accent-background; }
+        }
+        Rectangle {
+            visible: root.edited-copy-prompt && !root.password-required;
+            width: parent.width; height: parent.height; background: #00000070;
+            TouchArea { scroll-event(event) => { return accept; } }
+            Rectangle {
+                width: min(460px, parent.width - 24px);
+                height: confirmation-layout.preferred-height;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                background: Palette.background;
+                border-width: 1px; border-color: Palette.border; border-radius: 4px;
+                confirmation-layout := VerticalLayout {
+                    padding: 12px; spacing: 10px;
+                    Text { text: root.edited-copy-title; font-weight: 600; color: Palette.foreground; wrap: word-wrap; }
+                    Text { text: root.edited-copy-detail; color: Palette.foreground; wrap: word-wrap; }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        Rectangle { horizontal-stretch: 1; }
+                        cancel-edited-copy := Button { text: "Cancel"; clicked => { root.confirm-edited-copy(false); } }
+                        continue-edited-copy := Button { text: "Continue"; clicked => { root.confirm-edited-copy(true); } }
+                    }
+                }
+            }
         }
         Rectangle {
             visible:root.password-required;

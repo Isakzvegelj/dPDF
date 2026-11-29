@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Keep edited-copy warnings in the reader window when exporting a password-protected
+  or digitally signed PDF.
+
 - Report an export cancelled by closing its tab as a cancellation.
 
 - Record native review export checks for note edits made while an earlier copy is saving.
