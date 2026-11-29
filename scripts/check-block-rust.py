@@ -25,6 +25,7 @@ GRAPH_REFUSAL_REASONS = {
     'shared-soft-mask': 'REFUSED: an image mask is shared or cyclic',
     'untouched-page-nested-image': 'REFUSED: referenced Form XObjects require nested ownership handling',
     'untouched-page-alternate-image': 'REFUSED: an XObject is retained beyond its page resource entry',
+    'shared-type3-glyphs': 'REFUSED: Type 3 font glyph procedures require ownership handling',
 }
 REFUSAL_CASES = (
     'crossing-path', 'crossing-text', 'marked', 'text-clip', 'path-clip', 'annotation',

@@ -70,6 +70,7 @@ render/extraction tests. Unknown is a refusal, never an assumption of harmlessne
 | Shared streams/resources and indirect arrays | Traverse all owners, including untouched pages; refuse aliases retaining removed payload. Direct and indirect references both count. Initial subset may refuse sharing entirely. |
 | Alternate image dictionaries | Refuse aliases to selected XObjects through `/Alternates`, including a print alternate on an untouched page. The generated diagnostic exercises this route. |
 | Forms/nested XObjects, patterns, shadings, Type3 glyph programs | Initial refusal `UNSUPPORTED_GRAPHICS`; any future support needs recursive state/ownership proof, not just recursive deletion. |
+| Shared Type 3 fonts | An untouched page using a different character can retain the selected glyph through the same `/CharProcs` dictionary. The generated diagnostic refuses Type 3 resources, including inherited resources and indirect font tables. |
 | Clips, soft masks, blend modes, transparency groups | Initial refusal `UNSUPPORTED_GRAPHICS`; an opaque output image alone does not prove input compositing can be preserved. |
 | Marked content, ActualText/Alt, structure trees | Initial refusal `ALTERNATE_CONTENT`; text search absence does not exclude alternate extraction payloads. |
 | Optional content/layers | Initial refusal `ALTERNATE_CONTENT`, including currently hidden layers. |

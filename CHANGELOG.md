@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Refuse Type 3 fonts in the generated secure-region probe, including inherited
+  fonts whose glyph procedures remain accessible from untouched pages.
+
 - Preserve calculation order for retained PDF form fields during page edits.
   Refuse edits that would remove or rename fields used by a calculated form.
 

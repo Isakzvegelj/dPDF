@@ -696,10 +696,20 @@ fn preflight_graph(document: &serde_json::Value) -> Result<()> {
                 );
                 for name in ["/Font", "/XObject", "/ExtGState"] {
                     if let Some(table) = resources.get(name) {
-                        ensure!(
-                            resolve(table, objects)?.is_object(),
-                            "REFUSED: invalid resource table"
-                        );
+                        let entries = resolve(table, objects)?
+                            .as_object()
+                            .context("REFUSED: invalid resource table")?;
+                        if name == "/Font" {
+                            for font in entries.values() {
+                                // An untouched page may keep character procedures
+                                // for glyphs it does not draw.
+                                let subtype = &resolve(font, objects)?["/Subtype"];
+                                ensure!(
+                                    resolve(subtype, objects)?.as_str() != Some("/Type3"),
+                                    "REFUSED: Type 3 font glyph procedures require ownership handling"
+                                );
+                            }
+                        }
                     }
                 }
             }
@@ -891,6 +901,7 @@ fn fixture(case: &str) -> Result<Vec<u8>> {
                     | "shared-soft-mask"
                     | "untouched-page-nested-image"
                     | "untouched-page-alternate-image"
+                    | "shared-type3-glyphs"
                     | "indirect-resources"
             ),
         "Choose a generated case 0..31 or a documented fixture"
@@ -1074,6 +1085,24 @@ fn fixture(case: &str) -> Result<Vec<u8>> {
             &color.repeat(16 * 16),
             "/Type /XObject /Subtype /Image /Width 16 /Height 16 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Alternates [<< /Image 8 0 R /DefaultForPrinting true >>]",
         ));
+    } else if case == "shared-type3-glyphs" {
+        // The two pages draw different characters from one inherited font.
+        // The untouched page can retain the entire CharProcs dictionary.
+        objects[1] = b"<< /Type /Pages /Count 2 /Kids [3 0 R 6 0 R] /Resources 17 0 R >>".to_vec();
+        objects[2] =
+            format!("<< /Type /Page /Parent 2 0 R {boxes} /Contents 5 0 R >>").into_bytes();
+        objects[4] = stream(b"BT /Badge 30 Tf 140 100 Td (A) Tj ET", "");
+        objects[5] =
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 300] /Contents 7 0 R >>".to_vec();
+        objects[6] = stream(b"BT /Badge 30 Tf 30 190 Td (B) Tj ET", "");
+        objects.push(b"<< /Type /Font /Subtype /Type3 /FontBBox [0 0 500 500] /FontMatrix [0.001 0 0 0.001 0 0] /FirstChar 65 /LastChar 66 /Widths [600 600] /Encoding << /Type /Encoding /Differences [65 /SelectedMark /UnchangedMark] >> /Resources << >> /CharProcs << /SelectedMark 15 0 R /UnchangedMark 16 0 R >> >>".to_vec());
+        objects.push(stream(
+            b"600 0 0 0 500 500 d1\n0 0 m 180 500 l 500 0 l 360 0 l 180 340 l 40 0 l h f",
+            "",
+        ));
+        objects.push(stream(b"600 0 0 0 500 500 d1\n30 30 400 400 re S", ""));
+        objects.push(b"<< /Font 18 0 R >>".to_vec());
+        objects.push(b"<< /Badge 14 0 R >>".to_vec());
     } else if case == "custom-user-unit" {
         objects[2] = [b"<< /UserUnit 2 ".as_slice(), &objects[2][3..]].concat();
     } else if case == "indirect-resources" {
