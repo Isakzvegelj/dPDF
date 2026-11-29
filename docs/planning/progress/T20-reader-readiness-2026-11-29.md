@@ -10,10 +10,10 @@ owner and platform checks.
 | Build | Verified scope |
 | --- | --- |
 | [Published v0.1.54](https://github.com/w3fans/dPDF/releases/tag/v0.1.54), `e06b05b5f1e91e9e9e99b97967842bad4996bc67` | Hosted Linux/Windows, Windows MSI and portable ZIP, Fedora 44/45 native packages and installed Wayland smoke. [Preview release evidence](../../RELEASE-STATUS.md) |
-| Approved main `a01be80e8e820ba864f69171a4999f1ae871b602` | Includes the merged helper lifecycle stack and [bounded high-zoom rendering](https://github.com/w3fans/dPDF/pull/26). [Hosted Windows desktop](https://github.com/w3fans/dPDF/actions/runs/46205628188) passed 46 checks including native file drop, clipboard, reader layouts and Microsoft Print to PDF. |
-| [Wayland redraw fix](https://github.com/w3fans/dPDF/pull/30), `c7f2017e54d9d8875247d7e3e3148c9ba035d00c` | Correct repaint after both 1×/2× Weston output moves, the native Nautilus multi-file transfer and initialized Mutter reader/clipboard tests at 1×, 1.5× and 2×. The tested revision and artifact identifiers are in the [Wayland receipt](T06-wayland-controls-2026-11-29.md). |
+| Main before the Wayland redraw fix, `a01be80e8e820ba864f69171a4999f1ae871b602` | Includes the merged helper lifecycle stack and [bounded high-zoom rendering](https://github.com/w3fans/dPDF/pull/26). [Hosted Windows desktop](https://github.com/w3fans/dPDF/actions/runs/46205628188) passed 46 checks including native file drop, clipboard, reader layouts and Microsoft Print to PDF. |
+| [Current approved main with the redraw fix](https://github.com/w3fans/dPDF/pull/30), `9f00373fdbf4fa251a3cf7f488dff45083cc33a1` | The merge tree matches passing PR CI [46210530430](https://github.com/w3fans/dPDF/actions/runs/46210530430). The Linux executable and PDFium hashes match the native Weston, Nautilus and Mutter replay in the [Wayland receipt](T06-wayland-controls-2026-11-29.md). [Post-merge Windows desktop](https://github.com/w3fans/dPDF/actions/runs/46212413078) and [native Windows build](https://github.com/w3fans/dPDF/actions/runs/46212383938) are in progress. |
 
-The preview and approved-main binaries both reproduced stale Wayland toolbar and
+The preview and earlier main binaries both reproduced stale Wayland toolbar and
 sidebar pixels after moving between the 1× and 2× Weston outputs. The candidate
 restored repaint results to the stationary-control tolerance in both directions.
 The observed reproduction and replay are recorded in the
