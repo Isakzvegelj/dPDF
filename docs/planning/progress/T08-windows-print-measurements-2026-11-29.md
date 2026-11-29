@@ -1,8 +1,8 @@
 # T08 Windows print measurement checkpoint
 
-Virtual queue instrumentation is ready for review. Native Windows measurements and
-the optimization decision are pending. The baseline is public main
-`a01be80e8e820ba864f69171a4999f1ae871b602`.
+Virtual queue timing instrumentation is ready for review. Hosted virtual printer
+baselines are recorded below. Per-phase timing for the instrumented source and
+the physical printer measurements remain pending.
 
 The existing benchmark on approved main records elapsed wall time, source and
 finished output sizes, and output validation. Its result cannot isolate GDI time
@@ -18,10 +18,29 @@ The existing Microsoft Print to PDF diagnostic now records the GDI job ID, port
 and four cumulative microsecond samples from immediately before `StartDocW`. The samples are taken after `StartDocW`, after
 drawing and ending the first page, immediately before `EndDoc` and after `EndDoc`. The benchmark validates order and job identity before
 accepting a completed measurement. The harness also attempts to record the
-queue, driver, driver model, port and print processor outside the measured path.
+queue, driver, driver model, driver file version and SHA-256, port and print
+processor outside the measured path. An unavailable local driver file is
+recorded with a reason. The version describes the installed driver's file.
+See [Microsoft's print driver fields](https://learn.microsoft.com/en-us/windows/win32/printdocs/driver-info-6).
 This is the existing dialog-controlled virtual printer path with two generated
 jobs, all 50 pages and page 7. Keep the exact source/runtime identity, Windows
 build, driver details, generated input hash and output validation with each run.
+
+## Hosted virtual baseline
+
+Both approved-main Windows desktop runs passed their Microsoft Print to PDF
+checks. Time includes opening the dialog through validation of the completed
+PDF. Measurements use generated documents and the hosted Windows environments
+for each run.
+
+| Source and run | 50 pages (seconds / PDF bytes) | Page 7 (seconds / PDF bytes) |
+| --- | ---: | ---: |
+| `a01be80`, [46205628188](https://github.com/w3fans/dPDF/actions/runs/46205628188) | 17.906 / 10,948,952 | 1.203 / 217,030 |
+| `9f00373`, [46212413078](https://github.com/w3fans/dPDF/actions/runs/46212413078) | 22.735 / 10,948,952 | 1.438 / 217,030 |
+
+Both source PDFs stayed byte-identical. The timings reflect separate hosted
+environments. A controlled driver comparison requires repeated trials in the
+same environment with observed driver details.
 
 ## Physical printer baseline
 

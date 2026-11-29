@@ -25,16 +25,29 @@ def virtual_queue_identity(env):
     """Read only the explicitly selected local virtual printer's configuration."""
     script = r"""
 $ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 $p = Get-Printer -Name 'Microsoft Print to PDF' -Full
 $d = Get-PrinterDriver -Name $p.DriverName -PrinterEnvironment 'Windows x64'
 if (@($p).Count -ne 1 -or @($d).Count -ne 1) { throw 'Virtual queue identity is ambiguous' }
+$driverFile = [ordered]@{ status = 'unavailable'; reason = 'driver_file_path_unavailable' }
+if ($d.DriverPath -match '^[A-Za-z]:\\') {
+    try {
+        $file = Get-Item -LiteralPath $d.DriverPath
+        $version = $file.VersionInfo.FileVersion
+        $digest = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+        $driverFile = [ordered]@{ status = 'observed'; version = $version; sha256 = $digest }
+    } catch {
+        $driverFile = [ordered]@{ status = 'unavailable'; reason = 'driver_file_read_failed' }
+    }
+}
 [ordered]@{
     queue = $p.Name
     driver = $p.DriverName
     driver_model = $d.MajorVersion
+    driver_file = $driverFile
     port = $p.PortName
     print_processor = $p.PrintProcessor
-} | ConvertTo-Json -Compress
+} | ConvertTo-Json -Depth 3 -Compress
 """
     try:
         result = subprocess.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', script],
