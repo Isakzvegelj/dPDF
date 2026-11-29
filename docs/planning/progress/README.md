@@ -13,7 +13,7 @@ partial increments below do not replace their exit criteria.
 | T03 | REVIEW for PDF/print helper increment | Drafts #10/#16/#17 retain dependency order and experienced lifecycle gate. Functional e71a6726 passed all jobs, eighteen helper windows and exact-source native print/discovery replays; manual platform/operator evidence remains separate. See T03-print-ownership-2026-11-14.md |
 | T04 | DONE for implementation/generated checks | Shared selectors and history fixes merged #4/#9/#12/#13; explicit focus rules and three-scale native X11 replays. See T04-exit-2026-11-13.md; actual Wayland/Windows visual/input acceptance remains T06 |
 | T05 | PENDING T03 | Generated headless baseline exists; full performance baseline and high-zoom tiles not implemented |
-| T06 | PENDING T04/T05 | Exact-source real Wayland/Windows input/clipboard acceptance required |
+| T06 | IN_PROGRESS | [Private Wayland controls](T06-wayland-controls-2026-11-29.md) cover viewport, tabs, clipboard and thumbnail reorder. Actual GNOME and Windows desktop acceptance remains open |
 | T07 | PENDING T03 | Protected secondary inputs and metadata/refusal compatibility |
 | T08 | PENDING T03 | Native Windows driver/spool measurements and qualified optimization |
 | T09 | PENDING T08 | Physical Fedora/Windows printers and measured ruler output |

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Repaint resized Wayland drawing buffers so moving the reader between display
+  scales does not leave old toolbar or sidebar pixels.
+
 - Add bounded high-zoom viewport detail with small native tiles, stale-generation cancellation and shared render admission; retain generated stitch and real-window diagnostics.
 
 - Cancel and join printer discovery during normal application shutdown, retaining the existing deadline and single pending UI request.

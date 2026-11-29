@@ -5,3 +5,5 @@ packaging/licenses/rust/texts/*.txt -text -whitespace
 # Keep the internal crate copies byte-identical to the project notices.
 crates/ui/LICENSE -text -whitespace
 crates/ui/NOTICE -text -whitespace
+# Preserve the upstream Softbuffer notice bytes on every target.
+third_party/softbuffer/LICENSE-* -text -whitespace
