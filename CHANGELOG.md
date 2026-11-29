@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Exercise numbered beta and stable upgrade ordering in Windows Installer with isolated fixtures.
+
 - Package numbered beta versions selected by the installed release controller
   and preserve their version identity across GitHub, Fedora and Windows.
 
