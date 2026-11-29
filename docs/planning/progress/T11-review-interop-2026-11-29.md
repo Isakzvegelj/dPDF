@@ -63,6 +63,13 @@ original annotated thumbnail, triggers review loading, and checks that the
 refreshed thumbnail loses the embedded highlight while retaining its source
 page marker.
 
+The [original fix's hosted checks](https://github.com/w3fans/dPDF/actions/runs/46221376368)
+passed on Linux and Windows. A repeat with the same generated PDF and actual
+Wayland pointer input on Fedora showed no stale highlight in the sidebar
+before or after toggling Remarks. The page highlight disappeared and returned
+with the switch. The replay ran on the [verified Linux runtime](https://github.com/w3fans/dPDF/actions/runs/46221376368/artifacts/15294487648)
+for head `5e4f87a`. The refreshed tree retains the native regression.
+
 Other independent editor and annotation combinations, Windows pointer/text
 and print input, physical queues and owner Scenario E remain open. Production
 baking independence remains a later qualification.
