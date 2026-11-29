@@ -38,6 +38,22 @@ enum PasswordTarget {
     Document(DocumentId),
     PageInput(pdf::PagePasswordRequest),
 }
+
+enum EditedCopy {
+    Pages {
+        operation: PageOperation,
+        additional: Vec<PathBuf>,
+    },
+    Review(crate::review::ExportMode),
+    Marks,
+}
+
+struct EditedCopyConfirmation {
+    document: DocumentId,
+    generation: u64,
+    copy: EditedCopy,
+}
+
 struct ReviewState {
     model: crate::review::Review,
     baseline: crate::review::Review,
@@ -180,6 +196,7 @@ pub struct Application {
     printer_loading: bool,
     print_pending: bool,
     export_pending: bool,
+    edited_copy_confirmation: Option<EditedCopyConfirmation>,
     selection: Option<TextSelection>,
     selection_token: u64,
     selected_text: String,
@@ -578,33 +595,12 @@ impl Application {
         self.review_changed(ui, true);
     }
     fn export_review(&mut self, ui: &Workspace) {
-        let Some(tab) = self.tabs.get(self.active) else {
-            return;
+        let mode = match ui.get_review_export() {
+            0 => crate::review::ExportMode::Visible,
+            1 => crate::review::ExportMode::Current,
+            _ => crate::review::ExportMode::Clean,
         };
-        if tab.info.password_protected && !confirm_unencrypted_copy() {
-            return;
-        }
-        if tab.info.signatures>0 && !rfd::MessageDialog::new().set_title("Existing digital signatures").set_description("Saving review changes invalidates cryptographic signatures in this copy. The source is preserved.").set_buttons(rfd::MessageButtons::OkCancel).show().eq(&rfd::MessageDialogResult::Ok){return;}
-        let name = format!(
-            "{}-review.pdf",
-            tab.info
-                .path
-                .file_stem()
-                .unwrap_or_default()
-                .to_string_lossy()
-        );
-        if let Some(path) = rfd::FileDialog::new()
-            .add_filter("PDF", &["pdf"])
-            .set_file_name(name)
-            .save_file()
-        {
-            let mode = match ui.get_review_export() {
-                0 => crate::review::ExportMode::Visible,
-                1 => crate::review::ExportMode::Current,
-                _ => crate::review::ExportMode::Clean,
-            };
-            self.save_workspace_to(ui, path, mode);
-        }
+        self.request_edited_copy(ui, EditedCopy::Review(mode));
     }
     fn password_controls(&self, ui: &Workspace) {
         ui.set_password_text("".into());
@@ -1142,6 +1138,7 @@ impl Application {
             printer_loading: false,
             print_pending: false,
             export_pending: false,
+            edited_copy_confirmation: None,
             selection: None,
             selection_token: 0,
             selected_text: String::new(),
@@ -2815,7 +2812,7 @@ impl Application {
         if self.guard_marks(ui) {
             return;
         }
-        if self.export_pending {
+        if self.export_pending || self.edited_copy_confirmation.is_some() {
             return;
         }
         let Some(tab) = self.tabs.get(self.active) else {
@@ -2850,15 +2847,81 @@ impl Application {
                 additional.push(path);
             }
         }
-        if tab.info.password_protected && !confirm_unencrypted_copy() {
+        self.request_edited_copy(
+            ui,
+            EditedCopy::Pages {
+                operation,
+                additional,
+            },
+        );
+    }
+
+    fn request_edited_copy(&mut self, ui: &Workspace, copy: EditedCopy) {
+        if self.export_pending || self.edited_copy_confirmation.is_some() {
             return;
         }
-        if tab.info.signatures > 0 && rfd::MessageDialog::new().set_title("Existing digital signatures")
-            .set_level(rfd::MessageLevel::Warning)
-            .set_description("This PDF contains cryptographic signatures. Page assembly will invalidate them in the edited copy. The source file will be preserved.")
-            .set_buttons(rfd::MessageButtons::OkCancel).show() != rfd::MessageDialogResult::Ok { return; }
+        let Some(tab) = self.tabs.get(self.active) else {
+            return;
+        };
+        let protected = tab.info.password_protected;
+        let signed = tab.info.signatures > 0;
+        let (title, detail) = match (protected, signed) {
+            (false, false) => {
+                self.choose_edited_copy_destination(ui, copy);
+                return;
+            }
+            (true, false) => (
+                "Save an unencrypted edited copy?",
+                "This PDF was opened with a password. The edited copy will not require that password.",
+            ),
+            (false, true) => (
+                "Existing digital signatures",
+                "Editing this PDF invalidates its cryptographic signatures in the exported copy.",
+            ),
+            (true, true) => (
+                "Save an unencrypted edited copy?",
+                "The edited copy will not require the PDF password. Editing also invalidates its cryptographic signatures in the exported copy.",
+            ),
+        };
+        self.edited_copy_confirmation = Some(EditedCopyConfirmation {
+            document: tab.info.id,
+            generation: tab.draft_generation(),
+            copy,
+        });
+        ui.set_edited_copy_title(title.into());
+        ui.set_edited_copy_detail(detail.into());
+        ui.set_edited_copy_prompt(true);
+    }
+
+    fn finish_edited_copy_confirmation(&mut self, ui: &Workspace, confirmed: bool) {
+        let Some(request) = self.edited_copy_confirmation.take() else {
+            return;
+        };
+        ui.set_edited_copy_prompt(false);
+        if !confirmed {
+            ui.set_status("Edited copy cancelled".into());
+            return;
+        }
+        if !self.tabs.get(self.active).is_some_and(|tab| {
+            tab.info.id == request.document && tab.draft_generation() == request.generation
+        }) {
+            ui.set_status("The document changed. Start the edited copy again.".into());
+            return;
+        }
+        self.choose_edited_copy_destination(ui, request.copy);
+    }
+
+    fn choose_edited_copy_destination(&mut self, ui: &Workspace, copy: EditedCopy) {
+        let Some(tab) = self.tabs.get(self.active) else {
+            return;
+        };
+        let suffix = match &copy {
+            EditedCopy::Pages { .. } => "edited",
+            EditedCopy::Review(_) => "review",
+            EditedCopy::Marks => "marked",
+        };
         let filename = format!(
-            "{}-edited.pdf",
+            "{}-{suffix}.pdf",
             tab.info
                 .path
                 .file_stem()
@@ -2872,22 +2935,31 @@ impl Application {
         else {
             return;
         };
-        if destination.extension().is_none() {
+        if !matches!(&copy, EditedCopy::Review(_)) && destination.extension().is_none() {
             destination.set_extension("pdf");
         }
-        let id = tab.info.id;
-        if self.command(
-            ui,
-            Command::ExportPages {
-                id,
+        match copy {
+            EditedCopy::Pages {
                 operation,
                 additional,
-                destination,
-            },
-        ) {
-            self.export_pending = true;
-            ui.set_export_busy(true);
-            ui.set_status("Assembling pages…".into());
+            } => {
+                let id = tab.info.id;
+                if self.command(
+                    ui,
+                    Command::ExportPages {
+                        id,
+                        operation,
+                        additional,
+                        destination,
+                    },
+                ) {
+                    self.export_pending = true;
+                    ui.set_export_busy(true);
+                    ui.set_status("Assembling pages…".into());
+                }
+            }
+            EditedCopy::Review(mode) => self.save_workspace_to(ui, destination, mode),
+            EditedCopy::Marks => self.save_marks_to(ui, destination),
         }
     }
 
@@ -2936,12 +3008,6 @@ impl Application {
             ui.set_status("Submitting print job…".into());
         }
     }
-}
-
-fn confirm_unencrypted_copy() -> bool {
-    rfd::MessageDialog::new().set_title("Save an unencrypted edited copy?")
-        .set_description("This PDF was opened with a password. The edited copy will not require that password. The encrypted source remains unchanged.")
-        .set_buttons(rfd::MessageButtons::OkCancel).show()==rfd::MessageDialogResult::Ok
 }
 
 fn confirm_discard() -> bool {
@@ -3263,39 +3329,11 @@ impl Application {
         }
     }
     fn export_marks(&mut self, ui: &Workspace) {
-        if self.export_pending {
-            return;
-        }
-        let Some(tab) = self.tabs.get(self.active) else {
-            return;
-        };
         if self.pending_mark.is_some() {
             ui.set_status("Place the pending mark or cancel it before saving".into());
             return;
         }
-        if tab.info.password_protected && !confirm_unencrypted_copy() {
-            return;
-        }
-        if tab.info.signatures>0 && rfd::MessageDialog::new().set_title("Existing digital signatures").set_description("Adding marks invalidates existing cryptographic signatures in the copy. The original is preserved.").set_buttons(rfd::MessageButtons::OkCancel).show()!=rfd::MessageDialogResult::Ok{return;}
-        let filename = format!(
-            "{}-marked.pdf",
-            tab.info
-                .path
-                .file_stem()
-                .unwrap_or_default()
-                .to_string_lossy()
-        );
-        let Some(mut destination) = rfd::FileDialog::new()
-            .add_filter("PDF document", &["pdf"])
-            .set_file_name(filename)
-            .save_file()
-        else {
-            return;
-        };
-        if destination.extension().is_none() {
-            destination.set_extension("pdf");
-        }
-        self.save_marks_to(ui, destination);
+        self.request_edited_copy(ui, EditedCopy::Marks);
     }
     fn cancel_mark_drag(&mut self, ui: &Workspace) {
         if let Some(tab) = self.tabs.get_mut(self.active) {
@@ -3548,6 +3586,9 @@ fn run_window(paths: Vec<PathBuf>, smoke: bool) -> Result<(), slint::PlatformErr
     callback!(on_export_review, |state, window| {
         state.export_review(&window);
     });
+    callback!(on_confirm_edited_copy, |state, window, confirmed| {
+        state.finish_edited_copy_confirmation(&window, confirmed);
+    });
     callback!(on_submit_password, |state, window| {
         state.password_action(&window, false);
     });
@@ -3793,6 +3834,9 @@ fn run_window(paths: Vec<PathBuf>, smoke: bool) -> Result<(), slint::PlatformErr
     });
     ui.on_can_drop_files(|data| data.has_file_paths());
     callback!(on_drop_files, |state, window, data| {
+        if state.edited_copy_confirmation.is_some() {
+            return;
+        }
         match data.file_paths() {
             Ok(paths) => {
                 for path in paths {
@@ -3819,7 +3863,15 @@ fn run_window(paths: Vec<PathBuf>, smoke: bool) -> Result<(), slint::PlatformErr
         });
     }
     let close_state = app.clone();
+    let close_ui = ui.as_weak();
     ui.window().on_close_requested(move || {
+        let confirming = close_state.borrow().edited_copy_confirmation.is_some();
+        if confirming && let Some(ui) = close_ui.upgrade() {
+            close_state
+                .borrow_mut()
+                .finish_edited_copy_confirmation(&ui, false);
+            return slint::CloseRequestResponse::KeepWindowShown;
+        }
         if close_state.borrow().tabs.iter().any(Tab::unsaved) && !confirm_discard() {
             return slint::CloseRequestResponse::KeepWindowShown;
         }
@@ -3849,8 +3901,10 @@ fn run_window(paths: Vec<PathBuf>, smoke: bool) -> Result<(), slint::PlatformErr
         move || {
             if let Some(ui) = weak.upgrade() {
                 let mut state = app.borrow_mut();
-                for path in std::mem::take(&mut *dropped_paths.borrow_mut()) {
-                    state.open(&ui, path);
+                if state.edited_copy_confirmation.is_none() {
+                    for path in std::mem::take(&mut *dropped_paths.borrow_mut()) {
+                        state.open(&ui, path);
+                    }
                 }
                 state.tick(&ui);
                 let (input, print_dialog, selection, key, shift) = if smoke {
