@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "scope": "exact_source_hosted_linux_automated_runtime_only",
+  "source_sha": "a01be80e8e820ba864f69171a4999f1ae871b602",
+  "source_tree": "bd3fb96e99447789fb07960bdbac8d7e826f6d8e",
+  "artifact_id": 14500364004,
+  "run_id": 44461347785,
+  "archive_sha256": "aaa70f26185a2c2184d52407e206c36c7bd50c23d2b18a1937eb0a4da9591b43",
+  "binary_sha256": "8f4464294ac604f37fd530206aaae584da9872c9d7dc08d18568786b60e2353c",
+  "pdfium_sha256": "f728930966f503652b92acc89b9374a2eeca00ce42e26dccd3e4b5c5161b2d64",
+  "native_checks": 38,
+  "notice_components": 349,
+  "notice_text_references": 648,
+  "minimum_rust_status": "PASS",
+  "unqualified": [
+    "physical printer output",
+    "Wayland compositor input and clipboard",
+    "real file-manager drops and default-app integration",
+    "installer packages",
+    "manual pointer interaction and real-user acceptance",
+    "complete dependency/toolchain/native-library license audit"
+  ]
+}

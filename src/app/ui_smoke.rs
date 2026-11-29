@@ -3,6 +3,7 @@ use super::*;
 use std::sync::mpsc;
 mod page_helper;
 mod print_helper;
+mod protected_pages;
 
 // Explicit diagnostic mode: exercises a real desktop window and exits. It never prints.
 #[derive(Default)]
@@ -44,6 +45,11 @@ pub(super) struct SmokeCheck {
     bookmark_target: Option<usize>,
     save_folder: Option<tempfile::TempDir>,
     save_source: Vec<u8>,
+    protected_request: Option<crate::pdf::PagePasswordRequest>,
+    protected_prompts: usize,
+    protected_retries: usize,
+    protected_wait: u32,
+    protected_saved_text: bool,
 }
 
 impl SmokeCheck {
@@ -1354,6 +1360,10 @@ impl SmokeCheck {
             let _ = slint::quit_event_loop();
             return;
         }
+        if let Ok(mode) = std::env::var("DPDF_SMOKE_PROTECTED_PAGES") {
+            self.protected_pages_advance(app, ui, &mode);
+            return;
+        }
         if let Ok(mode) = std::env::var("DPDF_SMOKE_HELPER") {
             self.helper_advance(app, ui, &mode);
             return;
@@ -1568,9 +1578,10 @@ impl SmokeCheck {
                 let x = ui.get_sidebar_window_x() + ui.get_sidebar_width() / 2.0;
                 let height = ui.get_thumbnail_height();
                 let stride = height + ui.get_thumbnail_spacing();
+                // Target the top half of the first row below the edge-scroll strip.
                 self.pending_selection = Some((
-                    slint::LogicalPosition::new(x, y + height * 0.25),
                     slint::LogicalPosition::new(x, y + stride + height * 0.75),
+                    slint::LogicalPosition::new(x, y + height * 0.2),
                 ));
                 self.stage = 24;
             }

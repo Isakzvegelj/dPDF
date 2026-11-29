@@ -115,19 +115,25 @@ imports; qpdf export stays on its own thread. Image limits are 64 MiB compressed
 32 megapixels, and a bounded decoder allocation. Crop/deskew/page-size choice
 belongs to future image UX.
 
-qpdf retains page content/resources where possible; it may renumber/reorganize PDF
-objects. Preservation is tested using exact content-stream bytes and PDFium render
-checksums, not an identical whole-file serialization. Extraction uses an empty
-catalog to avoid carrying unrelated outlines/attachments. Other operations preserve
-the primary catalog where possible. Page slots retain their original primary-page
-identity through replacement and reordering. `src/page_bookmarks.rs` uses bounded
-qpdf metadata to restore affected primary outline destinations after assembly,
-preserving bookmark zoom, styling and GoTo action chains. Named bookmarks become
-direct destinations; general named-destination trees and page links are outside
-this repair. Complex forms, bookmarks, attachments and
-existing annotations still need broader compatibility checks. Page assembly is
-not secure redaction. Cryptographic signature invalidation is explicit in the UI,
-with an additional confirmation for signatures detected in the primary PDF.
+qpdf can renumber or reorganize PDF objects while retaining selected page
+content and resources. The page corpus compares raw streams and PDFium pixels.
+The independent Poppler check compares pixels and extracted text from every
+untouched page of the generated ten-page contract.
+
+| Metadata | Page operation behavior | Generated coverage |
+| --- | --- | --- |
+| Primary outlines | Keep the primary catalog except on extract. Repair supported bookmark destinations to replaced page slots. Secondary outlines are outside the imported pages. | Nested direct, action and named primary bookmarks retain targets, zoom and styling on replacement. |
+| Internal page links | Keep direct links whose targets are in the output. Allow named links when their primary catalog is retained and the target resolves. Refuse named links on pages whose original catalog is absent, including when a name matches the primary catalog. | Replace, insert, merge, extract, reorder, and a collision where a secondary link would open the wrong page. |
+| Page annotations | qpdf copies annotations on selected pages. Local destinations and annotation action chains are checked before publication. | A retained text note keeps its page, position and text across all five edits. |
+| Page labels | Retained labels follow the selected source page. A replacement page uses its own label. | Roman and decimal label styles and values follow the output order. |
+| Forms | Refuse XFA on an input used by the edit. qpdf carries simple AcroForm widgets for selected pages. | An indirect XFA packet is refused across all five edits. A simple text field keeps its name, value, type and page. |
+| Catalog attachments | Check the retained primary attachment inventory, including catalog `/AF` relationships outside the embedded-file name tree. Refuse catalog attachments and associated files from a secondary input or from a primary catalog discarded by extract. | Primary attachment and associated-file bytes survive replace, insert and reorder. Refused edits preserve the destination and both sources. |
+
+Compatibility checks run on immutable snapshots and validate the staged output
+before atomic publication. General destination-tree repair, complex field and
+annotation structures, and interactive viewer acceptance remain open.
+Cryptographic signature invalidation is explicit in the UI, with an additional
+confirmation for signatures detected in the primary PDF.
 
 `src/marks.rs` implements development asset storage and cleanup, shared bounded
 image decoding lives in `src/imaging.rs`. Imports keep exact source bytes, clean

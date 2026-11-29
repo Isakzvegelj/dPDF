@@ -22,7 +22,84 @@ pub(crate) fn decrypt_cancellable(
     password: &str,
     cancel: Option<&AtomicBool>,
 ) -> Result<Arc<Vec<u8>>> {
-    decrypt_with_cancel(bytes, password, &crate::assembly::qpdf_executable(), cancel)
+    decrypt_bounded(bytes, password, cancel, 256 * 1024 * 1024)
+}
+
+pub(crate) fn decrypt_bounded(
+    bytes: &[u8],
+    password: &str,
+    cancel: Option<&AtomicBool>,
+    max_output: usize,
+) -> Result<Arc<Vec<u8>>> {
+    decrypt_with_limit(
+        bytes,
+        password,
+        &crate::assembly::qpdf_executable(),
+        cancel,
+        max_output,
+    )
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PasswordState {
+    Required,
+    Unencrypted,
+    Accepted,
+}
+
+/// Inspect a private snapshot, never the selected path. Exit 0 from this qpdf
+/// query means a password is REQUIRED; it is not ordinary command success.
+pub(crate) fn password_state(
+    bytes: &[u8],
+    password: &str,
+    cancel: Option<&AtomicBool>,
+) -> Result<PasswordState> {
+    password_state_with(bytes, password, &crate::assembly::qpdf_executable(), cancel)
+}
+
+fn password_state_with(
+    bytes: &[u8],
+    password: &str,
+    executable: &std::path::Path,
+    cancel: Option<&AtomicBool>,
+) -> Result<PasswordState> {
+    crate::background_jobs::check_cancelled(cancel)?;
+    validate_password(password)?;
+    let scratch = tempfile::tempdir().context("Create private password-probe workspace")?;
+    let input = scratch.path().join("snapshot.pdf");
+    std::fs::write(&input, bytes)?;
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    {
+        let mut private_input = password.as_bytes().to_vec();
+        private_input.push(b'\n');
+        let result = crate::helper_process::run(
+            Command::new(executable)
+                .arg("--password-file=-")
+                .arg("--requires-password")
+                .arg(crate::assembly::path_string(&input)?.as_ref()),
+            &private_input,
+            crate::helper_process::Limits {
+                timeout: std::time::Duration::from_secs(30),
+                stdout: 0,
+                stderr: 0,
+            },
+            cancel,
+        )?;
+        crate::background_jobs::check_cancelled(cancel)?;
+        match result.status.code() {
+            Some(0) => Ok(PasswordState::Required),
+            Some(2) => Ok(PasswordState::Unencrypted),
+            Some(3) => Ok(PasswordState::Accepted),
+            _ => {
+                bail!("Could not inspect secondary PDF password requirements; originals preserved")
+            }
+        }
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    {
+        let _ = executable;
+        bail!("Secondary password preparation requires a supported supervised helper")
+    }
 }
 #[cfg(all(test, unix))]
 fn decrypt_with(
@@ -32,16 +109,30 @@ fn decrypt_with(
 ) -> Result<Arc<Vec<u8>>> {
     decrypt_with_cancel(bytes, password, executable, None)
 }
+#[cfg(all(test, unix))]
 fn decrypt_with_cancel(
     bytes: &[u8],
     password: &str,
     executable: &std::path::Path,
     cancel: Option<&AtomicBool>,
 ) -> Result<Arc<Vec<u8>>> {
+    decrypt_with_limit(bytes, password, executable, cancel, 256 * 1024 * 1024)
+}
+fn decrypt_with_limit(
+    bytes: &[u8],
+    password: &str,
+    executable: &std::path::Path,
+    cancel: Option<&AtomicBool>,
+    max_output: usize,
+) -> Result<Arc<Vec<u8>>> {
     crate::background_jobs::check_cancelled(cancel)?;
     validate_password(password)?;
     if bytes.len() > 256 * 1024 * 1024 {
         bail!("Encrypted editing/printing supports PDF snapshots up to 256 MiB");
+    }
+    let max_output = max_output.min(256 * 1024 * 1024);
+    if max_output == 0 {
+        bail!("No remaining snapshot budget for an unlocked secondary PDF");
     }
     let scratch = tempfile::tempdir().context("Create private encrypted-PDF workspace")?;
     let input = scratch.path().join("encrypted.pdf");
@@ -60,7 +151,7 @@ fn decrypt_with_cancel(
             &private_input,
             crate::helper_process::Limits {
                 timeout: std::time::Duration::from_secs(30),
-                stdout: 256 * 1024 * 1024,
+                stdout: max_output,
                 stderr: 0,
             },
             cancel,
@@ -96,13 +187,13 @@ fn decrypt_with_cancel(
             .stdout
             .take()
             .context("Open unlocked-PDF pipe")?
-            .take(256 * 1024 * 1024 + 1)
+            .take(max_output as u64 + 1)
             .read_to_end(&mut data);
-        if read.is_err() || data.len() > 256 * 1024 * 1024 {
+        if read.is_err() || data.len() > max_output {
             let _ = child.kill();
             let _ = child.wait();
             read?;
-            bail!("Unlocked PDF exceeds its 256-MiB limit");
+            bail!("Unlocked PDF exceeds its snapshot budget");
         }
         let status = child.wait()?;
         (data, status)
@@ -123,6 +214,45 @@ mod tests {
     use super::*;
     #[cfg(unix)]
     use crate::test_fixtures::write_executable_fixture;
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn password_probe_distinguishes_required_unencrypted_and_accepted_without_echo() {
+        let folder = tempfile::tempdir().unwrap();
+        let helper = folder.path().join("password-probe");
+        let password = "generated probe value čšž";
+        for (code, expected) in [
+            (0, PasswordState::Required),
+            (2, PasswordState::Unencrypted),
+            (3, PasswordState::Accepted),
+        ] {
+            write_executable_fixture(&helper, &format!("#!/bin/sh\ncat >&2\nexit {code}\n"));
+            assert_eq!(
+                password_state_with(b"snapshot", password, &helper, None).unwrap(),
+                expected
+            );
+        }
+        write_executable_fixture(&helper, "#!/bin/sh\ncat >&2\nexit 1\n");
+        let error = password_state_with(b"snapshot", password, &helper, None).unwrap_err();
+        assert!(!format!("{error:#}").contains(password));
+        let cancel = AtomicBool::new(true);
+        assert!(password_state_with(b"snapshot", password, &helper, Some(&cancel)).is_err());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn unlocked_output_is_bounded_by_remaining_operation_budget() {
+        let folder = tempfile::tempdir().unwrap();
+        let helper = folder.path().join("bounded-unlock");
+        write_executable_fixture(&helper, "#!/bin/sh\ncat >/dev/null\nprintf '123456789'\n");
+        assert!(decrypt_with_limit(b"snapshot", "generated password", &helper, None, 8).is_err());
+        assert_eq!(
+            decrypt_with_limit(b"snapshot", "generated password", &helper, None, 9)
+                .unwrap()
+                .as_slice(),
+            b"123456789"
+        );
+        assert!(decrypt_with_limit(b"snapshot", "generated password", &helper, None, 0).is_err());
+    }
     #[cfg(unix)]
     #[test]
     fn helper_receives_password_only_on_stdin_and_cannot_echo_it_into_errors() {

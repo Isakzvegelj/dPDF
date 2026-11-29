@@ -266,8 +266,19 @@ printing. Passwords stay in process memory until the tab closes and never enter
 command arguments, settings or recovery metadata. Recovery of a protected draft
 requires its password again. Single-line UTF-8 passwords up to 4096 bytes are
 accepted; pending protected files are limited to 16 / 256 MiB, and unlocked working
-snapshots to 256 MiB. Password prompts for additional page-operation input files
-remain future work; open those separately and extract an appropriate copy first.
+snapshots to 256 MiB. Additional protected PDFs selected for page operations queue
+their own masked prompts. Wrong passwords can be retried; Cancel stops the whole
+operation without closing the primary tab or replacing an existing output. Each
+input is snapshotted once and retained across retries. Additional snapshots have
+a 256-MiB operation budget, including ciphertext plus plaintext while unlocking.
+CLI page assembly remains noninteractive; open/extract a suitable copy first.
+Page operations refuse edits that would discard catalog attachments or leave a
+retained internal link without its intended catalog or a page in the output.
+Named links that need a secondary or discarded catalog, catalog attachments
+from secondary inputs or extraction, and XFA forms require a different workflow.
+The app reports the reason and leaves the original and existing output intact.
+Other page edits retain the primary catalog and its attachment inventory.
+Complex form and annotation compatibility remains under qualification.
 
 Theme, sidebar visibility,
 view layout, printer name, and print scaling persist in `preferences.json` under
