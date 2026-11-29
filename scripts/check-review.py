@@ -146,6 +146,60 @@ def main():
                 assert raster(invisible) == raster(source)
         print('PASS: native markup geometry and visibility at all intrinsic quarter turns and crop offsets')
 
+        grouped_quads = [61.125, 700.25, 248.75, 700.25, 61.125, 685, 248.75, 685,
+                         60.5, 676, 150.75, 676, 60.5, 661, 150.75, 661]
+        group_rect = [60.5, 661, 248.75, 700.25]
+        for kind, indirect in (('highlight', False), ('underline', True)):
+            source = folder / f'{kind}-native-source.pdf'
+            source.write_bytes(sample.make_pdf(2, rotation=270 if indirect else 0, cropped=indirect))
+            marker = copy.deepcopy(model)
+            marker['remarks'] = [dict(id=1, page=0, revision=2, kind=kind,
+                                      bounds=rect(.1, .12, .31, .05), text='Grouped text mark')]
+            single, _ = export(source, f'{kind}-single.pdf', marker, 'visible')
+            data = pdf_json(single)
+            objects = data['qpdf'][1]
+            first_page = objects['obj:' + data['pages'][0]['object']]['value']
+            [mark_ref] = first_page['/Annots']
+            annotation = objects['obj:' + mark_ref]['value']
+            changes = {'obj:' + mark_ref: {'value': annotation}}
+            annotation['/Rect'] = group_rect
+            annotation['/QuadPoints'] = grouped_quads
+            if indirect:
+                first = data['qpdf'][0]['maxobjectid'] + 1
+                for number, key in enumerate(('/Rect', '/QuadPoints'), first):
+                    reference = f'{number} 0 R'
+                    changes['obj:' + reference] = {'value': annotation[key]}
+                    annotation[key] = reference
+            patch = folder / 'native-markup.json'
+            patch.write_text(json.dumps({'qpdf': [{'jsonversion': 2}, changes]}))
+            external = folder / f'{kind}-external.pdf'
+            run([qpdf, str(single), '--update-from-json=' + str(patch), str(external)])
+            external_before = external.read_bytes()
+            draft = read(external)
+            draft['remarks'][0]['text'] = 'Text edited after opening the PDF'
+            retained, _ = export(external, f'{kind}-retained.pdf', draft, 'visible')
+            [preserved] = native(retained)[0]
+            saved_objects = pdf_json(retained)['qpdf'][1]
+            for key, expected in (('/Rect', group_rect), ('/QuadPoints', grouped_quads)):
+                value = preserved[key]
+                assert isinstance(value, str) == indirect
+                assert (saved_objects['obj:' + value]['value'] if indirect else value) == expected
+            assert read(retained)['remarks'][0]['text'] == draft['remarks'][0]['text']
+            assert raster(retained) == raster(external)
+            assert raw_streams(retained) == raw_streams(external)
+
+            draft['remarks'][0].update(bounds=rect(.3, .4, .15, .06))
+            relocated, _ = export(external, f'{kind}-relocated.pdf', draft, 'visible')
+            [new_mark] = native(relocated)[0]
+            assert len(new_mark['/QuadPoints']) == 8 and new_mark['/Rect'] != group_rect
+            moved_draft = read(external)
+            moved_draft['remarks'][0]['page'] = 1
+            moved, _ = export(external, f'{kind}-moved.pdf', moved_draft, 'visible')
+            vacant_page, moved_page = native(moved)
+            assert not vacant_page and len(moved_page[0]['/QuadPoints']) == 8
+            assert external.read_bytes() == external_before
+        print('PASS: grouped native highlight and underline geometry survives text edits; moved marks get new geometry')
+
         # Retained comment object IDs keep external replies/popups. Clean retires the entire owned thread.
         data = pdf_json(visible)
         objects = data['qpdf'][1]

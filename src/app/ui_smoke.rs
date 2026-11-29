@@ -578,7 +578,32 @@ impl SmokeCheck {
                                 && !has_highlight,
                             "Loaded review left the original embedded highlight in its thumbnail"
                         );
+                        let tiles = ui.get_review_tiles();
+                        let tile = tiles
+                            .row_data(0)
+                            .ok_or_else(|| anyhow::anyhow!("Missing loaded review markup"))?;
+                        anyhow::ensure!(
+                            tiles.row_count() == 1 && tile.outline.matches('M').count() == 2,
+                            "Review preview collapsed separate text lines"
+                        );
+                        ui.set_remarks_on(false);
+                        app.filter_reviews(ui, 0);
+                        anyhow::ensure!(
+                            ui.get_review_tiles().row_count() == 0,
+                            "Hidden review still draws native markup"
+                        );
+                        ui.set_remarks_on(true);
+                        app.filter_reviews(ui, 0);
+                        anyhow::ensure!(
+                            ui.get_review_tiles()
+                                .row_data(0)
+                                .is_some_and(|shown| shown.outline == tile.outline),
+                            "Restoring review visibility changed the markup geometry"
+                        );
                         println!("review: cleaned thumbnail refresh preserves the page marker");
+                        println!(
+                            "review: grouped native markup uses two preview paths and follows visibility"
+                        );
                         let _ = slint::quit_event_loop();
                         self.stage = 2;
                     }

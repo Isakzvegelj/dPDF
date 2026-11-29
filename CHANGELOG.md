@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Preserve the individual lines of a native PDF highlight or underline in the
+  reader, when editing its comment, and when exporting its review revision.
+
 - Preserve calculated PDF fields and their formula order when editing pages.
   Keep the source and existing output safe when a field dependency cannot be preserved.
 
