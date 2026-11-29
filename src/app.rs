@@ -940,7 +940,7 @@ impl Application {
             {
                 "Recovery saved"
             } else {
-                "Recovery pending"
+                "No current recovery copy"
             }
             .into(),
         );
