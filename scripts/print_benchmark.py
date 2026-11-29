@@ -9,6 +9,21 @@ def sha256(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
+def gdi_submission(result):
+    """Retain bounded native phase data with a distinct virtual-queue scope."""
+    record = result.get('gdi_submission')
+    if not isinstance(record, dict):
+        raise ValueError('Missing Windows GDI submission measurements')
+    names = ('start_doc_return_us', 'first_page_draw_return_us', 'before_end_doc_us', 'end_doc_return_us')
+    phases = [record.get(name) for name in names]
+    if any(type(value) is not int or value < 0 for value in phases) or phases != sorted(phases):
+        raise ValueError('Invalid Windows GDI submission phase order')
+    job_id, port = record.get('job_id'), record.get('port')
+    if type(job_id) is not int or job_id <= 0 or not isinstance(port, str) or not port:
+        raise ValueError('Invalid Windows GDI print job identity')
+    return dict(job_id=job_id, port=port, **dict(zip(names, phases)))
+
+
 class Benchmark:
     def __init__(self, backend, binary):
         self.report = dict(schema=1, scope='generated_virtual_print_only', backend=backend,
@@ -37,6 +52,8 @@ class Benchmark:
                     output_to_source_ratio=output_bytes / source_bytes,
                     source_sha256=original, output_sha256=sha256(output),
                     source_preserved=True)
+        if self.report['backend'] == 'microsoft-print-to-pdf':
+            case['gdi_submission'] = gdi_submission(result)
         self.report['cases'].append(case)
         print(f"BENCHMARK: {name}: {len(pages)} pages, {source_bytes} source bytes, "
               f"{output_bytes} output bytes, {case['output_to_source_ratio']:.2f}x, "

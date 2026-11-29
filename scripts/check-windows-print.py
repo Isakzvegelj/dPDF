@@ -21,6 +21,34 @@ def module(name, filename):
     return loaded
 
 
+def virtual_queue_identity(env):
+    """Read only the explicitly selected local virtual printer's configuration."""
+    script = r"""
+$ErrorActionPreference = 'Stop'
+$p = Get-Printer -Name 'Microsoft Print to PDF' -Full
+$d = Get-PrinterDriver -Name $p.DriverName -PrinterEnvironment 'Windows x64'
+if (@($p).Count -ne 1 -or @($d).Count -ne 1) { throw 'Virtual queue identity is ambiguous' }
+[ordered]@{
+    queue = $p.Name
+    driver = $p.DriverName
+    driver_model = $d.MajorVersion
+    port = $p.PortName
+    print_processor = $p.PrintProcessor
+} | ConvertTo-Json -Compress
+"""
+    try:
+        result = subprocess.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', script],
+                                env=env, capture_output=True, timeout=15, check=True)
+        identity = json.loads(result.stdout)
+        if (identity['queue'].casefold() != 'microsoft print to pdf'
+                or not identity['driver'] or not identity['port']
+                or not identity['print_processor'] or not identity['driver_model']):
+            raise ValueError('Incomplete virtual queue identity')
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, AttributeError, TypeError):
+        return {'status': 'unavailable'}
+    return {'status': 'observed', **identity}
+
+
 def owned_by_fixture(window, fixture_pid, window_pid, owner):
     """Follow only a bounded owner chain; no title/foreground/Explorer guesses."""
     seen = set()
@@ -271,6 +299,7 @@ def main():
 
         if args.stress or args.benchmark_report:
             benchmark = Benchmark('microsoft-print-to-pdf', binary)
+            benchmark.report['printer_queue'] = virtual_queue_identity(env)
             long_source = folder / '50-page office fixture.pdf'
             long_source.write_bytes(sample.make_pdf(50, print_marker=True))
             for name, selection, expected in [('all-50-fit', '', list(range(50))),
