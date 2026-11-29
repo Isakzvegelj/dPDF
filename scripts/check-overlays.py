@@ -16,6 +16,9 @@ import tempfile
 spec = importlib.util.spec_from_file_location('page_checks', Path(__file__).with_name('check-pages.py'))
 fixtures = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(fixtures)
+spec = importlib.util.spec_from_file_location('page_compatibility', Path(__file__).with_name('check-page-compatibility.py'))
+compatibility = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(compatibility)
 
 
 def main():
@@ -121,6 +124,40 @@ def main():
                                     lo, hi = (y*w+start)*3, (y*w+end)*3
                                     assert pixels[lo:hi] == before[2][lo:hi], (cropped, rotation, turn, y, start, end)
         print('PASS: 192 unit/crop/rotation/turn/alpha cases; physical PDF matrix size and unchanged outside pixels', flush=True)
+
+        for unit in (1, 2):
+            for cropped in (False, True):
+                for rotation in (0, 90, 180, 270):
+                    source = folder / 'optional-content.pdf'
+                    source.write_bytes(compatibility.layered_pdf(fixtures.sample, alternate=True, rotation=rotation,
+                                                             cropped=cropped, unit=unit))
+                    saved_input = source.read_bytes()
+                    before = raster(source, 1)
+                    untouched = raster(source, 2)
+                    untouched_streams = streams(source)[1]
+                    placed = copy.deepcopy(mark)
+                    placed['page'] = 1
+                    placed['geometry'].update(x_mm=14, y_mm=12, width_mm=16, height_mm=8, quarter_turns=1)
+                    export([placed], source)
+                    w, h, pixels = raster(output, 1)
+                    assert (w, h) == before[:2]
+                    width_pt, height_pt = (270, 180) if cropped else (300, 200)
+                    if rotation in (90, 270):
+                        width_pt, height_pt = height_pt, width_pt
+                    width_mm, height_mm = width_pt * unit * 25.4 / 72, height_pt * unit * 25.4 / 72
+                    left, top = 14 / width_mm * w, 12 / height_mm * h
+                    bw, bh = 8 / width_mm * w, 16 / height_mm * h
+                    x, y = int(left + .75 * bw), int(top + .25 * bh)
+                    actual = pixels[(y*w+x)*3:(y*w+x)*3+3]
+                    assert all(abs(a-b) <= 3 for a,b in zip(actual, colors[0][:3])), (unit, cropped, rotation, x, y, list(actual))
+                    for y in range(h):
+                        spans = [(0, w)] if not top-2 <= y <= top+bh+2 else [(0, max(0, int(left)-2)), (min(w, int(left+bw)+3), w)]
+                        for start, end in spans:
+                            lo, hi = (y*w+start)*3, (y*w+end)*3
+                            assert pixels[lo:hi] == before[2][lo:hi], (unit, cropped, rotation, y, start, end)
+                    assert raster(output, 2) == untouched and streams(output)[1] == untouched_streams
+                    assert source.read_bytes() == saved_input
+        print('PASS: marks on layered pages preserve hidden content, physical position and untouched pages', flush=True)
 
         another = copy.deepcopy(mark)
         another['page'] = 1

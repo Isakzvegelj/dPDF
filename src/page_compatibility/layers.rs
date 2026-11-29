@@ -74,6 +74,24 @@ fn fingerprint(graph: &mut Graph<'_>, value: &Value) -> Result<Fingerprint> {
     visit(graph, value, &mut HashMap::new(), 0)
 }
 
+pub(super) fn verify_preserved(
+    source: &Value,
+    output: &Value,
+    cancel: Option<&AtomicBool>,
+) -> Result<()> {
+    fn catalog_fingerprint(document: &Value, cancel: Option<&AtomicBool>) -> Result<Fingerprint> {
+        let mut graph = Graph::new(document, cancel)?;
+        let props = &graph.catalog["/OCProperties"];
+        configuration(&mut graph, props)?;
+        fingerprint(&mut graph, props)
+    }
+    ensure!(
+        catalog_fingerprint(source, cancel)? == catalog_fingerprint(output, cancel)?,
+        "Mark export changed the original PDF layer configuration; originals and existing output preserved"
+    );
+    Ok(())
+}
+
 fn page_key(document: &Value, index: usize) -> Result<String> {
     Ok(format!(
         "obj:{}",

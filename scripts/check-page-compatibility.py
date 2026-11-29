@@ -17,18 +17,21 @@ def module(name, filename):
     return value
 
 
-def layered_pdf(sample, hidden=6, alternate=False):
+def layered_pdf(sample, hidden=6, alternate=False, rotation=0, cropped=False, unit=1):
     content = (b'q /OC /First BDC 0 0 1 rg 30 40 60 70 re f EMC '
                b'/OC /Second BDC 1 0 0 rg 150 40 60 70 re f EMC Q\n')
     alternate_config = ' /Configs [<< /Name (Alternate view) /OFF [5 0 R] >>]' if alternate else ''
+    page_boxes = f'/MediaBox [0 0 300 200] /Rotate {rotation} /UserUnit {unit}'
+    if cropped:
+        page_boxes += ' /CropBox [10 10 280 190] /TrimBox [12 14 275 186]'
     return sample.write_pdf([
         b'<< /Type /Catalog /Pages 2 0 R /OCProperties 8 0 R >>',
         b'<< /Type /Pages /Count 2 /Kids [3 0 R 7 0 R] /Resources << /Properties << /First 5 0 R /Second 6 0 R >> >> >>',
-        b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Contents 4 0 R >>',
+        f'<< /Type /Page /Parent 2 0 R {page_boxes} /Contents 4 0 R >>'.encode(),
         b'<< /Length %d >>\nstream\n%sendstream' % (len(content), content),
         b'<< /Type /OCG /Name (First layer) >>',
         b'<< /Type /OCG /Name (Second layer) >>',
-        b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Contents 4 0 R >>',
+        f'<< /Type /Page /Parent 2 0 R {page_boxes} /Contents 4 0 R >>'.encode(),
         (f'<< /OCGs [5 0 R 6 0 R] /D << /Order [5 0 R [6 0 R]] /OFF [{hidden} 0 R] '
          f'/Locked [{hidden} 0 R] /RBGroups [[5 0 R 6 0 R]] >>{alternate_config} >>').encode(),
     ])

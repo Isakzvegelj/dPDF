@@ -130,6 +130,18 @@ fn catalog(document: &Value) -> Result<&Value> {
     Ok(catalog)
 }
 
+pub(crate) fn has_optional_content(document: &Value) -> Result<bool> {
+    Ok(!catalog(document)?["/OCProperties"].is_null())
+}
+
+pub(crate) fn verify_optional_content(
+    source: &Value,
+    output: &Value,
+    cancel: Option<&AtomicBool>,
+) -> Result<()> {
+    layers::verify_preserved(source, output, cancel)
+}
+
 fn refuse_xfa(document: &Value) -> Result<()> {
     let Some(form) = catalog(document)?
         .get("/AcroForm")

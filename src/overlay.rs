@@ -1,4 +1,4 @@
-//! Ordinary visual-mark overlays. Edited pages are assembled with untouched source pages.
+//! Ordinary visual-mark overlays, preserving the source page's layer visibility.
 use crate::{
     assembly::{self, ExportResult, SourceSnapshot},
     document::NormalizedRect,
@@ -12,6 +12,7 @@ use std::{
     collections::{BTreeMap, HashMap, HashSet},
     io::Read,
     path::{Path, PathBuf},
+    process::Command,
     sync::Arc,
 };
 
@@ -84,6 +85,7 @@ pub struct PreparedExport {
     sources: Vec<SourceSnapshot>,
     replacements: Vec<usize>,
     units: Vec<f64>,
+    layered: bool,
 }
 
 #[derive(serde::Deserialize)]
@@ -196,6 +198,9 @@ impl PreparedExport {
         cancel: Option<&std::sync::atomic::AtomicBool>,
     ) -> Result<ExportResult> {
         crate::background_jobs::check_cancelled(cancel)?;
+        if self.layered {
+            return self.save_layered(destination, cancel);
+        }
         // Serialized-page verification is byte-only helper work. It must not
         // run while the reader owns the native document being rendered.
         for (source, &unit) in self.sources.iter().skip(1).zip(&self.units) {
@@ -221,6 +226,71 @@ impl PreparedExport {
             },
             cancel,
         )
+    }
+
+    fn save_layered(
+        self,
+        destination: &Path,
+        cancel: Option<&std::sync::atomic::AtomicBool>,
+    ) -> Result<ExportResult> {
+        let mut sources = self.sources.into_iter();
+        let original = sources.next().context("Missing layered PDF snapshot")?;
+        let staged = assembly::StagedExport::new(destination, vec![original.path])?;
+        let scratch = tempfile::tempdir()?;
+        let input = scratch.path().join("source.pdf");
+        std::fs::write(&input, original.bytes.as_slice())?;
+        let source = assembly::inspect_metadata_cancellable(&input, cancel)?;
+        let mut overlays = Vec::new();
+        for ((source, page), unit) in sources.zip(self.replacements).zip(self.units) {
+            crate::background_jobs::check_cancelled(cancel)?;
+            let path = scratch.path().join(format!("marks-{page}.pdf"));
+            let bytes = crate::pdf_units::set_image_page_unit_cancellable(
+                Arc::unwrap_or_clone(source.bytes),
+                unit,
+                cancel,
+            )?;
+            std::fs::write(&path, bytes)?;
+            overlays.push(serde_json::json!({"file": assembly::path_string(&path)?, "to": (page + 1).to_string()}));
+        }
+        let job_path = scratch.path().join("overlay.json");
+        let job = serde_json::json!({
+            "inputFile": assembly::path_string(&input)?,
+            "outputFile": assembly::path_string(staged.path())?,
+            "streamData": "preserve", "objectStreams": "preserve", "overlay": overlays,
+        });
+        std::fs::write(&job_path, serde_json::to_vec(&job)?)?;
+        let qpdf = assembly::qpdf_executable();
+        assembly::run_qpdf_cancellable(
+            Command::new(&qpdf).arg(format!(
+                "--job-json-file={}",
+                assembly::path_string(&job_path)?
+            )),
+            "Overlay marks onto existing layered pages",
+            cancel,
+        )?;
+        assembly::run_qpdf_cancellable(
+            Command::new(&qpdf)
+                .arg("--check")
+                .arg(assembly::path_string(staged.path())?.as_ref()),
+            "Validate layered mark export",
+            cancel,
+        )?;
+        let output = assembly::inspect_metadata_cancellable(staged.path(), cancel)?;
+        let pages = source["pages"]
+            .as_array()
+            .context("Missing source pages")?
+            .len();
+        ensure!(
+            output["pages"].as_array().map(Vec::len) == Some(pages),
+            "Mark export changed the page count"
+        );
+        crate::page_compatibility::verify_optional_content(&source, &output, cancel)?;
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(staged.path())?
+            .sync_all()?;
+        crate::background_jobs::check_cancelled(cancel)?;
+        staged.with_pages(pages).publish()
     }
 }
 
@@ -331,17 +401,19 @@ pub fn prepare(
     if placements.is_empty() || placements.len() > 256 {
         bail!("Place between 1 and 256 marks before exporting");
     }
-    let units = crate::pdf_units::mark_units(&original, document.pages().len() as usize)?;
-    prepare_with_units(pdfium, document, original, placements, &units)
+    let metadata = assembly::inspect_snapshot(original.bytes.as_slice())?;
+    prepare_with_metadata(pdfium, document, original, placements, &metadata)
 }
 
-pub(crate) fn prepare_with_units(
+pub(crate) fn prepare_with_metadata(
     pdfium: &Pdfium,
     document: &PdfDocument<'_>,
     original: SourceSnapshot,
     placements: &[Placement],
-    units: &[f64],
+    metadata: &serde_json::Value,
 ) -> Result<PreparedExport> {
+    let units = crate::pdf_units::from_metadata(metadata, document.pages().len() as usize)?;
+    let layered = crate::page_compatibility::has_optional_content(metadata)?;
     ensure!(
         units.len() == document.pages().len() as usize
             && units.iter().all(|unit| unit.is_finite() && *unit > 0.0),
@@ -375,13 +447,34 @@ pub(crate) fn prepare_with_units(
     let mut expected_units = Vec::new();
     for (index, placements) in pages {
         let mut edited = pdfium.create_new_pdf()?;
-        edited
-            .pages_mut()
-            .copy_page_from_document(document, index as i32, 0)?;
+        let original_page = document.pages().get(index as i32)?;
+        if layered {
+            let media = original_page.boundaries().media()?.bounds;
+            let mut page = edited
+                .pages_mut()
+                .create_page_at_start(PdfPagePaperSize::Custom(media.width(), media.height()))?;
+            page.boundaries_mut().set_media(media)?;
+            for kind in [
+                PdfPageBoundaryBoxType::Crop,
+                PdfPageBoundaryBoxType::Trim,
+                PdfPageBoundaryBoxType::Bleed,
+                PdfPageBoundaryBoxType::Art,
+            ] {
+                if let Ok(bounds) = original_page.boundaries().get(kind) {
+                    page.boundaries_mut().set(kind, bounds.bounds)?;
+                }
+            }
+            page.set_rotation(original_page.rotation()?);
+        } else {
+            edited
+                .pages_mut()
+                .copy_page_from_document(document, index as i32, 0)?;
+        }
         {
             let mut page = edited.pages().get(0)?;
             for placement in placements {
-                let transform = matrix(&page, placement.geometry, units[index])?;
+                let coordinates = if layered { &original_page } else { &page };
+                let transform = matrix(coordinates, placement.geometry, units[index])?;
                 let image = DynamicImage::ImageRgba8(raster(placement)?);
                 let mut object = PdfPageImageObject::new(&edited, &image)?;
                 object.apply_matrix(transform)?;
@@ -400,6 +493,7 @@ pub(crate) fn prepare_with_units(
         sources,
         replacements,
         units: expected_units,
+        layered,
     })
 }
 

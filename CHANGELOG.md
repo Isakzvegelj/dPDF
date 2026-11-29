@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Keep the original visibility of PDF layers when inserting, replacing,
-  extracting, reordering, or merging pages.
+  extracting, reordering, or merging pages, and when adding visual marks.
 
 - Preserve the individual lines of a native PDF highlight or underline in the
   reader, when editing its comment, and when exporting its review revision.
