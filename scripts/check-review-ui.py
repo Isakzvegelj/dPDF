@@ -46,9 +46,9 @@ def main():
                 for key in ('DPDF_SMOKE_PASSWORD', 'DPDF_SMOKE_CLIPBOARD', 'DPDF_SMOKE_PREFERENCES', 'DPDF_SMOKE_ASSEMBLY_SOURCE'):
                     env.pop(key, None)
 
-                def run(mode):
+                def run(mode, fixture=source):
                     env['DPDF_SMOKE_REVIEW'] = mode
-                    result = subprocess.run([binary, '--smoke-ui', str(source)], env=env,
+                    result = subprocess.run([binary, '--smoke-ui', str(fixture)], env=env,
                                             capture_output=True, text=True, timeout=60)
                     if result.returncode:
                         raise RuntimeError(result.stdout + result.stderr)
@@ -67,6 +67,25 @@ def main():
                     assert 'unavailable helper and retry preserve reading' in run('unavailable')
                     env['DPDF_QPDF_BINARY']=real_qpdf
                     print('PASS: missing review helper exposes retry without disabling the reader', flush=True)
+                    original = case / 'thumbnail-original.pdf'
+                    annotated = case / 'thumbnail-reviewed.pdf'
+                    model = case / 'thumbnail-review.json'
+                    original.write_bytes(sample.make_pdf(2, print_marker=True))
+                    model.write_text(json.dumps(dict(
+                        schema_version=2, workspace='aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
+                        revisions=[dict(id=1, label='Fixture review')], current=1,
+                        visible=True, filter='all',
+                        remarks=[dict(id=1, page=0, revision=1, kind='highlight',
+                                      bounds=dict(x=.2, y=.4, width=.3, height=.05),
+                                      text='Generated review highlight')],
+                    )))
+                    subprocess.run([binary, '--review', 'export', str(original), str(annotated),
+                                    str(model), 'current'], env=env, capture_output=True,
+                                   check=True, timeout=30)
+                    reviewed_hash = hashlib.sha256(annotated.read_bytes()).digest()
+                    assert 'cleaned thumbnail refresh preserves the page marker' in run('thumbnails', annotated)
+                    assert hashlib.sha256(annotated.read_bytes()).digest() == reviewed_hash
+                    print('PASS: loaded review replaces the original annotated thumbnail', flush=True)
                 before = hashlib.sha256(source.read_bytes()).digest()
                 report = run('edit' if case_name == 'edit' else 'read-notes' if case_name == 'notes-restart' else 'read')
                 assert 'clean copy, failed retry, older-export guard, mixed save/reopen' in report

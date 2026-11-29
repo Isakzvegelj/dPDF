@@ -547,6 +547,45 @@ impl SmokeCheck {
     }
     fn review_advance(&mut self, app: &mut Application, ui: &Workspace, mode: &str) {
         let result = (|| -> anyhow::Result<()> {
+            if mode == "thumbnails" {
+                let Some(tab) = app.tabs.get(app.active) else {
+                    return Ok(());
+                };
+                if !app.thumb_frames.contains(&0) {
+                    return Ok(());
+                }
+                let thumbnail = app
+                    .sidebar
+                    .row_data(0)
+                    .and_then(|item| item.bitmap.to_rgba8())
+                    .ok_or_else(|| anyhow::anyhow!("Missing page-one thumbnail"))?;
+                let pixels = thumbnail.as_slice();
+                let has_highlight = pixels.iter().any(|p| p.r >= 240 && p.g >= 180 && p.b < 200);
+                let has_page_marker = pixels.iter().any(|p| p.r > 150 && p.g < 75 && p.b < 75);
+                anyhow::ensure!(has_page_marker, "The thumbnail lost the source page marker");
+                match self.stage {
+                    0 => {
+                        anyhow::ensure!(
+                            has_highlight && !tab.review_requested,
+                            "Expected a thumbnail of the original annotated PDF before review loading"
+                        );
+                        app.request_review(ui, tab.info.id);
+                        self.stage = 1;
+                    }
+                    1 if tab.review_ready => {
+                        anyhow::ensure!(
+                            tab.review.as_ref().is_some_and(|review| review.present)
+                                && !has_highlight,
+                            "Loaded review left the original embedded highlight in its thumbnail"
+                        );
+                        println!("review: cleaned thumbnail refresh preserves the page marker");
+                        let _ = slint::quit_event_loop();
+                        self.stage = 2;
+                    }
+                    _ => {}
+                }
+                return Ok(());
+            }
             let ready = app.pages.iter().any(|p| p.ready)
                 && app
                     .tabs
