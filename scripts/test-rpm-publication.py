@@ -192,6 +192,8 @@ class Publication(unittest.TestCase):
             with self.assertRaises(ValueError):
                 srpm.version_from_manifest('[package]\nversion="' + version + '"\n')
         self.assertEqual(srpm.render_spec('Version: @VERSION@', '0.1.45'), 'Version: 0.1.45')
+        self.assertEqual(srpm.version_from_manifest('[package]\nversion="0.3.0-beta.1"\n'), '0.3.0-beta.1')
+        self.assertEqual(srpm.render_spec('Version: @VERSION@', '0.3.0-beta.1'), 'Version: 0.3.0~beta.1')
         with self.assertRaises(ValueError):
             srpm.render_spec('no placeholder', '0.1.45')
 

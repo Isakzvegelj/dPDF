@@ -30,6 +30,11 @@
 
 - Retry unsaved draft recovery after a storage failure without requiring another edit.
 
+- Exercise numbered beta and stable upgrade ordering in Windows Installer with isolated fixtures.
+
+- Package numbered beta versions selected by the installed release controller
+  and preserve their version identity across GitHub, Fedora and Windows.
+
 - Support the stable release channel through the existing version, GitHub
   publication, Fedora packaging and delivery checkpoint adapters.
 

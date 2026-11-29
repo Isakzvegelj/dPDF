@@ -47,5 +47,5 @@ try {
         "$((Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLowerInvariant())  $($_.Name)"
     } | Set-Content -Encoding ascii (Join-Path $out 'SHA256SUMS.txt')
     if ($env:GITHUB_ENV) { "DPDF_DIST=$out" >> $env:GITHUB_ENV }
-    Write-Output "Packaged preview: $out"
+    Write-Output "Packaged dPDF $Version in $out"
 } finally { Pop-Location }
