@@ -15,7 +15,7 @@ The portable corpus uses original generated files and observations. Verification
 
 [Build instructions](../docs/BUILDING.md), [Windows CI](../docs/WINDOWS-CI.md) and [native acceptance](../docs/TESTING.md) describe available platforms and prerequisites. Full hosted checks run in the existing Pull-request CI workflow. Use its manual engineering-only mode for source, policy and fixture changes that need no new application build. Use the existing remote compilation mechanism where registered. External contributors can compile a public checkout with the supported platform toolchain and pinned dependencies.
 
-The evidence command checks an already executed lane against the trusted contract.
+The evidence command checks an already executed lane against the trusted contract. Extract the lane archive with its report and the adjacent logs directory. CI also supplies the expected run URL.
 
 ```sh
 python3 scripts/ci/engineering.py evidence --source <candidate-commit> \

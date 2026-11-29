@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Require the executed check records and logs when qualifying a hosted validation report.
+
 - Provide public dPDF engineering contracts, regression verification and original portable PDF fixtures.
 
 - Exclude NASM preassembled regression golden files from the paired PDFium source

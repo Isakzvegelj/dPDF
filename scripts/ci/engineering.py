@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Verify dPDF source and existing lane reports using a trusted policy checkout."""
 import argparse
+from datetime import datetime
 from hashlib import sha256
 import json
+import math
 from pathlib import Path
 import re
 import subprocess
@@ -14,6 +16,9 @@ LANES = {'linux', 'windows-hosted', 'windows-desktop'}
 HASH = re.compile(r'^[0-9a-f]{64}$')
 SOURCE = re.compile(r'^[0-9a-f]{40}$')
 MAX_DOCUMENT = 2 * 1024 * 1024
+MAX_SUITE_LOG = 16 * 1024 * 1024
+CHECK_NAME = re.compile(r'^[a-z0-9][a-z0-9-]{0,79}$')
+WINDOWS_PREFLIGHT = {'ci-contract', 'powershell-syntax'}
 
 
 def load_json(path):
@@ -128,8 +133,39 @@ def required_checks(contract, lane):
     })
 
 
-def verify_evidence(contract, lane, source, report):
-    problems = []
+def execution_record(item):
+    seconds = item.get('seconds')
+    command = item.get('command')
+    return (
+        type(item.get('exit_code')) is int and item['exit_code'] == 0
+        and isinstance(command, list) and bool(command)
+        and all(isinstance(argument, str) for argument in command) and bool(command[0])
+        and type(seconds) in (int, float) and math.isfinite(seconds) and seconds >= 0
+    )
+
+
+def finished_interval(report):
+    try:
+        start = datetime.fromisoformat(report['started_at'])
+        end = datetime.fromisoformat(report['finished_at'])
+    except (KeyError, TypeError, ValueError):
+        return False
+    return start.utcoffset() is not None and end.utcoffset() is not None and start <= end
+
+
+def check_log(logs, name, nonempty):
+    path = logs / (name + '.log')
+    if logs.is_symlink() or path.is_symlink() or not path.is_file():
+        return None
+    with path.open('rb') as stream:
+        data = stream.read(MAX_SUITE_LOG + 1)
+    if len(data) > MAX_SUITE_LOG or (nonempty and not data):
+        return None
+    return sha256(data).hexdigest()
+
+
+def verify_evidence(contract, lane, source, report, logs, run_url=None):
+    problems, log_digests = [], {}
     if report.get('source_commit') != source:
         problems.append('Lane report source differs from the candidate')
     if lane == 'linux':
@@ -141,24 +177,40 @@ def verify_evidence(contract, lane, source, report):
         problems.append('Lane did not pass')
     if not HASH.fullmatch(str(report.get('binary_sha256'))):
         problems.append('Lane report has no executable digest')
+    if not finished_interval(report):
+        problems.append('Lane report has no complete execution interval')
+    recorded_run = report.get('run_url')
+    if not isinstance(recorded_run, str) or not recorded_run or (run_url and recorded_run != run_url):
+        problems.append('Lane report has no matching run identity')
     checks = {}
     for item in report.get('checks', []):
         name = item.get('name')
-        if not isinstance(name, str) or not name or name in checks:
-            problems.append('Lane contains an unnamed or duplicate result')
+        if not isinstance(name, str) or not CHECK_NAME.fullmatch(name) or name in checks:
+            problems.append('Lane contains an invalid or duplicate check name')
         else:
             checks[name] = item
-    required = required_checks(contract, lane)
-    for name in required:
+    required = set(required_checks(contract, lane))
+    for name in sorted(required):
         item = checks.get(name)
         if not item:
             problems.append(f'{name}: required check missing')
-        elif item.get('status') != 'PASS' or item.get('optional_skips'):
+            continue
+        if item.get('status') != 'PASS' or item.get('optional_skips'):
             problems.append(f'{name}: required check did not fully execute and pass')
+        # The existing Windows harness writes these logs before recording PASS.
+        # Unlike ordinary child checks, it has never emitted a timing or command.
+        preflight = lane.startswith('windows-') and name in WINDOWS_PREFLIGHT
+        if not preflight and not execution_record(item):
+            problems.append(f'{name}: missing successful process execution record')
+        checksum = check_log(logs, name, nonempty=preflight)
+        if checksum is None:
+            problems.append(f'{name}: required check log is missing or unusable')
+        else:
+            log_digests[name] = checksum
     for name, item in sorted(checks.items()):
         if item.get('status') != 'PASS' and name not in required:
             problems.append(f'{name}: reported a result other than PASS')
-    return problems
+    return problems, log_digests
 
 
 def capability_evidence(contract, lane, report):
@@ -192,6 +244,7 @@ def main():
     evidence.add_argument('--source', required=True)
     evidence.add_argument('--lane', choices=sorted(LANES), required=True)
     evidence.add_argument('--report', type=Path, required=True)
+    evidence.add_argument('--run-url', help='Require the report from this specific CI run')
     evidence.add_argument('--output', type=Path)
     args = parser.parse_args()
     policy_file = ROOT / 'engineering/policy.json'
@@ -214,10 +267,13 @@ def main():
         if not SOURCE.fullmatch(args.source):
             parser.error('Evidence requires the exact forty-character Git commit')
         report = load_json(args.report)
-        problems = verify_evidence(contract, args.lane, args.source, report)
+        problems, logs = verify_evidence(
+            contract, args.lane, args.source, report, args.report.parent / 'logs', args.run_url
+        )
         result.update(source_commit=args.source, lane=args.lane, report_sha256=digest(args.report),
                       binary_sha256=report.get('binary_sha256'), run_url=report.get('run_url'),
-                      required=required_checks(contract, args.lane), capabilities=capability_evidence(contract, args.lane, report),
+                      required=required_checks(contract, args.lane), log_sha256=logs,
+                      capabilities=capability_evidence(contract, args.lane, report),
                       unqualified=report.get('unqualified', []))
     result.update(status='FAIL' if problems else 'PASS', failures=problems)
     text = json.dumps(result, indent=2, ensure_ascii=True) + '\n'

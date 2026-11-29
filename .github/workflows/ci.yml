@@ -190,7 +190,7 @@ jobs:
             exit 1
           fi
           python3 "$verifier/scripts/ci/engineering.py" evidence --source "$candidate" --lane linux \
-            --report "$RUNNER_TEMP/linux-validation/report.json" --output "$RUNNER_TEMP/linux-validation/engineering-evidence.json"
+            --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --report "$RUNNER_TEMP/linux-validation/report.json" --output "$RUNNER_TEMP/linux-validation/engineering-evidence.json"
       # A failed native suite still needs its exact diagnostic executable.
       # runtime/validation.json retains FAIL; this never qualifies a release.
       - name: Retain source-bound Linux test runtime
@@ -293,7 +293,7 @@ jobs:
               throw 'Trusted evidence verifier unavailable in the selected base.'
           }
           $python = (Get-Command python.exe -CommandType Application | Select-Object -First 1).Source
-          & $python $verifier evidence --source $env:VALIDATED_COMMIT --lane windows-hosted --report (Join-Path $env:VALIDATION_REPORT_DIR 'report.json') --output (Join-Path $env:VALIDATION_REPORT_DIR 'engineering-evidence.json')
+          & $python $verifier evidence --source $env:VALIDATED_COMMIT --lane windows-hosted --run-url ($env:GITHUB_SERVER_URL + '/' + $env:GITHUB_REPOSITORY + '/actions/runs/' + $env:GITHUB_RUN_ID) --report (Join-Path $env:VALIDATION_REPORT_DIR 'report.json') --output (Join-Path $env:VALIDATION_REPORT_DIR 'engineering-evidence.json')
           if ($LASTEXITCODE -ne 0) { throw 'Windows evidence did not satisfy the approved policy' }
       - name: Minimum supported Rust source checks
         if: ${{ !cancelled() }}

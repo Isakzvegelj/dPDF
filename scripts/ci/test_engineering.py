@@ -82,19 +82,38 @@ class EngineeringTests(unittest.TestCase):
         rejected = dict(review, state='CHANGES_REQUESTED')
         self.assertFalse(engineering.approved_review([review, rejected], SOURCE, 'author', {'owner'}))
 
-    def test_missing_or_unexecuted_wall_clock_check_prevents_acceptance(self):
+    def test_required_execution_and_log_evidence(self):
         lane = 'linux'
-        checks = [{'name': name, 'status': 'PASS'} for name in engineering.required_checks(CONTRACT, lane)]
-        report = {'source_commit': SOURCE, 'status': 'PASS', 'lane': 'linux-hosted', 'binary_sha256': '0' * 64, 'checks': checks}
-        self.assertEqual(engineering.verify_evidence(CONTRACT, lane, SOURCE, report), [])
+        checks = [{'name': name, 'status': 'PASS', 'command': ['runner'], 'exit_code': 0, 'seconds': 0.1}
+                  for name in engineering.required_checks(CONTRACT, lane)]
+        report = {'source_commit': SOURCE, 'status': 'PASS', 'lane': 'linux-hosted',
+                  'binary_sha256': '0' * 64, 'checks': checks, 'run_url': 'fixture-run',
+                  'started_at': '2026-01-01T00:00:00+00:00', 'finished_at': '2026-01-01T00:00:01+00:00'}
+        logs = self.root / 'logs'
+        for check in checks:
+            self.write(f'logs/{check["name"]}.log', 'fixture completed')
+
+        def evidence(candidate=report, source=SOURCE, run='fixture-run'):
+            return engineering.verify_evidence(CONTRACT, lane, source, candidate, logs, run)
+
+        problems, hashes = evidence()
+        self.assertEqual(problems, [])
+        self.assertEqual(len(hashes), len(checks))
         first = checks.pop()
-        self.assertIn(f'{first["name"]}: required check missing',
-                      engineering.verify_evidence(CONTRACT, lane, SOURCE, report))
+        name = first['name']
+        self.assertIn(f'{name}: required check missing', evidence()[0])
         checks.append(dict(first, optional_skips=['not run']))
-        self.assertIn(f'{first["name"]}: required check did not fully execute and pass',
-                      engineering.verify_evidence(CONTRACT, lane, SOURCE, report))
-        self.assertIn('Lane report source differs from the candidate',
-                      engineering.verify_evidence(CONTRACT, lane, 'b' * 40, report))
+        self.assertIn(f'{name}: required check did not fully execute and pass', evidence()[0])
+        checks[-1] = {'name': name, 'status': 'PASS'}
+        (logs / f'{name}.log').unlink()
+        failures, hashes = evidence()
+        self.assertIn(f'{name}: missing successful process execution record', failures)
+        self.assertIn(f'{name}: required check log is missing or unusable', failures)
+        self.assertNotIn(name, hashes)
+        self.assertIn('Lane report source differs from the candidate', evidence(source='b' * 40)[0])
+        self.assertIn('Lane report has no matching run identity', evidence(run='other')[0])
+        self.assertIn('Lane report has no complete execution interval',
+                      evidence(dict(report, finished_at=None))[0])
 
     def test_manifest_references_existing_requirement_ids_and_lanes(self):
         index = (ROOT / CONTRACT['inventory']).read_text()
