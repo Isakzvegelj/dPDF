@@ -95,7 +95,8 @@ def plan(source, binary, pdfium, qpdf, mode, python=sys.executable, cargo='cargo
 BLOCK_REFUSALS = ['crossing-path', 'crossing-text', 'marked', 'text-clip', 'path-clip',
                   'annotation', 'form', 'empty', 'catalog-stream', 'catalog-attachment', 'page-tree-stream',
                   'untouched-page-pieceinfo', 'untouched-page-resources', 'shared-contents',
-                  'catalog-associated-file', 'hidden-layer', 'untouched-page-annotation', 'custom-user-unit']
+                  'catalog-associated-file', 'hidden-layer', 'untouched-page-annotation', 'custom-user-unit',
+                  'shared-image', 'inherited-shared-image']
 
 
 def load_block_report(path, binary_sha256):

@@ -44,8 +44,10 @@ same extraction, appearance, outside-pixel and untouched-page checks as the geom
 matrix. Four more fixtures exercise a catalog associated file, a hidden optional
 content group, an annotation on the untouched page, and custom page user units.
 The driver checks each of their refusal reasons before any baked output exists.
-Native reports require the positive case, all 32 geometry cases, and all eighteen
-refusal identities.
+Two further fixtures put the same signature image on an untouched page through
+direct or inherited resources. The probe refuses both because keeping that page
+would retain the independently extractable image. Native reports require the
+positive case, all 32 geometry cases, and all twenty refusal identities.
 
 Quality comparisons distinguish the 400-DPI print target from resampled views.
 The print-target mean absolute RGB-channel error budget remains below 4/255;

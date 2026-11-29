@@ -562,6 +562,32 @@ fn preflight_graph(document: &serde_json::Value) -> Result<()> {
         }
         Ok(value)
     }
+    fn effective_resources<'a>(
+        page: &'a Value,
+        objects: &'a serde_json::Map<String, Value>,
+    ) -> Result<Option<&'a Value>> {
+        let mut ancestor = page;
+        let mut seen = HashSet::new();
+        loop {
+            let reference = ancestor
+                .as_str()
+                .context("REFUSED: invalid page resource owner")?;
+            ensure!(
+                seen.len() < 64 && seen.insert(reference),
+                "REFUSED: cyclic/deep page ancestry"
+            );
+            let dictionary = resolve(ancestor, objects)?
+                .as_object()
+                .context("REFUSED: invalid page resource owner")?;
+            if let Some(resources) = dictionary.get("/Resources") {
+                return resolve(resources, objects).map(Some);
+            }
+            let Some(parent) = dictionary.get("/Parent") else {
+                return Ok(None);
+            };
+            ancestor = parent;
+        }
+    }
     for record in objects.values() {
         let Some(dictionary) = record.get("value").and_then(Value::as_object) else {
             continue;
@@ -615,7 +641,36 @@ fn preflight_graph(document: &serde_json::Value) -> Result<()> {
                 }
             }
         }
-        // Scan below separately, including stream dictionaries and arrays.
+    }
+    // Copying an untouched page would keep a shared image extractable, even
+    // when the replacement page itself has no independent image of that mark.
+    let mut xobjects = HashSet::new();
+    for page in pages {
+        let Some(table) = effective_resources(&page["object"], objects)?
+            .and_then(|resources| resources.get("/XObject"))
+        else {
+            continue;
+        };
+        let entries = resolve(table, objects)?
+            .as_object()
+            .context("REFUSED: invalid XObject resource table")?;
+        for value in entries.values() {
+            let reference = value
+                .as_str()
+                .context("REFUSED: invalid XObject resource reference")?;
+            ensure!(
+                objects
+                    .get(&format!("obj:{reference}"))
+                    .and_then(|record| record.get("stream"))
+                    .and_then(Value::as_object)
+                    .is_some(),
+                "REFUSED: indirect XObject ownership is unsupported"
+            );
+            ensure!(
+                xobjects.insert(reference),
+                "REFUSED: an XObject is shared across page resource entries"
+            );
+        }
     }
     fn references(
         value: &Value,
@@ -699,6 +754,8 @@ fn fixture(case: &str) -> Result<Vec<u8>> {
                     | "untouched-page-resources"
                     | "custom-user-unit"
                     | "shared-contents"
+                    | "shared-image"
+                    | "inherited-shared-image"
                     | "indirect-resources"
             ),
         "Choose a generated case 0..31 or a documented fixture"
@@ -827,6 +884,23 @@ fn fixture(case: &str) -> Result<Vec<u8>> {
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 300] {resources} /Contents 5 0 R >>"
         )
         .into_bytes();
+    } else if matches!(case, "shared-image" | "inherited-shared-image") {
+        let shared = "/Resources << /Font << /F1 4 0 R >> /XObject << /SameSignature 8 0 R >> >>";
+        let page_resources = if case == "shared-image" {
+            shared
+        } else {
+            objects[1] =
+                format!("<< /Type /Pages /Count 2 /Kids [3 0 R 6 0 R] {shared} >>").into_bytes();
+            ""
+        };
+        objects[5] = format!(
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 300] /Contents 7 0 R {page_resources} >>"
+        )
+        .into_bytes();
+        objects[6] = stream(
+            b"BT /F1 16 Tf 30 240 Td (UNTOUCHED second page) Tj ET\nq 70 0 0 20 30 120 cm /SameSignature Do Q",
+            "",
+        );
     } else if case == "custom-user-unit" {
         objects[2] = [b"<< /UserUnit 2 ".as_slice(), &objects[2][3..]].concat();
     } else if case == "indirect-resources" {

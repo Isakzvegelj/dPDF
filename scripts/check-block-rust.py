@@ -165,11 +165,14 @@ def main():
             print(f'PASS: generated Rust block case={case}', flush=True)
         catalog_reason = 'REFUSED: catalog references require unsupported reachability handling'
         page_reason = 'REFUSED: page/tree properties require unsupported reachability handling'
+        shared_image_reason = 'REFUSED: an XObject is shared across page resource entries'
         graph_refusals = {
             'catalog-associated-file': catalog_reason,
             'hidden-layer': catalog_reason,
             'untouched-page-annotation': page_reason,
             'custom-user-unit': page_reason,
+            'shared-image': shared_image_reason,
+            'inherited-shared-image': shared_image_reason,
         }
         for case in ('crossing-path', 'crossing-text', 'marked', 'text-clip', 'path-clip',
                      'annotation', 'form', 'empty', 'catalog-stream', 'catalog-attachment',

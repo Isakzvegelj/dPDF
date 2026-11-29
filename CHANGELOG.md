@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reject shared signature image resources in the generated secure-region probe.
+
 - Extend the generated secure-region probe to cover associated files, hidden
   layers, annotations on other pages and unsupported custom page units.
 
