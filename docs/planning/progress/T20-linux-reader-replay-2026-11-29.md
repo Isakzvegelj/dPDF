@@ -36,7 +36,7 @@ observed in both sessions. These runs used generated documents.
 
 The remaining [Scenario A](../../TESTING.md#scenario-a--first-stable-milestone)
 checks include the operator's normal GNOME setup and Windows Explorer and
-Racun7, physical print and display checks, further error cases, and owner
+The Windows test machine, physical print and display checks, further error cases, and owner
 acceptance. The print-to-file evidence is in the
 [physical printer checkpoint](T09-physical-print-2026-11-29.md).
 
