@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep status messages readable when the active review revision has a long name.
+
 - Keep the original visibility of PDF layers when inserting, replacing,
   extracting, reordering, or merging pages, and when adding visual marks.
 
