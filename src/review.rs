@@ -542,10 +542,12 @@ fn preview_quads(
 ) -> Option<Vec<MarkupQuad>> {
     let config = PdfRenderConfig::new().set_fixed_size(REVIEW_GRID_SIZE, REVIEW_GRID_SIZE);
     native_quad_points(objects, annotation)?
-        .chunks_exact(8)
+        .as_chunks::<8>()
+        .0
+        .iter()
         .map(|quad| {
             let mut corners = [(0.0, 0.0); 4];
-            for (point, pair) in corners.iter_mut().zip(quad.chunks_exact(2)) {
+            for (point, pair) in corners.iter_mut().zip(quad.as_chunks::<2>().0) {
                 let x = pair[0].as_f64()? as f32;
                 let y = pair[1].as_f64()? as f32;
                 if !x.is_finite() || !y.is_finite() {

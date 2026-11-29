@@ -174,7 +174,7 @@ def main():
             patch.write_text(json.dumps({'qpdf': [{'jsonversion': 2}, changes]}))
             external = folder / f'{kind}-external.pdf'
             run([qpdf, str(single), '--update-from-json=' + str(patch), str(external)])
-            before = external.read_bytes()
+            external_before = external.read_bytes()
             draft = read(external)
             draft['remarks'][0]['text'] = 'Text edited after opening the PDF'
             retained, _ = export(external, f'{kind}-retained.pdf', draft, 'visible')
@@ -186,7 +186,7 @@ def main():
                 assert (saved_objects['obj:' + value]['value'] if indirect else value) == expected
             assert read(retained)['remarks'][0]['text'] == draft['remarks'][0]['text']
             assert raster(retained) == raster(external)
-            assert raw_streams(retained) == raw_streams(source)
+            assert raw_streams(retained) == raw_streams(external)
 
             draft['remarks'][0].update(bounds=rect(.3, .4, .15, .06))
             relocated, _ = export(external, f'{kind}-relocated.pdf', draft, 'visible')
@@ -197,7 +197,7 @@ def main():
             moved, _ = export(external, f'{kind}-moved.pdf', moved_draft, 'visible')
             vacant_page, moved_page = native(moved)
             assert not vacant_page and len(moved_page[0]['/QuadPoints']) == 8
-            assert external.read_bytes() == before
+            assert external.read_bytes() == external_before
         print('PASS: grouped native highlight and underline geometry survives text edits; moved marks get new geometry')
 
         # Retained comment object IDs keep external replies/popups. Clean retires the entire owned thread.
