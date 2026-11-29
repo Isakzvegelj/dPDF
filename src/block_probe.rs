@@ -613,7 +613,7 @@ fn preflight_graph(document: &serde_json::Value) -> Result<()> {
         objects: &'a serde_json::Map<String, Value>,
     ) -> Result<&'a Value> {
         let mut seen = HashSet::new();
-        while let Some(reference) = value.as_str() {
+        while let Some(reference) = value.as_str().filter(|text| !text.starts_with('/')) {
             ensure!(
                 seen.len() < 16 && seen.insert(reference),
                 "REFUSED: cyclic/deep resource reference"
