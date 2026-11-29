@@ -6,7 +6,7 @@ pub(crate) use layers::Layers;
 use serde_json::{Map, Value, json};
 use std::{
     collections::{HashMap, HashSet},
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::atomic::AtomicBool,
 };
 
