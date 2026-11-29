@@ -93,6 +93,8 @@ On both Fedora and Windows:
 7. Print current page 7, range `1-3,7`, all pages, and actual size vs fit using a
    controlled test printer/PDF printer. Verify the actual output page count and
    physical scale. Invalid/out-of-bounds ranges must not submit jobs.
+   Use the [physical printer fixtures and receipt](planning/progress/T09-physical-print-2026-11-29.md)
+   for the two-platform paper checks.
 8. Test missing PDFium, nonexistent/corrupt PDFs, encrypted/password PDFs, a
    signed PDF, missing printer/helper, and unwritable save destinations. Errors
    must be clear and leave the source intact.
@@ -482,8 +484,15 @@ Each measurement records source/output byte counts, their ratio, SHA-256 hashes,
 selected zero-based pages and scaling. Elapsed time includes dialog startup,
 submission, spool completion and qpdf/page-count validation. It is not pure engine
 time and has no fixed speed threshold across runners. A cancelled or invalid job
-or a changed source produces no successful measurement. Reports can survive a
-later suite failure; check the enclosing validation report before claiming a pass.
+or a changed source produces no successful measurement. Windows additionally
+records the job ID, selected port, and four times in microseconds from just before
+`StartDocW`. These mark the return of `StartDocW`, return of the first page draw
+(including `EndPage`), entry into `EndDoc`, and return of `EndDoc`. The queue and
+driver query runs outside those measurements. An unavailable query is explicit.
+Use these values for application submission timing and exact job correlation.
+An operator or device sensor supplies the time when paper actually emerges.
+Reports can survive a later suite failure; check the enclosing validation report
+before claiming a pass.
 The output PDF size is not the physical printer's spool/transport size. Original
 PDF size is a comparison reference, not a measured CUPS submission. Direct-PDF
 native printing and real office-printer performance remain work for R-PRN-6.

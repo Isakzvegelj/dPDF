@@ -2,15 +2,11 @@
 
 ## Unreleased
 
-- Refuse page edits that would redirect a secondary PDF’s named link through the primary document’s catalog or discard XFA form data. Extend generated metadata and Poppler checks to compare retained values, page positions, and every untouched contract page.
+- Add generated physical-print qualification fixtures for page ranges, rotation
+  and cropped pages, and 40 mm marks at three PDF user units.
 
-- Refuse page assembly that would discard catalog attachments or publish retained internal page links with unresolved targets, preserving sources and existing output; retain a generated compatibility corpus.
-
-- Record generated page-metadata loss cases independently of qpdf structural validity, including dangling page links and dropped attachments.
-
-- Prepare protected secondary page inputs through the owned helper, with immutable snapshots, masked retries, operation cancellation and a bounded additional-snapshot budget; retain generated lifecycle checks.
-
-- Retain an exact-main, generated reproduction of protected secondary PDF preparation for insert, replace and merge; password continuation remains in progress.
+- Record GDI job IDs, submission phases, and the available driver file version
+  and hash in the Windows virtual-print benchmark.
 
 - Write generated assembly helpers in a short-lived child to avoid parallel test launch races. Keep the actual launch error on a missed timeout assertion.
 
@@ -92,6 +88,19 @@
 - Run bounded Windows installer packaging under the current PowerShell host so required hashing commands resolve consistently.
 
 - Preserve immutable Windows builds and packaging diagnostics before installer qualification; recover an existing tag from a passed exact-source native cache without recompiling, retagging or overwriting release assets.
+
+- Update the stable-reader readiness record with verified build identities and
+  the outstanding desktop, printing and owner acceptance checks.
+
+- Refuse page edits that would redirect a secondary PDF’s named link through the primary document’s catalog or discard XFA form data. Extend generated metadata and Poppler checks to compare retained values, page positions, and every untouched contract page.
+
+- Refuse page assembly that would discard catalog attachments or publish retained internal page links with unresolved targets, preserving sources and existing output; retain a generated compatibility corpus.
+
+- Record generated page-metadata loss cases independently of qpdf structural validity, including dangling page links and dropped attachments.
+
+- Prepare protected secondary page inputs through the owned helper, with immutable snapshots, masked retries, operation cancellation and a bounded additional-snapshot budget; retain generated lifecycle checks.
+
+- Retain an exact-main, generated reproduction of protected secondary PDF preparation for insert, replace and merge; password continuation remains in progress.
 
 ## 0.1.54 - 2026-11-08 - Development preview
 
