@@ -8,6 +8,9 @@
 - Accept the verified PDFium exclusion receipt when reusing the Fedora source
   archive and refuse any archive containing the excluded binary fixtures.
 
+- Configure the Fedora PDFium source build with the packaged Python interpreter
+  and the bundled libpng checkout declared by PDFium 8125.
+
 - Select matching PDFium 8125 and pdfium-render 0.9.5 for engine-update qualification, retaining source-only Fedora packaging and existing license choices.
 
 - Use the installed project policy on the registered release authority so its
