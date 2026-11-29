@@ -36,6 +36,8 @@ mod recovery;
 mod review;
 mod snapshot;
 mod storage;
+#[cfg(all(test, unix))]
+mod test_fixtures;
 #[cfg(any(target_os = "windows", feature = "check-windows-print"))]
 mod windows_print;
 

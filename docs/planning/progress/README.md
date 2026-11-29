@@ -14,13 +14,13 @@ for acceptance still due on the actual release candidate.
 | T05 | Tiles merged, representative performance pending | [#26](https://github.com/w3fans/dPDF/pull/26) landed bounded high-zoom tiles and native geometry diagnostics. [Repeat and memory-plateau evidence](T05-high-zoom-2026-11-15.md) uses generated documents. Record office-document performance on the acceptance platforms |
 | T06 | IN_PROGRESS | [Private Wayland controls](T06-wayland-controls-2026-11-29.md) cover viewport, tabs, clipboard and thumbnail reorder. The redraw fix passed both native Weston output moves and [merged](https://github.com/w3fans/dPDF/pull/30). Operator GNOME and Windows acceptance remains open |
 | T07 | REVIEW | [#27](https://github.com/w3fans/dPDF/pull/27) adds the protected input queue and compatibility checks. [Candidate hosted checks passed](https://github.com/w3fans/dPDF/actions/runs/46202622397). Experienced lifecycle/metadata review and owner Scenario B remain |
-| T08 | IN_PROGRESS | The [approved-main hosted desktop](https://github.com/w3fans/dPDF/actions/runs/46205628188) measured virtual PDF output. [#29](https://github.com/w3fans/dPDF/pull/29) adds GDI phase timing. Native candidate timing, physical spool measurements and the optimization decision remain |
+| T08 | IN_PROGRESS | The [approved-main hosted desktop](https://github.com/w3fans/dPDF/actions/runs/46205628188) measured virtual PDF output. [#29](https://github.com/w3fans/dPDF/pull/29) adds GDI phase timing and available driver file identity. Native candidate timing, physical spool measurements and the optimization decision remain |
 | T09 | PENDING T08 | Physical Fedora/Windows printers and measured ruler output |
 | T10 | PENDING T06/T07/T09 | Mark/recovery/interop and physical sizing acceptance |
 | T11 | PENDING T06/T10 | Review interop/native and complete Scenario E |
 | T12 | REVIEW | SECURE-REGION-CONTRACT.md requires experienced PDF review; no GO received |
 | T13–T18 | PENDING dependency chain | Removal proof, backend, region UI, templates, modes and independent security/product qualification remain open; production baking stays disabled |
-| T19 | IN_PROGRESS | Parser advisory patch merged #14 with full native/geometry/notice/UI gates; dependency inventory, package checks and bounded compiler investigation continue; real upgrade/default/data acceptance remains separate |
+| T19 | IN_PROGRESS | Parser advisory #14 and [URL dependency update #28](https://github.com/w3fans/dPDF/pull/28) merged after hosted checks and target notice validation. Native package upgrade, default-app behavior and data retention remain pending |
 | T20 | IN_PROGRESS | [Stable-reader readiness](T20-reader-readiness-2026-11-29.md) records tested identities and outstanding v0.2.0 gates. Owner A–E and stable milestone approval remain pending |
 | T21 | PENDING T12 | Digital-seal interface planning remains open |
 | T22 | OPTIONAL backlog | Optional enhancements excluded from the baseline plan |
