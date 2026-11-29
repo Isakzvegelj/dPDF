@@ -152,6 +152,13 @@ private temporary workspace, which is removed on exit. This bypasses native file
 pickers for deterministic testing; manual picker/certificate-warning interaction
 still needs acceptance. No physical printing occurs.
 
+The page compatibility corpus also checks calculated AcroForms. It compares the
+original field names, their output pages, the calculation actions and their
+ordered field references after merge, insert, reorder and extraction. An edit
+that would omit a field used by a calculated form or change the form's field
+names is refused before publishing an output. This check compares metadata
+without interpreting the stored form scripts.
+
 ## Native clipboard acceptance on an isolated Linux display
 
 With Xvfb available, run:

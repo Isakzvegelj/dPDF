@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Preserve calculation order for retained PDF form fields during page edits.
+  Refuse edits that would remove or rename fields used by a calculated form.
+
 - Refuse page edits that would duplicate native review identifiers. Preserve
   unregistered native remarks from older merges when exporting a review copy.
 

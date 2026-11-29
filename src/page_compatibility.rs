@@ -1,4 +1,6 @@
-//! Preserve catalog attachments and the targets of retained internal page links.
+//! Preserve catalog attachments, form calculations and retained internal page links.
+mod calculations;
+
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Map, Value, json};
 use std::{
@@ -32,6 +34,7 @@ pub(crate) struct PageMetadata {
     attachments: CatalogAttachments,
     replacements: Vec<PageLinks>,
     replacement_labels: Vec<(usize, PageLabel)>,
+    calculations: calculations::FormCalculations,
 }
 
 struct PageLinks {
@@ -68,6 +71,13 @@ pub(crate) fn inspect_sources(
         }
         let document = inspect_metadata_cancellable(path, cancel)?;
         refuse_xfa(&document)?;
+        retained.calculations.capture(
+            &document,
+            plan,
+            index,
+            index == 0 && preserve_catalog,
+            cancel,
+        )?;
         has_labels |= !catalog(&document)?["/PageLabels"].is_null();
         let attachments = attachment_inventory(&document, cancel)?;
         ensure!(
@@ -584,8 +594,10 @@ fn capture_links(
 }
 
 impl PageMetadata {
-    pub(crate) fn has_replacement_navigation(&self) -> bool {
-        !self.replacements.is_empty() || !self.replacement_labels.is_empty()
+    pub(crate) fn needs_metadata_restore(&self) -> bool {
+        !self.replacements.is_empty()
+            || !self.replacement_labels.is_empty()
+            || self.calculations.is_present()
     }
 
     fn visit_replacement_links<'a>(
@@ -692,24 +704,25 @@ impl PageMetadata {
         Ok(changes)
     }
 
-    pub(crate) fn restore_navigation(
+    pub(crate) fn restore(
         &self,
         input: &Path,
         scratch: &Path,
         cancel: Option<&AtomicBool>,
     ) -> Result<Option<Vec<PageLabel>>> {
-        if !self.has_replacement_navigation() {
+        if !self.needs_metadata_restore() {
             return Ok(None);
         }
         let document = inspect_metadata_cancellable(input, cancel)?;
         let mut changes = self.link_edits(&document, cancel)?;
         let expected_labels = self.restore_page_labels(&document, &mut changes, cancel)?;
+        self.calculations.restore(&document, &mut changes, cancel)?;
         if !changes.is_empty() {
             crate::assembly::rewrite_metadata(
                 input,
                 scratch,
                 changes,
-                "Restore replacement page navigation",
+                "Restore assembled PDF metadata",
                 cancel,
             )?;
         }
@@ -758,6 +771,7 @@ impl PageMetadata {
         cancel: Option<&AtomicBool>,
     ) -> Result<()> {
         validate(document, &self.attachments, plan, preserve_catalog, cancel)?;
+        self.calculations.validate(document, cancel)?;
         if let Some(expected) = expected_labels {
             ensure!(
                 page_labels(document, cancel)? == expected,

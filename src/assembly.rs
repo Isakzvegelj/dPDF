@@ -618,7 +618,7 @@ fn export_plan_inner(
     if !bookmarks.is_empty()
         || metadata
             .as_ref()
-            .is_some_and(|pdf| pdf.has_replacement_navigation())
+            .is_some_and(crate::page_compatibility::PageMetadata::needs_metadata_restore)
     {
         // qpdf can leave a JSON update unapplied to an object in an object
         // stream. Expand those objects in the intermediate file before
@@ -633,7 +633,7 @@ fn export_plan_inner(
     )?;
     crate::page_bookmarks::restore(&bookmarks, &temporary, scratch.path(), cancel)?;
     let expected_labels = match &metadata {
-        Some(metadata) => metadata.restore_navigation(&temporary, scratch.path(), cancel)?,
+        Some(metadata) => metadata.restore(&temporary, scratch.path(), cancel)?,
         None => None,
     };
     run_qpdf_cancellable(
