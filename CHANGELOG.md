@@ -4,6 +4,7 @@
 
 - Refuse referenced Forms in the generated secure-region probe, including
   Forms on untouched pages that retain the selected image.
+  Verify that the Windows report validator expects every generated refusal.
 
 - Keep the pending visual mark when Review Export is requested before placement.
   The reader asks the user to place the mark or cancel placement before saving.

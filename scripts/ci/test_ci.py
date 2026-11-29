@@ -5,6 +5,7 @@ import json
 import os
 import re
 from pathlib import Path
+from runpy import run_path
 import subprocess
 import sys
 import tempfile
@@ -339,6 +340,9 @@ class Contracts(unittest.TestCase):
         self.assertTrue(all('--allow-native-input' in command for command in drops))
 
     def test_block_probe_report_keeps_exact_identity_and_unqualified_scope(self):
+        probe_script = Path(__file__).resolve().parents[1] / 'check-block-rust.py'
+        refusal_cases = run_path(str(probe_script))['REFUSAL_CASES']
+        self.assertEqual(refusal_cases, tuple(validate_windows.BLOCK_REFUSALS))
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'probe.json'
             report = dict(scope='generated_rust_block_probe_only', binary_sha256='fixture-hash',
@@ -352,7 +356,7 @@ class Contracts(unittest.TestCase):
             path.write_text(json.dumps(report))
             with self.assertRaises(ValueError):
                 validate_windows.load_block_report(path, 'fixture-hash')
-            report.update(cases=[dict(case=i) for i in range(32)], refusals=[dict(case=name) for name in validate_windows.BLOCK_REFUSALS],
+            report.update(cases=[dict(case=i) for i in range(32)], refusals=[dict(case=name) for name in refusal_cases],
                           graph_cases=[dict(case='indirect-resources')])
             path.write_text(json.dumps(report))
             self.assertEqual(validate_windows.load_block_report(path, 'fixture-hash')['status'], 'PASS')

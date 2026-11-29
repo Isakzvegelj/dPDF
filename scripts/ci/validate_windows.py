@@ -96,7 +96,8 @@ BLOCK_REFUSALS = ['crossing-path', 'crossing-text', 'marked', 'text-clip', 'path
                   'annotation', 'form', 'empty', 'catalog-stream', 'catalog-attachment', 'page-tree-stream',
                   'untouched-page-pieceinfo', 'untouched-page-resources', 'shared-contents',
                   'catalog-associated-file', 'hidden-layer', 'untouched-page-annotation', 'custom-user-unit',
-                  'shared-image', 'inherited-shared-image', 'same-page-image-reuse', 'shared-soft-mask']
+                  'shared-image', 'inherited-shared-image', 'same-page-image-reuse', 'shared-soft-mask',
+                  'untouched-page-nested-image']
 
 
 def load_block_report(path, binary_sha256):
