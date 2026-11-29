@@ -162,7 +162,7 @@ pub enum Event {
         text: Result<String, String>,
     },
     ExportFinished(Result<crate::assembly::ExportResult, String>),
-    PrintFinished(Result<String, String>),
+    PrintFinished(Result<crate::platform::PrintOutcome, String>),
     Notice(String),
     Unavailable(String),
 }

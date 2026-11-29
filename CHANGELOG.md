@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Remember the printer used for a successful native print job. Keep the saved
+  printer when a job is cancelled or printed to a file.
+
 - Report Linux print-to-file destination rejections without implying that a job was queued.
 
 - Preselect the configured CUPS default in the native Linux print dialog when

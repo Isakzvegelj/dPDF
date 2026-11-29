@@ -196,18 +196,7 @@ pub(super) fn submit(
         let name = CStr::from_ptr((gtk.gtk_printer_get_name)(printer)).to_str()?;
         // Restrict server-side layout to configured CUPS queues. Discovered
         // direct IPP destinations need not implement the same layout options.
-        if !crate::helper_process::run(
-            Command::new("lpstat").args(["-p", name]),
-            b"",
-            crate::helper_process::Limits {
-                timeout: std::time::Duration::from_secs(5),
-                stdout: 64 * 1024,
-                stderr: 0,
-            },
-            None,
-        )
-        .is_ok_and(|o| o.status.success())
-        {
+        if !crate::platform::configured_cups_queue(name) {
             return Ok(None);
         }
         // Declare the snapshot first: GTK borrows its fd, so the job must be
@@ -330,7 +319,7 @@ pub(super) fn submit(
         }
         drop(prepared);
         Ok(Some(
-            serde_json::json!({"status":"submitted", "transport":"cups-pdf", "source_bytes":bytes.len(), "spool_bytes":snapshot.metadata()?.len(), "subset_pages":if subset { &selected } else { "" }, "pages_drawn":[], "metrics":[]}),
+            serde_json::json!({"status":"submitted", "transport":"cups-pdf", "remember_printer":name, "source_bytes":bytes.len(), "spool_bytes":snapshot.metadata()?.len(), "subset_pages":if subset { &selected } else { "" }, "pages_drawn":[], "metrics":[]}),
         ))
     }
 }
