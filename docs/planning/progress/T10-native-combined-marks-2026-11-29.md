@@ -21,6 +21,15 @@ confirmed the prompt on open and reopen, preview at the saved size after
 selection, and successful placement of the selected asset.
 [Chooser validation](https://github.com/w3fans/dPDF/actions/runs/46248036905)
 
+## PDF printing in Firefox and Papers
+
+Firefox 161.0 and GNOME Papers 51.1 opened the same combined-mark PDF. Native
+print dialogs produced valid, single-page Letter PDFs at 100% scale. Poppler
+read the same selectable contract text from the original and both copies.
+At 216 dpi the Papers output matched every pixel. The colored ink bounds in
+the Firefox output differed by at most one pixel (0.12 mm) from the original.
+The combined-mark PDF stayed byte-identical.
+
 The evidence covers generated visual overlays and digital PDF measurements.
 Physical ruler checks, native Windows package acceptance, and final operator
 Scenario C acceptance remain pending.
