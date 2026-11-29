@@ -25,8 +25,7 @@ def main():
     binary, pdfium, qpdf = (str(path.resolve()) for path in (args.binary, args.pdfium, args.qpdf))
     corpus = module('metadata_corpus', 'reproduce-page-metadata.py')
     sample = module('sample', 'make-sample.py')
-    refused = {('named-link', 'replace'), ('named-link', 'merge'), ('named-link', 'extract'),
-               ('direct-link', 'replace'), ('direct-link', 'extract'),
+    refused = {('named-link', 'merge'), ('named-link', 'extract'), ('direct-link', 'extract'),
                ('attachment', 'merge'), ('attachment', 'extract'),
                ('associated-file', 'merge'), ('associated-file', 'extract')}
     roman, decimal = {'/S': '/r', '/St': 1}, {'/S': '/D', '/St': 10}
@@ -71,7 +70,8 @@ def main():
                 assert all(link['target_is_output_page'] for link in metadata['links']), 'Published unresolved page link'
                 if kind in ('named-link', 'direct-link'):
                     assert len(metadata['links']) == 1
-                    assert metadata['links'][0]['target_page'] == (1 if operation == 'reorder' else 3)
+                    target_page = {'replace': 2, 'insert': 3, 'merge': 3, 'reorder': 1}[operation]
+                    assert metadata['links'][0]['target_page'] == target_page
                 retained_page = 2 if operation in ('merge', 'reorder') else 1
                 if kind == 'annotation':
                     assert metadata['annotations'] == ['/Text']

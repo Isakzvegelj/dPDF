@@ -206,11 +206,11 @@ def main():
             output = folder / f'linked-contract-{replacement_source.stem}.pdf'
             assert assemble('replace', linked, output, '3', '1', replacement_source)[:2] == streams(linked)[:2]
             full = json.loads(run([qpdf, '--json', '--json-stream-data=none', str(output)]).stdout)
-            objects = full['qpdf'][1]
+            objects_by_ref = full['qpdf'][1]
 
             def resolve(value):
-                if isinstance(value, str) and f'obj:{value}' in objects:
-                    return objects[f'obj:{value}']['value']
+                if isinstance(value, str) and f'obj:{value}' in objects_by_ref:
+                    return objects_by_ref[f'obj:{value}']['value']
                 return value
 
             first, unchanged, replaced = [page['object'] for page in full['pages']]
@@ -222,7 +222,7 @@ def main():
             assert named['/Dest'] == 'u:replacement'
             assert retained['/A']['/D'] == 'u:unchanged'
             assert external['/A']['/URI'] == 'u:https://example.invalid/'
-            catalog = resolve(objects['trailer']['value']['/Root'])
+            catalog = resolve(objects_by_ref['trailer']['value']['/Root'])
             tree = resolve(resolve(catalog['/Names'])['/Dests'])
             names = resolve(resolve(tree['/Kids'][0])['/Names'])
             assert names == ['u:replacement', {'/D': [replaced, '/Fit']}, 'u:unchanged', [unchanged, '/Fit']]
