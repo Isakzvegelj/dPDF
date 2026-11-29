@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-- Update the stable-reader readiness record with verified build identities and
-  the outstanding desktop, printing and owner acceptance checks.
+- Record GDI job IDs, submission phases, and the available driver file version
+  and hash in the Windows virtual-print benchmark.
 
 - Write generated assembly helpers in a short-lived child to avoid parallel test launch races. Keep the actual launch error on a missed timeout assertion.
 
@@ -85,6 +85,9 @@
 - Run bounded Windows installer packaging under the current PowerShell host so required hashing commands resolve consistently.
 
 - Preserve immutable Windows builds and packaging diagnostics before installer qualification; recover an existing tag from a passed exact-source native cache without recompiling, retagging or overwriting release assets.
+
+- Update the stable-reader readiness record with verified build identities and
+  the outstanding desktop, printing and owner acceptance checks.
 
 ## 0.1.54 - 2026-11-08 - Development preview
 
