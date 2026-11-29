@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Keep the pending visual mark when Review Export is requested before placement.
+  The reader asks the user to place the mark or cancel placement before saving.
+
 - Cancel an older edited-copy confirmation when Mark Studio queues a new
   placement for the reader.
 

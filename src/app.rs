@@ -2866,6 +2866,10 @@ impl Application {
     }
 
     fn request_edited_copy(&mut self, ui: &Workspace, copy: EditedCopy) {
+        if self.pending_mark.is_some() {
+            ui.set_status("Click to place the pending mark or press Esc".into());
+            return;
+        }
         if self.export_pending || self.edited_copy_confirmation.is_some() {
             return;
         }
@@ -3337,13 +3341,6 @@ impl Application {
             Err(error) => ui.set_status(error.to_string().into()),
         }
     }
-    fn export_marks(&mut self, ui: &Workspace) {
-        if self.pending_mark.is_some() {
-            ui.set_status("Place the pending mark or cancel it before saving".into());
-            return;
-        }
-        self.request_edited_copy(ui, EditedCopy::Marks);
-    }
     fn cancel_mark_drag(&mut self, ui: &Workspace) {
         if let Some(tab) = self.tabs.get_mut(self.active) {
             tab.marks.cancel_drag();
@@ -3626,12 +3623,8 @@ fn run_window(paths: Vec<PathBuf>, smoke: bool) -> Result<(), slint::PlatformErr
         state.step_review(&window, false);
     });
     callback!(on_save_copy, |state, window| {
-        if state.pending_mark.is_some() {
-            window.set_status("Click to place the pending mark or press Esc".into());
-            return;
-        }
-        if state.tabs.get(state.active).is_some_and(Tab::unsaved) {
-            state.export_marks(&window);
+        if state.pending_mark.is_some() || state.tabs.get(state.active).is_some_and(Tab::unsaved) {
+            state.request_edited_copy(&window, EditedCopy::Marks);
             return;
         }
         if let Some(tab) = state.tabs.get(state.active) {

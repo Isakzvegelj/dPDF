@@ -790,6 +790,18 @@ impl SmokeCheck {
                         },
                     });
                     ui.set_mark_pending(true);
+                    // The protected path would request confirmation before opening a file dialog.
+                    let protected =
+                        std::mem::replace(&mut app.tabs[app.active].info.password_protected, true);
+                    app.export_review(ui);
+                    app.tabs[app.active].info.password_protected = protected;
+                    if app.edited_copy_confirmation.is_some()
+                        || ui.get_edited_copy_prompt()
+                        || app.pending_mark.is_none()
+                        || !ui.get_mark_pending()
+                    {
+                        anyhow::bail!("Review export did not wait for the pending mark");
+                    }
                     let _ = ui.window().take_snapshot();
                     let p = point(app, 0.80, 0.80);
                     self.pending_selection = Some((p, p));
