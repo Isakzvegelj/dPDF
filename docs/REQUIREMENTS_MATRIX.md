@@ -90,7 +90,7 @@ Evidence columns:
 | ID | Status | Main files | Automated tests | Linux | Hosted Win | Windows test machine | User | Remaining / blocker |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | R-READ-1 fast open / CLI / Open with | Automated tests passed | `src/main.rs`, `src/pdf.rs` | `check-reader.py`, `benchmark-reader.py`, registration | ✓ | ✓ | ✓ v0.1.14 | – | Long/very large document benchmarks |
-| R-READ-2 drag-and-drop | Automated tests passed | `src/app.rs` | `check-file-drop.py` (X11 XDND), Windows OLE drop diag; bounded Wayland parser in vendored Winit (v0.1.51) | ✓ X11 and [native Nautilus/Weston transfer](planning/progress/T06-wayland-controls-2026-11-29.md) | ✓ [approved main desktop](https://github.com/w3fans/dPDF/actions/runs/46205628188), 3 scales | – | – | Normal GNOME and real Explorer acceptance |
+| R-READ-2 drag-and-drop | Automated tests passed | `src/app.rs` | `check-file-drop.py` (X11 XDND), Windows OLE drop diag; bounded Wayland parser in vendored Winit (v0.1.51) | ✓ X11 and [native Nautilus/Weston transfer](planning/progress/T06-wayland-controls-2026-11-29.md) | ✓ [merged main hosted desktop](https://github.com/w3fans/dPDF/actions/runs/46212413078), 3 scales | – | – | Normal GNOME and real Explorer acceptance |
 | R-READ-3 tabs | Automated tests passed | `src/app.rs` | `check-tabs.py`, smoke | ✓ | ✓ | ✓ v0.1.14 | – | — |
 | R-READ-4 smooth scroll | Automated tests passed | `src/document.rs`, `src/cache.rs` | `check-viewport.py` | ✓ | ✓ | – | – | Subjective acceptance |
 | R-READ-5 single/continuous/facing | Automated tests passed | `src/document.rs` | unit tests, smoke | ✓ | ✓ | ✓ v0.1.14 | – | — |
@@ -101,7 +101,7 @@ Evidence columns:
 | R-READ-10 search | Automated tests passed | `src/pdf.rs` | `check-reader.py` (10,000-match cap) | ✓ | ✓ | ✓ v0.1.14 | – | HiDPI acceptance |
 | R-READ-11 rotate view | Automated tests passed | `src/document.rs` | unit tests, smoke | ✓ | ✓ | ✓ v0.1.14 | – | — |
 | R-READ-12 light/dark theme | Automated tests passed | `ui/*.slint`, `src/about.rs` | Same coverage as R-UI-5 | ✓ historical | ✓ historical | ✓ v0.1.14 | – | Native visual acceptance (T06); retain theme behavior |
-| R-READ-13 text selection/copy | Automated tests passed | `src/pdf.rs`, `src/app.rs` | `check-reader.py`, `check-clipboard.py` (X11), native Wayland reader + independent wl-paste | ✓ X11 and GNOME's normal Xwayland clipboard bridge | ✓ historical | – | – | [Three-scale private Mutter results](planning/progress/T06-wayland-controls-2026-11-29.md). Current Windows and real GNOME independent readback pending. The bridge-free fixture reported Clipboard unavailable |
+| R-READ-13 text selection/copy | Automated tests passed | `src/pdf.rs`, `src/app.rs` | `check-reader.py`, `check-clipboard.py` (X11), native Wayland reader + independent wl-paste | ✓ X11 and GNOME's normal Xwayland clipboard bridge | ✓ [merged main hosted desktop](https://github.com/w3fans/dPDF/actions/runs/46212413078), 3 scales | – | – | [Three-scale private Mutter results](planning/progress/T06-wayland-controls-2026-11-29.md). Operator clipboard readback remains pending on Windows and GNOME. The bridge-free fixture reported Clipboard unavailable |
 | Physical page units (`/UserUnit`) | Automated tests passed | `src/pdf_units.rs` | `check-physical-reader.py`, `check-page-units.py` | ✓ | ✓ | – | – | Fixed in v0.1.40; earlier docs describe it as a defect |
 
 ## Printing (v0.2.0)
