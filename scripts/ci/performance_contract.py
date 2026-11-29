@@ -69,9 +69,10 @@ def compare(reference, candidate, policy):
                or not math.isfinite(value) or value <= 0 for trials in values for value in trials):
             raise ValueError(f'{name}: invalid measurement')
         old, new = (statistics.median(trials) for trials in values)
-        fraction = new / old - 1
+        fraction = (new - old) / old
         medians[name] = {'reference': old, 'candidate': new, 'fraction': fraction}
-        if fraction > maximum_fraction:
+        at_tolerance = math.isclose(fraction, maximum_fraction, rel_tol=1e-12, abs_tol=1e-12)
+        if fraction > maximum_fraction and not at_tolerance:
             regressions.append(name)
     return {'schema': 1, 'status': 'FAIL' if regressions else 'PASS',
             'reference': reference['source'], 'candidate': candidate['source'],

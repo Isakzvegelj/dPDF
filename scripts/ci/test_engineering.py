@@ -131,12 +131,23 @@ class PerformanceTests(unittest.TestCase):
         old = {'schema': 1, 'source': SOURCE, 'environment': {'machine': 'fixture'},
                'workload': {'pdf': 'generated'}, 'samples': [{'reader_process_ms': 100}] * 5}
         new = dict(old, source='b' * 40, samples=[{'reader_process_ms': 130}] * 5)
+        at_limit = dict(new, samples=[{'reader_process_ms': 110}] * 5)
         self.assertEqual(performance_contract.compare(old, old, policy)['status'], 'PASS')
+        self.assertEqual(performance_contract.compare(old, at_limit, policy)['status'], 'PASS')
         self.assertEqual(performance_contract.compare(old, new, policy)['regressions'], ['reader_process_ms'])
         with self.assertRaisesRegex(ValueError, 'environment differs'):
             performance_contract.compare(old, dict(new, environment={'machine': 'other'}), policy)
         with self.assertRaisesRegex(ValueError, 'Insufficient'):
             performance_contract.compare(old, dict(new, samples=new['samples'][:2]), policy)
+
+    def test_tolerance_boundary_with_fractional_measurements(self):
+        policy = {'minimum_samples': 5, 'metrics': {'reader_process_ms': 0.1}}
+        old = {'schema': 1, 'source': SOURCE, 'environment': {'machine': 'fixture'},
+               'workload': {'pdf': 'generated'}, 'samples': [{'reader_process_ms': 0.3}] * 5}
+        at_limit = dict(old, source='b' * 40, samples=[{'reader_process_ms': 0.33}] * 5)
+        beyond_limit = dict(at_limit, samples=[{'reader_process_ms': 0.3301}] * 5)
+        self.assertEqual(performance_contract.compare(old, at_limit, policy)['status'], 'PASS')
+        self.assertEqual(performance_contract.compare(old, beyond_limit, policy)['status'], 'FAIL')
 
 
 @unittest.skipUnless(shutil.which('qpdf') and shutil.which('pdftotext'), 'PDF observation tools required')
