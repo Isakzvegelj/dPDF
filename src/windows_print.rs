@@ -87,11 +87,16 @@ fn printer_names(buffer: &[usize], written: usize, count: usize) -> Result<Vec<S
     for row in rows {
         let offset = (row.pPrinterName as usize)
             .checked_sub(buffer.as_ptr() as usize)
-            .filter(|offset| *offset >= table_bytes && *offset < written && *offset % 2 == 0)
+            .filter(|offset| {
+                *offset >= table_bytes && *offset < written && offset.is_multiple_of(2)
+            })
             .context("Windows returned an invalid printer-name pointer")?;
         let name: Vec<_> = bytes[offset..]
-            .chunks_exact(2)
-            .map(|unit| u16::from_le_bytes([unit[0], unit[1]]))
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .copied()
+            .map(u16::from_le_bytes)
             .take_while(|unit| *unit != 0)
             .collect();
         let name_end = offset + name.len() * 2;
