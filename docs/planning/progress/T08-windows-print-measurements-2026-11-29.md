@@ -111,3 +111,21 @@ The reader remembers the device for the next job when the printer preference
 still matches the value used to open the dialog. File output, cancellation and
 errors leave that preference alone. Windows desktop and physical printer
 qualification remain open.
+
+## Native Linux printer preference replay
+
+The integrated candidate `714c127` passed the two-queue test on a private
+Fedora Wayland desktop. Its direct PDF job sent the full generated 50-page
+document byte-for-byte to the chosen nondefault queue. Its raster job moved
+from the default queue in the first dialog to the nondefault queue in the
+confirmation dialog. That queue received one page and became the saved
+preference. Both jobs were submitted once and preserved the source.
+
+On a fresh launch the dialog selected the saved queue. Cancelling the
+selection of a different queue and finishing a separate print-to-file job
+retained the preference. The candidate also passed 38 hosted Linux and 20
+hosted Windows checks. The MSI and ZIP used the executable tested on Windows.
+[Integrated candidate CI](https://github.com/w3fans/dPDF/actions/runs/46314532747)
+
+Windows printer selection and physical paper output still require native
+device checks.
