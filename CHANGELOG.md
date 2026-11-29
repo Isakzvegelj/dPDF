@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Package numbered beta versions selected by the installed release controller
+  and preserve their version identity across GitHub, Fedora and Windows.
+
 - Support stable GitHub and Fedora releases through the existing publication adapters.
 
 ## 0.1.55 - 2026-11-30 - Development preview

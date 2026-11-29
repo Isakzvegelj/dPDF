@@ -322,6 +322,13 @@ esac
         with self.assertRaisesRegex(ValueError, 'readback differs'):
             page.publish(api, item)
 
+    def test_recovered_beta_release_is_prerelease(self):
+        api = API()
+        item = dict(self.item(), tag='v0.3.0-beta.1', notes='# dPDF v0.3.0-beta.1 — beta\n')
+        self.assertEqual(page.publish(api, item)['status'], 'CREATED_VERIFIED')
+        self.assertTrue(api.release['prerelease'])
+        self.assertEqual(api.release['name'], 'dPDF v0.3.0-beta.1 — beta')
+
     def test_permission_failure_is_not_treated_as_missing_release(self):
         failed = subprocess.CompletedProcess([], 1, '', 'gh: Resource not accessible (HTTP 403)')
         with patch.object(page.subprocess, 'run', return_value=failed):

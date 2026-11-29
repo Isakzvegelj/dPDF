@@ -79,11 +79,12 @@ def publish(api, item):
     if repository.get('full_name') != REPOSITORY or not repository.get('permissions', {}).get('push'):
         raise ValueError('Authorized API write access to the intended repository is required')
     tag = item['tag']
-    prerelease = tag_channel(tag) == 'development-preview'
+    channel = tag_channel(tag)
+    prerelease = channel != 'stable'
     if remote_commit(api, tag) != item['source_commit']:
         raise ValueError('Remote tag differs from reviewed source; no tag is created or moved')
     endpoint = ENDPOINT + '/releases/tags/' + tag
-    title = 'dPDF ' + tag + (' — development preview' if prerelease else ' — stable')
+    title = f'dPDF {tag} — {channel.replace("-", " ")}'
     existing = api(endpoint, missing=True)
     created = existing is None
     if created:

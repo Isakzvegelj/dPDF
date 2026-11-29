@@ -138,6 +138,22 @@ class ReleaseVersionTests(unittest.TestCase):
         return {str(path.relative_to(self.root)): path.read_bytes()
                 for path in self.root.rglob('*') if path.is_file()}
 
+    def test_beta_uses_numbered_controller_result_and_resumes(self):
+        if INTEGRATION_POLICY is not None:
+            self.skipTest('Numbered beta result is the AVF controller contract')
+        self.preflight.return_value = 'v0.3.0-beta.1\n'
+        prepared = release.prepare('beta')
+        self.assertEqual(prepared['channel'], 'beta')
+        self.assertEqual(release.verify('v0.3.0-beta.1'), prepared)
+        self.assertEqual(release.prepare('beta'), prepared)
+        self.preflight.assert_called_once_with(
+            [str(self.root / 'release.sh'), 'preflight', 'beta', '0.1.0',
+             str(self.root / 'ops/release-policy.json'), str(self.root)], text=True)
+        self.assertIn('Current version: 0.3.0-beta.1 — beta.', (self.root / 'README.md').read_text())
+        self.assertTrue((self.root / prepared['notes']).read_text().startswith('# dPDF v0.3.0-beta.1 — beta'))
+        with self.assertRaisesRegex(ValueError, 'requested intent'):
+            release.prepare('stable')
+
     def test_failed_controller_preserves_files(self):
         if INTEGRATION_POLICY is not None:
             self.skipTest('Injected process failure belongs to the public unit suite')
@@ -166,7 +182,7 @@ class ReleaseVersionTests(unittest.TestCase):
         pending = self.root / '.agents/runtime/preview-pending.json'
         pending.write_text(json.dumps({'version': '0.1.9'}))
         before = self.snapshot()
-        with self.assertRaisesRegex(ValueError, 'Pending preview'):
+        with self.assertRaisesRegex(ValueError, 'Pending release'):
             release.prepare()
         self.assertEqual(self.snapshot(), before)
 

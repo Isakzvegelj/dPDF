@@ -16,12 +16,12 @@ from file_digest import sha256_file
 
 try:
     from ci.copr_target import DEFAULT_COPR_PROJECT, release_copr_project
-    from ci.release_channel import tag_channel
+    from ci.release_channel import rpm_version, tag_channel
 except ModuleNotFoundError as error:
     if error.name not in ('ci', 'ci.copr_target', 'ci.release_channel'):
         raise
     from copr_target import DEFAULT_COPR_PROJECT, release_copr_project
-    from release_channel import tag_channel
+    from release_channel import rpm_version, tag_channel
 
 CHROOTS = ('fedora-44-x86_64', 'fedora-45-x86_64')
 REPOSITORY = 'https://github.com/w3fans/dPDF.git'
@@ -187,6 +187,7 @@ def source_package_url(build):
 
 
 def verified_packages(root, version, commit, chroots):
+    version = rpm_version(version)
     if not chroots or len(set(chroots)) != len(chroots) or any(chroot not in CHROOTS for chroot in chroots):
         raise ValueError('Choose distinct supported Fedora release targets')
     packages = sorted(root.rglob('*.rpm'))
@@ -250,7 +251,7 @@ def attach_verified_assets(tag, commit, paths, api=None, upload=None):
     """Upload once, preserve conflicts, and require server hash/size readback."""
     api = api or github_api
     upload = upload or github_upload
-    prerelease = tag_channel(tag) == 'development-preview'
+    prerelease = tag_channel(tag) != 'stable'
     if not re.fullmatch(r'[a-f0-9]{40}', commit):
         raise ValueError('Exact tag and source required for attachment')
     expected = {}
