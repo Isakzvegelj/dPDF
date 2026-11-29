@@ -90,18 +90,18 @@ Evidence columns:
 | ID | Status | Main files | Automated tests | Linux | Hosted Win | Windows test machine | User | Remaining / blocker |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | R-READ-1 fast open / CLI / Open with | Automated tests passed | `src/main.rs`, `src/pdf.rs` | `check-reader.py`, `benchmark-reader.py`, registration | ✓ | ✓ | ✓ v0.1.14 | – | Long/very large document benchmarks |
-| R-READ-2 drag-and-drop | Automated tests passed | `src/app.rs` | `check-file-drop.py` (X11 XDND), Windows OLE drop diag; bounded Wayland parser in vendored Winit (v0.1.51) | ✓ X11; v0.1.54 Wayland smoke recorded | ✓ desktop lane, 3 scales | – | – | Wayland compositor and real Explorer drops |
+| R-READ-2 drag-and-drop | Automated tests passed | `src/app.rs` | `check-file-drop.py` (X11 XDND), Windows OLE drop diag; bounded Wayland parser in vendored Winit (v0.1.51) | ✓ X11 and [native Nautilus/Weston transfer](planning/progress/T06-wayland-controls-2026-11-29.md) | ✓ [approved main desktop](https://github.com/w3fans/dPDF/actions/runs/46205628188), 3 scales | – | – | Normal GNOME and real Explorer acceptance |
 | R-READ-3 tabs | Automated tests passed | `src/app.rs` | `check-tabs.py`, smoke | ✓ | ✓ | ✓ v0.1.14 | – | — |
 | R-READ-4 smooth scroll | Automated tests passed | `src/document.rs`, `src/cache.rs` | `check-viewport.py` | ✓ | ✓ | – | – | Subjective acceptance |
 | R-READ-5 single/continuous/facing | Automated tests passed | `src/document.rs` | unit tests, smoke | ✓ | ✓ | ✓ v0.1.14 | – | — |
-| R-READ-6 fit/actual/zoom/wheel | Automated tests passed | `src/app.rs`, `src/document.rs` | smoke Ctrl+wheel, editable zoom field | ✓ | ✓ | – | – | T05 bounded high-zoom detail in dependent development draft; native stitch/window/performance results pending ([progress](planning/progress/T05-high-zoom-2026-11-15.md)) |
+| R-READ-6 fit/actual/zoom/wheel | Automated tests passed | `src/app.rs`, `src/document.rs` | smoke Ctrl+wheel, editable zoom field | ✓ | ✓ | – | – | T05 bounded high-zoom detail merged. [Mixed-scale Wayland candidate](planning/progress/T06-wayland-controls-2026-11-29.md) passed both native Weston output moves. Operator mixed-DPI acceptance remains open |
 | R-READ-7 thumbnails | Automated tests passed | `src/app.rs` | smoke | ✓ | ✓ | ✓ v0.1.14 | – | — |
 | R-READ-8 bookmarks | Automated tests passed | `src/pdf.rs`, `src/app.rs` | smoke bookmark navigation (v0.1.43) | ✓ | ✓ | – | – | Pointer click on a row is manual |
 | R-READ-9 page entry | Automated tests passed | `src/app.rs`, `ui/workspace.slint` | smoke slow entry, invalid/clamped (v0.1.43) | ✓ | ✓ | – | – | v0.1.43 fixed resets while typing |
 | R-READ-10 search | Automated tests passed | `src/pdf.rs` | `check-reader.py` (10,000-match cap) | ✓ | ✓ | ✓ v0.1.14 | – | HiDPI acceptance |
 | R-READ-11 rotate view | Automated tests passed | `src/document.rs` | unit tests, smoke | ✓ | ✓ | ✓ v0.1.14 | – | — |
 | R-READ-12 light/dark theme | Automated tests passed | `ui/*.slint`, `src/about.rs` | Same coverage as R-UI-5 | ✓ historical | ✓ historical | ✓ v0.1.14 | – | Native visual acceptance (T06); retain theme behavior |
-| R-READ-13 text selection/copy | Automated tests passed | `src/pdf.rs`, `src/app.rs` | `check-reader.py`, `check-clipboard.py` (X11), native Wayland reader + independent wl-paste | ✓ X11 and GNOME's normal Xwayland clipboard bridge | ✓ historical | – | – | Current Windows clipboard; GNOME without the bridge unsupported by pinned backend |
+| R-READ-13 text selection/copy | Automated tests passed | `src/pdf.rs`, `src/app.rs` | `check-reader.py`, `check-clipboard.py` (X11), native Wayland reader + independent wl-paste | ✓ X11 and GNOME's normal Xwayland clipboard bridge | ✓ historical | – | – | [Three-scale private Mutter results](planning/progress/T06-wayland-controls-2026-11-29.md). Current Windows and real GNOME independent readback pending. The bridge-free fixture reported Clipboard unavailable |
 | Physical page units (`/UserUnit`) | Automated tests passed | `src/pdf_units.rs` | `check-physical-reader.py`, `check-page-units.py` | ✓ | ✓ | – | – | Fixed in v0.1.40; earlier docs describe it as a defect |
 
 ## Printing (v0.2.0)
@@ -121,7 +121,7 @@ Evidence columns:
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | R-PAGE-1 insert PDF/image | Automated tests passed | `src/assembly.rs`, `src/image_pages.rs` | `check-pages.py` | ✓ | ✓ | ✓ v0.1.14 | – | External-viewer check |
 | R-PAGE-2 remove | Automated tests passed | `src/pages.rs` | `check-pages.py` | ✓ | ✓ | ✓ v0.1.14 | – | — |
-| R-PAGE-3 drag reorder | Automated tests passed | `src/app.rs` | smoke thumbnail drag/edge scroll | ✓ | ✓ | – | – | Real pointer acceptance |
+| R-PAGE-3 drag reorder | Automated tests passed in existing CI | `src/app.rs` | smoke thumbnail drag/edge scroll | ✓ X11, initialized Mutter | ✓ | – | – | [Cold 1× Mutter diagnostic timeout](planning/progress/T06-wayland-controls-2026-11-29.md) and real pointer acceptance remain open |
 | R-PAGE-4 extract | Automated tests passed | `src/assembly.rs` | `check-pages.py` (clean catalog) | ✓ | ✓ | ✓ v0.1.14 | – | — |
 | R-PAGE-5 merge | Automated tests passed | `src/assembly.rs` | `check-pages.py` | ✓ | ✓ | ✓ v0.1.14 | – | — |
 | R-PAGE-6 replace with PDF/scan | Automated tests passed | `src/assembly.rs`, `src/image_pages.rs`, `src/page_bookmarks.rs` | `check-pages.py` (EXIF, alpha, JPEG passthrough, UserUnit, bookmarks) | ✓ | ✓ | ✓ v0.1.14 | – | Representative real-office files |
@@ -132,7 +132,7 @@ Evidence columns:
 
 | ID | Status | Main files | Automated tests | Linux | Hosted Win | Windows test machine | User | Remaining / blocker |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| R-SIG-1 import file/clipboard | Automated tests passed | `src/mark_studio.rs` | `check-marks.py`, `check-clipboard.py --marks` | ✓ X11 | ✓ | ✓ v0.1.14 (file) | – | Windows/Wayland clipboard by hand; camera import later |
+| R-SIG-1 import file/clipboard | Automated tests passed | `src/mark_studio.rs` | `check-marks.py`, `check-clipboard.py --marks` | ✓ X11 and [private Mutter bridge](planning/progress/T06-wayland-controls-2026-11-29.md) | ✓ | ✓ v0.1.14 (file) | – | Dedicated Windows and Fedora manual clipboard checks. Camera import remains later |
 | R-SIG-2 library + metadata | Automated tests passed | `src/marks.rs`, `src/storage.rs` | `check-marks.py`, asset lock tests | ✓ | ✓ | ✓ v0.1.14 | – | — |
 | R-SIG-3 cleanup studio | Automated tests passed | `src/mark_studio.rs`, `src/imaging.rs` | studio smoke (crop drag, deskew, save) | ✓ | ✓ | ✓ v0.1.14 | – | Real phone/scanner images |
 | R-SIG-4 sizing mm/aspect/opacity/default | Automated tests passed | `src/placement_ui.rs`, `src/marks.rs` | smoke placement, Undo/Redo | ✓ X11 + Wayland diag | ✓ | – | – | Printed-ruler check |

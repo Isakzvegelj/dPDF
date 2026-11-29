@@ -14,8 +14,8 @@ their exit criteria. No release/version/tag or production-baking change.
 | T03 | Implementation merged #10/#16/#17 | Included in main a01be80; hosted main checks pass. Historical lifecycle receipts retain their source identities; manual platform/operator acceptance remains separate |
 | T04 | DONE for implementation/generated checks | Shared selectors and history fixes merged #4/#9/#12/#13; explicit focus rules and three-scale native X11 replays. See T04-exit-2026-11-13.md; actual Wayland/Windows visual/input acceptance remains T06 |
 | T05 | Implementation merged #26 | Main a01be80 includes high-zoom tiles, viewport landmarks and clipped-edge controls; hosted main checks pass. Broader platform/operator acceptance remains open |
-| T06 | PENDING T04/T05 | Exact-source real Wayland/Windows input/clipboard acceptance required |
-| T07 | IN_PROGRESS | [Exact-main protected-input baseline](T07-protected-inputs-2026-11-28.md); password continuation and metadata/refusal compatibility remain open |
+| T06 | IN_PROGRESS | [Private Wayland controls](T06-wayland-controls-2026-11-29.md) cover viewport, tabs, clipboard and thumbnail reorder. The redraw fix passed both native Weston output moves. Operator GNOME and Windows acceptance remains open |
+| T07 | REVIEW | [Protected inputs and page compatibility](T07-protected-inputs-2026-11-28.md) have candidate test evidence. Refreshed source checks and experienced lifecycle/metadata review remain pending, along with owner Scenario B |
 | T08 | PENDING T03 | Native Windows driver/spool measurements and qualified optimization |
 | T09 | PENDING T08 | Physical Fedora/Windows printers and measured ruler output |
 | T10 | PENDING T06/T07/T09 | Mark/recovery/interop and physical sizing acceptance |

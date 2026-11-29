@@ -23,6 +23,7 @@ people or services. An unavailable reviewer/operator is a pending gate.
 | PDFium runtime | chromium/7881; Fedora root revision 91b9d569b34be4f38eed7b3c49b227356c3aadad | packaging/fedora/pdfium-sources.json includes dependency revisions; Linux CI URL/hash in ci.yml; Windows URL/hash in scripts/ci/runtime.py. Fedora builds source rather than repackaging downloaded binaries. |
 | UI | Slint and slint-build =1.18.1, software renderer/Winit 0.30 ABI | Cargo.toml/lock and retained GPL/desktop attribution texts; review binding/compiler/license compatibility together. |
 | Vendored Winit | 0.30.13 plus bounded Wayland receive changes | third_party/winit/DPDF_PATCH.md: upstream e9809ef54b18499bb4f2cac945719ecc2a61061b, archive SHA256 a6755fa58a9f8350bd1e472d4c3fcc25f824ec358933bba33306d0b63df5978d. Retain patch provenance and upstream license. |
+| Vendored Softbuffer | 0.4.8 plus Wayland buffer-age reset on resize | [Source and patch](../third_party/softbuffer/dPDF-VENDORED.md). Preserve the upstream notice bytes and replay mixed-scale Wayland moves before retiring the patch. |
 | Image/clipboard | image =0.25.10 (PNG/JPEG only); arboard =3.7.0 | Cargo.toml/lock; image input limits, EXIF, transparency and both clipboard backends need affected tests. |
 | Native interfaces | windows-sys =0.61.2, libloading =0.8.9 on Linux | Cargo.toml/lock; native Windows tests required in addition to check-windows-print metadata compilation. |
 | qpdf | Application minimum 11; mixed-angle assembly requires 12; Windows bundle 12.4.2 | scripts/ci/runtime.py includes archive digest; packaging/licenses/qpdf and third-party notices; Fedora uses distribution packages. Record actual installed version. |
@@ -221,3 +222,35 @@ DPDF_PATCH now correctly records the normalized manifest's two feature additions
 LICENSE, original manifest and platform source outside Wayland match upstream.
 [Provenance](planning/progress/T19-winit-patch-provenance-2026-11-14.json) is not
 native protocol or security qualification. No component or licensing choice changes.
+
+### Locked URL dependency update (2026-11-29)
+
+An [OSV package version query](https://google.github.io/osv.dev/post-v1-querybatch/)
+covered the 552 public registry entries in approved main `a01be80` and upstream
+Winit 0.30.13. [RUSTSEC-2026-0592](https://rustsec.org/advisories/RUSTSEC-2026-0592.html)
+matches locked `url` 2.5.8. The advisory lists 2.5.9 as patched. The focused
+lockfile change updates `url` to 2.5.9 and its required `form_urlencoded` to
+1.2.3. Target features, license declarations and notice text bytes for both
+packages match the prior versions.
+
+Linux notice collection used the full locked target tree. Windows inventory
+preparation used Windows-filtered metadata and the preceding native package
+selection to avoid host fontconfig packages in a Linux cross-target tree.
+The candidate retains the previously verified Windows Winit notice bytes. Both
+retained inventories must pass hash and lockfile checks. Full native Windows
+inventory comparison, compiled regression and package qualification remain open.
+
+[RUSTSEC-2026-0543](https://rustsec.org/advisories/RUSTSEC-2026-0543.html) marks
+`chrono` 0.4.45 unmaintained. Plan a separate migration with its use sites and
+dependents. OSV package version matching leaves native engine and system-library
+applicability, build features and downstream patches to separate review.
+
+The first hosted Linux debug test run (46202187164) failed in the existing
+metadata-helper timeout fixture before the expected deadline. The log did not
+retain the error cause. A generated child-process control reproduced Linux
+`ETXTBSY` when another process retained an inherited writable script descriptor.
+The same fixture started normally after that descriptor closed. The assembly
+metadata and page-count tests now reuse the encrypted-helper fixture writer,
+which writes and closes scripts in a short-lived child. The deadline assertion
+also retains the actual error. No production code path or limit changed. The
+updated head requires a complete hosted run.

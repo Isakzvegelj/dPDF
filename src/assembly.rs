@@ -751,18 +751,15 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn metadata_helpers_bound_stalls_and_reject_bad_output_without_touching_source() {
-        use std::{
-            os::unix::fs::PermissionsExt,
-            time::{Duration, Instant},
-        };
+        use crate::test_fixtures::write_executable_fixture;
+        use std::time::{Duration, Instant};
         let folder = tempfile::tempdir().unwrap();
         let source = folder.path().join("immutable.pdf");
         let original = b"%PDF generated metadata snapshot";
         std::fs::write(&source, original).unwrap();
         let helper = folder.path().join("metadata-helper");
         let run = |script: &str, timeout| {
-            std::fs::write(&helper, script).unwrap();
-            std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o700)).unwrap();
+            write_executable_fixture(&helper, script);
             inspect_metadata_with(
                 &source,
                 &helper,
@@ -775,7 +772,10 @@ mod tests {
         };
         let start = Instant::now();
         let error = run("#!/bin/sh\nsleep 30\n", Duration::from_millis(150)).unwrap_err();
-        assert!(format!("{error:#}").contains("deadline"));
+        assert!(
+            format!("{error:#}").contains("deadline"),
+            "Expected stalled helper deadline, got {error:#}"
+        );
         assert!(start.elapsed() < Duration::from_secs(3));
         for script in [
             "#!/bin/sh\nprintf not-json\n",
@@ -798,7 +798,7 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn page_count_rejects_warning_flood_and_bad_counts_before_retry() {
-        use std::os::unix::fs::PermissionsExt;
+        use crate::test_fixtures::write_executable_fixture;
         let folder = tempfile::tempdir().unwrap();
         let source = folder.path().join("source.pdf");
         let original = b"%PDF generated page-count fixture";
@@ -812,8 +812,7 @@ mod tests {
             ("printf 100001", None),
             ("printf 7", Some(7)),
         ] {
-            std::fs::write(&helper, format!("#!/bin/sh\n{body}\n")).unwrap();
-            std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o700)).unwrap();
+            write_executable_fixture(&helper, &format!("#!/bin/sh\n{body}\n"));
             let result = page_count(&helper, &source);
             if let Some(count) = expected {
                 assert_eq!(result.unwrap(), count);

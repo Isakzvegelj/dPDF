@@ -12,6 +12,13 @@
 
 - Retain an exact-main, generated reproduction of protected secondary PDF preparation for insert, replace and merge; password continuation remains in progress.
 
+- Write generated assembly helpers in a short-lived child to avoid parallel test launch races. Keep the actual launch error on a missed timeout assertion.
+
+- Update the locked `url` dependency to 2.5.9 for RUSTSEC-2026-0592 and refresh the Linux and Windows dependency notices.
+
+- Repaint resized Wayland drawing buffers so moving the reader between display
+  scales does not leave old toolbar or sidebar pixels.
+
 - Add bounded high-zoom viewport detail with small native tiles, stale-generation cancellation and shared render admission; retain generated stitch and real-window diagnostics.
 
 - Cancel and join printer discovery during normal application shutdown, retaining the existing deadline and single pending UI request.
