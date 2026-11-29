@@ -25,18 +25,19 @@ def calculated_form(sample):
         b'<< /Type /Catalog /Pages 2 0 R /AcroForm 11 0 R >>',
         b'<< /Type /Pages /Count 2 /Kids [3 0 R 4 0 R] >>',
         b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 300] /Resources << >> /Contents 5 0 R /Annots [8 0 R] >>',
-        b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 300] /Resources << >> /Contents 6 0 R /Annots [9 0 R 10 0 R] >>',
+        b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 300] /Resources << >> /Contents 6 0 R /Annots [9 0 R 13 0 R] >>',
         b'<< /Length 0 >>\nstream\nendstream',
         b'<< /Length 0 >>\nstream\nendstream',
         b'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
         f'<< {widget} /T (FixtureQuantity) /V (2) /P 3 0 R /Rect [36 180 260 203] >>'.encode(),
         (f'<< {widget} /T (FixtureSubtotal) /V (20) /P 4 0 R /Rect [36 140 260 163] '
          f'/AA << /C << /S /JavaScript /JS ({subtotal}) >> >> >>').encode(),
-        (f'<< {widget} /T (FixtureTotal) /V (25) /P 4 0 R /Rect [36 100 260 123] '
-         '/AA << /C << /S /JavaScript /JS 12 0 R >> >> >>').encode(),
+        (b'<< /FT /Tx /T (FixtureTotal) /V (25) /Kids [13 0 R] '
+         b'/AA << /C << /S /JavaScript /JS 12 0 R >> >> >>'),
         (b'<< /Fields [8 0 R 9 0 R 10 0 R] /CO [9 0 R 10 0 R] '
          b'/DA (/Face 12 Tf 0 g) /DR << /Font << /Face 7 0 R >> >> /NeedAppearances true >>'),
         b'<< /Length %d >>\nstream\n%s\nendstream' % (len(total), total),
+        b'<< /Type /Annot /Subtype /Widget /Rect [36 100 260 123] /F 4 /P 4 0 R /Parent 10 0 R >>',
     ])
 
 
@@ -50,7 +51,12 @@ def inspect_calculations(qpdf, pdf):
 
     catalog = resolve(objects['trailer']['value']['/Root'])
     form = resolve(catalog['/AcroForm'])
-    fields = {field['object']: field for field in data['acroform']['fields']}
+    fields = {}
+    for field in data['acroform']['fields']:
+        reference = field['object']
+        while reference:
+            fields[reference] = field
+            reference = resolve(reference).get('/Parent')
     def calculation_script(ref):
         script = resolve(ref)['/AA']['/C']['/JS']
         if script.startswith(('u:', 'b:')):

@@ -1,6 +1,6 @@
 use super::{Graph, catalog_key, is_reference};
 use crate::pages::PagePlan;
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, ensure};
 use serde_json::{Map, Value, json};
 use std::{
     collections::{HashMap, HashSet},
@@ -24,7 +24,7 @@ struct Widget {
 }
 
 struct Calculation {
-    widget: Widget,
+    widgets: Vec<Widget>,
     script: Script,
 }
 
@@ -79,6 +79,28 @@ fn order<'a>(graph: &mut Graph<'a>) -> Result<&'a [Value]> {
         .as_array()
         .map(Vec::as_slice)
         .context("Invalid interactive form calculation order")
+}
+
+fn calculation_field<'a>(graph: &mut Graph<'a>, mut reference: &'a str) -> Result<Option<&'a str>> {
+    // QPDF lists the widget's object. The calculation and /CO can instead
+    // refer to its separate terminal field dictionary.
+    let mut depth = 0;
+    loop {
+        graph.step(depth)?;
+        let field = graph.resolve(&graph.objects[format!("obj:{reference}")]["value"])?;
+        let actions = graph.resolve(&field["/AA"])?;
+        if !actions["/C"].is_null() {
+            return Ok(Some(reference));
+        }
+        let Some(parent) = field["/Parent"]
+            .as_str()
+            .filter(|parent| is_reference(parent))
+        else {
+            return Ok(None);
+        };
+        reference = parent;
+        depth += 1;
+    }
 }
 
 fn script(graph: &mut Graph<'_>, reference: &str) -> Result<Script> {
@@ -183,10 +205,9 @@ impl FormCalculations {
             widget.page = *pages
                 .get(&widget.page)
                 .context("A page used by a calculated form was left out")?;
-            by_reference
-                .entry(reference)
-                .or_default()
-                .push(widget.clone());
+            if let Some(owner) = calculation_field(&mut graph, reference)? {
+                by_reference.entry(owner).or_default().push(widget.clone());
+            }
             self.widgets.push(widget);
         }
         let mut seen = HashSet::new();
@@ -198,15 +219,11 @@ impl FormCalculations {
                 seen.insert(reference),
                 "Duplicate field in calculation order"
             );
-            let [widget] = by_reference
-                .get(reference)
-                .map(Vec::as_slice)
-                .unwrap_or(&[])
-            else {
-                bail!("Calculation field has no unique widget");
-            };
+            let widgets = by_reference
+                .remove(reference)
+                .context("Calculation field has no retained widget")?;
             self.calculations.push(Calculation {
-                widget: widget.clone(),
+                widgets,
                 script: script(&mut graph, reference)?,
             });
         }
@@ -242,9 +259,18 @@ impl FormCalculations {
         self.calculations
             .iter()
             .map(|calculation| {
-                let [reference] = actual[&calculation.widget].as_slice() else {
-                    bail!("Assembled calculation field has no unique widget");
-                };
+                let mut owner = None;
+                for widget in &calculation.widgets {
+                    for reference in &actual[widget] {
+                        let reference = calculation_field(graph, reference)?
+                            .context("Assembled form field lost its calculation action")?;
+                        ensure!(
+                            *owner.get_or_insert(reference) == reference,
+                            "A calculated field split into different assembled fields"
+                        );
+                    }
+                }
+                let reference = owner.context("Assembled calculation field has no widget")?;
                 ensure!(
                     script(graph, reference)? == calculation.script,
                     "Assembled form calculation changed"
