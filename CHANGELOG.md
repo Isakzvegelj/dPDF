@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Refuse page edits that would duplicate native review identifiers. Preserve
+  unregistered native remarks from older merges when exporting a review copy.
+
 - Keep the pending visual mark when Review Export is requested before placement.
   The reader asks the user to place the mark or cancel placement before saving.
 
