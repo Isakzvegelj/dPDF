@@ -123,8 +123,8 @@ recorded. The installed 0rig controller selects the version. GitHub, the
 Windows installer publisher and the COPR operator verify the exact tag and
 publish it in the stable channel.
 
-The installed project policy uses the repository's even-minor stable and
-odd-minor beta settings. Before promoting a milestone, check the result
+Align the installed project policy with the repository's even-minor stable
+and odd-minor beta settings. Before promoting a milestone, check the result
 calculated by the controller with the installed policy. Its result must match
 the accepted milestone.
 
