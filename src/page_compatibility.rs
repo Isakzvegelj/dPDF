@@ -861,7 +861,7 @@ fn validate(
             Ok(())
         }).context("Page assembly cannot preserve retained internal page links; originals and existing output preserved")?;
     }
-    Ok(())
+    crate::review::validate_assembled_review(document, plan, cancel)
 }
 
 #[cfg(test)]

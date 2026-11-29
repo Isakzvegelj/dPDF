@@ -175,6 +175,60 @@ def main():
         assert 'Private reply in the review thread' not in json.dumps(pdf_json(wiped))
         print('PASS: native popup/reply links survive retained comments; clean removes owned threads and keeps foreign annotations')
 
+        single_page = folder / 'one-page review source.pdf'
+        single_page.write_bytes(sample.make_pdf(1))
+        primary_model = copy.deepcopy(model)
+        primary_model['remarks'] = [copy.deepcopy(model['remarks'][0])]
+        first_review, _ = export(single_page, 'first review.pdf', primary_model)
+        secondary_model = copy.deepcopy(primary_model)
+        secondary_model['remarks'][0]['text'] = 'Separate native note'
+        duplicate, _ = export(single_page, 'same review same id.pdf', secondary_model)
+        secondary_model['remarks'][0]['id'] = 8
+        distinct, _ = export(single_page, 'same review distinct id.pdf', secondary_model)
+        previous = folder / 'prior reviewed merge.pdf'
+        previous.write_bytes(single_page.read_bytes())
+        immutable = {
+            path: path.read_bytes() for path in (single_page, first_review, duplicate, distinct, previous)
+        }
+        for secondary, reason in ((duplicate, b'duplicate native review identifiers'),
+                                  (distinct, b'separate copies of the same dPDF review')):
+            for operation, selection in (('merge', ''), ('insert', '2'), ('replace', '1')):
+                attempt = run([binary, '--assemble', operation, str(first_review), str(previous),
+                               selection, '1' if operation == 'replace' else '', str(secondary)], False)
+                expected = b'separate copies of the same dPDF review' if operation == 'replace' else reason
+                assert attempt.returncode and expected in attempt.stderr, attempt.stderr
+                assert all(path.read_bytes() == value for path, value in immutable.items())
+        print('PASS: assembly refuses duplicate or untracked same-workspace remarks before replacing output')
+
+        secondary_model['workspace'] = 'ffffffff-1111-4222-8333-444444444444'
+        foreign_review, _ = export(single_page, 'unrelated review.pdf', secondary_model)
+        merged = folder / 'unrelated reviews.pdf'
+        run([binary, '--assemble', 'merge', str(first_review), str(merged), '', '', str(foreign_review)])
+        assert len(read(merged)['remarks']) == 1
+        assert [a['/Contents'] for page in native(merged) for a in page] == [
+            'u:' + primary_model['remarks'][0]['text'], 'u:Separate native note',
+        ]
+
+        # Older dPDF assemblies can contain a same-workspace annotation absent
+        # from the retained catalog's revision model. Preserve it on re-export.
+        legacy = folder / 'old same-workspace merge.pdf'
+        run([qpdf, str(first_review), '--pages', '.', '1', str(distinct), '1', '--', str(legacy)])
+        legacy_hash = hashlib.sha256(legacy.read_bytes()).digest()
+        known = read(legacy)
+        assert [item['id'] for item in known['remarks']] == [1]
+        kept, _ = export(legacy, 'old merge resaved.pdf', known, 'visible')
+        assert [a['/Contents'] for page in native(kept) for a in page] == [
+            'u:' + primary_model['remarks'][0]['text'], 'u:Separate native note',
+        ]
+        cleaned, _ = export(legacy, 'old merge clean copy.pdf', known, 'clean')
+        assert [a['/Contents'] for page in native(cleaned) for a in page] == ['u:Separate native note']
+        collision = copy.deepcopy(known)
+        collision['remarks'].append(dict(known['remarks'][0], id=8, page=1))
+        _, attempt = export(legacy, previous.name, collision, 'visible', valid=False)
+        assert attempt.returncode and b'collides with an unregistered native annotation' in attempt.stderr
+        assert hashlib.sha256(legacy.read_bytes()).digest() == legacy_hash and previous.read_bytes() == immutable[previous]
+        print('PASS: re-export preserves unregistered native remarks in older merges and refuses ID collisions')
+
         prior = visible.read_bytes()
         invalid = copy.deepcopy(model)
         invalid['remarks'][0]['page'] = 999

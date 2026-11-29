@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Refuse page edits that would duplicate native review identifiers. Preserve
+  unregistered native remarks from older merges when exporting a review copy.
+
 - Keep the original page label when replacing a page with a PDF or scan.
 
 - Keep bookmarks and retained internal links pointing to the replacement page
