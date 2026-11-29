@@ -44,9 +44,23 @@ Write-Output 'MSI version mapping and upgrade order passed'
 if (!$NativeWorkDirectory) { return }
 if (!$IsWindows) { throw 'Native MSI qualification requires Windows' }
 
+[xml]$authoring = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'dpdf.wxs')
+$upgradeCode = ([guid]$authoring.Wix.Package.UpgradeCode).ToString('B').ToUpperInvariant()
+$getProperty = [Reflection.BindingFlags]::GetProperty
 function Get-DpdfProduct {
-    Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
-        Where-Object { $_.DisplayName -eq 'dPDF' }
+    $installer = New-Object -ComObject WindowsInstaller.Installer
+    $type = $installer.GetType()
+    $related = $type.InvokeMember('RelatedProducts', $getProperty, $null, $installer, @($upgradeCode))
+    if ($null -eq $related) { return }
+    $list = $related.GetType()
+    $count = $list.InvokeMember('Count', $getProperty, $null, $related, $null)
+    for ($index = 0; $index -lt $count; $index++) {
+        $product = $list.InvokeMember('Item', $getProperty, $null, $related, @($index))
+        [pscustomobject]@{
+            Code = $product
+            Version = $type.InvokeMember('ProductInfo', $getProperty, $null, $installer, @($product, 'VersionString'))
+        }
+    }
 }
 
 $install = Join-Path $env:LOCALAPPDATA 'Programs/dPDF'
@@ -83,11 +97,12 @@ function Invoke-TestMsi([string]$Action, [string]$Package, [string]$LogName) {
 function Assert-InstalledVersion([string]$Identity) {
     $products = @(Get-DpdfProduct)
     $marker = Join-Path $install 'installer-version-fixture.txt'
-    if ($products.Count -ne 1 -or $products[0].DisplayVersion -cne $expected[$Identity] -or
-        !(Test-Path -LiteralPath $marker -PathType Leaf) -or
-        (Get-Content -Raw -LiteralPath $marker) -cne $Identity) {
-        throw "Native installer failed to keep exactly one $Identity installation"
+    if ($products.Count -ne 1) { throw "Expected one $Identity product, found $($products.Count)" }
+    if ($products[0].Version -cne $expected[$Identity]) {
+        throw "Installed $Identity reported MSI version $($products[0].Version)"
     }
+    if (!(Test-Path -LiteralPath $marker -PathType Leaf) -or
+        (Get-Content -Raw -LiteralPath $marker) -cne $Identity) { throw "Installed payload is not $Identity" }
 }
 
 $sequence = @('0.2.0', '0.3.0-beta.1', '0.3.0-beta.2', '0.4.0',
