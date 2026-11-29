@@ -172,7 +172,7 @@ pub enum Event {
     },
     // A completed cancellation has no output file.
     ExportFinished(Result<Option<crate::assembly::ExportResult>, String>),
-    PrintFinished(Result<String, String>),
+    PrintFinished(Result<crate::platform::PrintOutcome, String>),
     Notice(String),
     Unavailable(String),
 }

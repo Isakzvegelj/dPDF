@@ -98,3 +98,37 @@ the existing GDI path pending measured native results and review.
 Local checks exercise report validation and existing dialog contracts.
 Physical spool measurements, sheet timings and the optimization decision
 remain open.
+
+## Remember the printer used by the native dialog
+
+On the previous candidate, a generated document sent to a nondefault queue
+in an isolated two-queue CUPS desktop was received once at the chosen queue.
+The next native dialog selected the system default again and the preference
+still had no saved printer.
+
+The native helpers now return the chosen device after a successful submission.
+The reader remembers the device for the next job when the printer preference
+still matches the value used to open the dialog. File output, cancellation and
+errors leave that preference alone. Windows desktop and physical printer
+qualification remain open.
+
+The exact reader build `714c127` passed the isolated Fedora two-queue replay.
+Both direct PDF and raster submission reached the alternate queue once. A
+fresh reader reused the saved queue. Canceling a different selection and
+printing to a file preserved the saved queue without submitting a device job.
+[Build and hosted checks](https://github.com/w3fans/dPDF/actions/runs/46314532747)
+
+## Refresh the Windows printer list
+
+The staged Windows reader failed when Print Options requested configured
+queues. The equivalent diagnostic returned the unsupported-platform error.
+[Hosted baseline](https://github.com/w3fans/dPDF/actions/runs/46319211194)
+
+Print Options now enumerates installed printers and connections through the
+existing cancellable helper. The staged application matched the operating
+system's single configured queue and passed the UTF-16 bounds regression.
+The same run found a Rust lint that was corrected in the next candidate.
+[Hosted application checks](https://github.com/w3fans/dPDF/actions/runs/46320280015)
+
+Interactive printer selection and physical output remain pending on the
+dedicated Windows test machine.

@@ -252,6 +252,24 @@ impl Job<'_, '_> {
     }
 }
 
+fn submitted_cups_queue(gtk: &Gtk, operation: Obj) -> Option<String> {
+    unsafe {
+        // The raster confirmation dialog can change the printer selected in the first dialog.
+        let settings = (gtk.gtk_print_operation_get_print_settings)(operation);
+        if settings.is_null()
+            || !(gtk.gtk_print_settings_get)(settings, c"output-uri".as_ptr()).is_null()
+        {
+            return None;
+        }
+        let name = (gtk.gtk_print_settings_get)(settings, c"printer".as_ptr());
+        if name.is_null() {
+            return None;
+        }
+        let name = CStr::from_ptr(name).to_str().ok()?;
+        crate::platform::configured_cups_queue(name).then(|| name.to_owned())
+    }
+}
+
 unsafe extern "C" fn begin(operation: Obj, _context: Obj, data: Obj) {
     let job = unsafe { &mut *data.cast::<Job<'_, '_>>() };
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -592,6 +610,11 @@ pub fn run_cli(mut args: impl Iterator<Item = OsString>, diagnostic: bool) -> Re
             (gtk.gtk_widget_destroy)(dialog);
             result
         };
+        let printer = if result == 1 && job.error.is_none() && !file_only {
+            submitted_cups_queue(&gtk, operation)
+        } else {
+            None
+        };
         (gobject.g_signal_handler_disconnect)(operation, begin_id);
         (gobject.g_signal_handler_disconnect)(operation, draw_id);
         (gobject.g_object_unref)(operation);
@@ -623,7 +646,7 @@ pub fn run_cli(mut args: impl Iterator<Item = OsString>, diagnostic: bool) -> Re
         }
         println!(
             "{}",
-            serde_json::json!({"status":if result==2{"cancelled"}else{"submitted"},"pages_drawn":job.drawn,"metrics":job.metrics})
+            serde_json::json!({"status":if result==2{"cancelled"}else{"submitted"},"pages_drawn":job.drawn,"metrics":job.metrics,"remember_printer":printer})
         );
     }
     Ok(())

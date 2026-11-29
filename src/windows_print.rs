@@ -12,8 +12,11 @@ use std::{
     time::Instant,
 };
 use windows_sys::Win32::{
-    Foundation::{GlobalFree, HWND},
-    Graphics::Gdi::*,
+    Foundation::{ERROR_INSUFFICIENT_BUFFER, GlobalFree, HWND},
+    Graphics::{
+        Gdi::*,
+        Printing::{EnumPrintersW, PRINTER_ENUM_CONNECTIONS, PRINTER_ENUM_LOCAL, PRINTER_INFO_4W},
+    },
     Storage::Xps::{AbortDoc, DOCINFOW, EndDoc, EndPage, StartDocW, StartPage},
     System::{
         Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize},
@@ -21,6 +24,115 @@ use windows_sys::Win32::{
     },
     UI::{Controls::Dialogs::*, WindowsAndMessaging::*},
 };
+
+pub(crate) fn configured_printers() -> Result<Vec<String>> {
+    const MAX_BUFFER: u32 = 1024 * 1024;
+    let mut buffer = Vec::<usize>::new();
+    let mut capacity = 0;
+    // Probe the required size, allocate, and retry once if the queue list grows.
+    for _ in 0..3 {
+        let mut written = 0;
+        let mut count = 0;
+        let raw = if capacity == 0 {
+            null_mut()
+        } else {
+            buffer.as_mut_ptr().cast()
+        };
+        // Level 4 enumerates installed queues and connections using the local
+        // printer cache, without opening each printer or contacting its host.
+        let success = unsafe {
+            EnumPrintersW(
+                PRINTER_ENUM_LOCAL | PRINTER_ENUM_CONNECTIONS,
+                null(),
+                4,
+                raw,
+                capacity,
+                &mut written,
+                &mut count,
+            )
+        };
+        if success != 0 {
+            if written > capacity {
+                bail!("Windows returned an invalid printer-buffer length");
+            }
+            return printer_names(&buffer, written as usize, count as usize);
+        }
+        let error = std::io::Error::last_os_error();
+        if error.raw_os_error() != Some(ERROR_INSUFFICIENT_BUFFER as i32) {
+            return Err(error).context("Enumerate Windows printer queues");
+        }
+        if written <= capacity || written > MAX_BUFFER {
+            bail!("Windows reported an invalid printer-buffer size");
+        }
+        capacity = written;
+        buffer.resize((capacity as usize).div_ceil(size_of::<usize>()), 0);
+    }
+    bail!("The Windows printer list changed during discovery; retry the refresh")
+}
+
+fn printer_names(buffer: &[usize], written: usize, count: usize) -> Result<Vec<String>> {
+    if count == 0 {
+        return Ok(Vec::new());
+    }
+    let table_bytes = count
+        .checked_mul(size_of::<PRINTER_INFO_4W>())
+        .filter(|size| *size <= written && written <= size_of_val(buffer))
+        .context("Windows returned an invalid printer count")?;
+    // The caller supplies an initialized, pointer-aligned buffer. Both views
+    // end inside its reported byte length.
+    let bytes = unsafe { std::slice::from_raw_parts(buffer.as_ptr().cast::<u8>(), written) };
+    let rows =
+        unsafe { std::slice::from_raw_parts(buffer.as_ptr().cast::<PRINTER_INFO_4W>(), count) };
+    let mut names = Vec::with_capacity(count);
+    for row in rows {
+        let offset = (row.pPrinterName as usize)
+            .checked_sub(buffer.as_ptr() as usize)
+            .filter(|offset| {
+                *offset >= table_bytes && *offset < written && offset.is_multiple_of(2)
+            })
+            .context("Windows returned an invalid printer-name pointer")?;
+        let name: Vec<_> = bytes[offset..]
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .copied()
+            .map(u16::from_le_bytes)
+            .take_while(|unit| *unit != 0)
+            .collect();
+        let name_end = offset + name.len() * 2;
+        if name.is_empty() || bytes.get(name_end..name_end + 2) != Some(&[0, 0]) {
+            bail!("Windows returned an empty or unterminated printer name");
+        }
+        names.push(String::from_utf16(&name).context("Decode a Windows printer name")?);
+    }
+    names.sort();
+    names.dedup();
+    Ok(names)
+}
+
+#[cfg(all(test, target_os = "windows"))]
+#[test]
+fn decode_bounded_windows_printer_name() {
+    let name = "Printer Ž 📄";
+    let units: Vec<_> = name.encode_utf16().chain([0]).collect();
+    let table_bytes = size_of::<PRINTER_INFO_4W>();
+    let written = table_bytes + size_of_val(units.as_slice());
+    let mut buffer = vec![0usize; written.div_ceil(size_of::<usize>())];
+    let raw = buffer.as_mut_ptr().cast::<u8>();
+    // Match the layout returned by EnumPrintersW: one row followed by UTF-16.
+    unsafe {
+        let name_pointer = raw.add(table_bytes).cast::<u16>();
+        std::ptr::copy_nonoverlapping(units.as_ptr(), name_pointer, units.len());
+        raw.cast::<PRINTER_INFO_4W>().write(PRINTER_INFO_4W {
+            pPrinterName: name_pointer,
+            pServerName: null_mut(),
+            Attributes: 0,
+        });
+    }
+    assert_eq!(printer_names(&buffer, written, 1).unwrap(), [name]);
+    assert!(printer_names(&buffer, written - 2, 1).is_err());
+    assert!(printer_names(&buffer, written, 2).is_err());
+}
 
 fn wide(value: &OsStr) -> Result<Vec<u16>> {
     #[cfg(target_os = "windows")]
@@ -518,6 +630,9 @@ pub fn run_cli(mut args: impl Iterator<Item = OsString>, diagnostic: bool) -> Re
     job.finish()?;
     let end_doc_return = started.map(|start| start.elapsed().as_micros());
     let mut result = serde_json::json!({"status":"submitted","pages_drawn":selected,"metrics":metrics,"printer":device});
+    if output.is_none() {
+        result["remember_printer"] = device.into();
+    }
     if diagnostic {
         result["gdi_submission"] = serde_json::json!({
             "job_id": job_id,

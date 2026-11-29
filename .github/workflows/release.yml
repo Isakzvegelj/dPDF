@@ -28,11 +28,10 @@ jobs:
           set -euo pipefail
           DPDF_RELEASE_CHANNEL="$(python3 scripts/release-version.py verify --tag "$RELEASE_TAG" --channel)"
           export DPDF_RELEASE_CHANNEL
+          title="dPDF $RELEASE_TAG — ${DPDF_RELEASE_CHANNEL//-/ }"
           if [[ "$DPDF_RELEASE_CHANNEL" == stable ]]; then
-            title="dPDF $RELEASE_TAG — stable"
             flags=(--latest)
           else
-            title="dPDF $RELEASE_TAG — development preview"
             flags=(--prerelease --latest=false)
           fi
           notes="docs/releases/$RELEASE_TAG.md"
@@ -47,7 +46,7 @@ jobs:
           path = pathlib.Path(os.environ['RUNNER_TEMP']) / 'dpdf-release.json'
           receipt = json.loads(path.read_text())
           assert receipt['tagName'] == os.environ['RELEASE_TAG']
-          assert receipt['isPrerelease'] == (os.environ['DPDF_RELEASE_CHANNEL'] == 'development-preview')
+          assert receipt['isPrerelease'] == (os.environ['DPDF_RELEASE_CHANNEL'] != 'stable')
           assert not receipt['isDraft']
           receipt['source_commit'] = subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()
           path.write_text(json.dumps(receipt,indent=2)+'\n')

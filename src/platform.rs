@@ -158,7 +158,27 @@ pub fn discover_printers(cancel: Option<&AtomicBool>) -> Result<Vec<String>> {
     {
         discover_cups_printers(Path::new("lpstat"), cancel)
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(target_os = "windows")]
+    {
+        let output = crate::helper_process::run(
+            Command::new(std::env::current_exe()?).arg("--list-printers-worker"),
+            b"",
+            crate::helper_process::Limits {
+                timeout: std::time::Duration::from_secs(5),
+                stdout: 64 * 1024,
+                stderr: 2048,
+            },
+            cancel,
+        )?;
+        if !output.status.success() {
+            bail!(
+                "Printer discovery failed: {}",
+                native_print_error_detail(&output.stderr)
+            );
+        }
+        serde_json::from_slice(&output.stdout).context("Read the Windows printer list")
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
     {
         let _ = cancel;
         bail!(
@@ -194,6 +214,21 @@ fn discover_cups_printers(executable: &Path, cancel: Option<&AtomicBool>) -> Res
     names.sort();
     names.dedup();
     Ok(names)
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn configured_cups_queue(name: &str) -> bool {
+    crate::helper_process::run(
+        Command::new("lpstat").args(["-p", name]),
+        b"",
+        crate::helper_process::Limits {
+            timeout: std::time::Duration::from_secs(5),
+            stdout: 64 * 1024,
+            stderr: 0,
+        },
+        None,
+    )
+    .is_ok_and(|output| output.status.success())
 }
 
 #[cfg(target_os = "linux")]
@@ -405,8 +440,29 @@ fn native_print_error_detail(stderr: &[u8]) -> String {
         .collect()
 }
 
+#[derive(Debug)]
+pub(crate) struct PrintOutcome {
+    pub message: String,
+    pub printer: Option<NativePrinterChoice>,
+}
+
+#[derive(Debug)]
+pub(crate) struct NativePrinterChoice {
+    pub requested: String,
+    pub submitted: String,
+}
+
+impl From<String> for PrintOutcome {
+    fn from(message: String) -> Self {
+        Self {
+            message,
+            printer: None,
+        }
+    }
+}
+
 #[cfg(any(target_os = "linux", target_os = "windows"))]
-pub fn native_print(
+pub(crate) fn native_print(
     bytes: &[u8],
     source: &Path,
     current: usize,
@@ -414,7 +470,7 @@ pub fn native_print(
     printer: &str,
     fit: bool,
     cancel: &AtomicBool,
-) -> Result<String> {
+) -> Result<PrintOutcome> {
     if bytes.len() > 256 * 1024 * 1024 {
         bail!(
             "Native printing supports PDF snapshots up to 256 MiB; use Quick Print for this file"
@@ -438,16 +494,29 @@ pub fn native_print(
             native_print_error_detail(&output.stderr)
         );
     }
-    native_print_receipt(&output.stdout)
+    native_print_receipt(&output.stdout, printer)
 }
 
 #[cfg(any(target_os = "linux", target_os = "windows"))]
-fn native_print_receipt(stdout: &[u8]) -> Result<String> {
+fn native_print_receipt(stdout: &[u8], requested: &str) -> Result<PrintOutcome> {
     let result: serde_json::Value =
         serde_json::from_slice(stdout).context("Native printing returned an invalid result; the job may already be queued, check the print queue before submitting again")?;
     match result["status"].as_str() {
-        Some("cancelled") => Ok("Printing cancelled".into()),
-        Some("submitted") => Ok("Sent to the native print system".into()),
+        Some("cancelled") => Ok("Printing cancelled".to_owned().into()),
+        Some("submitted") => Ok(PrintOutcome {
+            message: "Sent to the native print system".into(),
+            printer: result["remember_printer"]
+                .as_str()
+                .filter(|name| {
+                    !name.trim().is_empty()
+                        && name.len() <= 4096
+                        && !name.contains(['\0', '\r', '\n'])
+                })
+                .map(|name| NativePrinterChoice {
+                    requested: requested.to_owned(),
+                    submitted: name.to_owned(),
+                }),
+        }),
         Some("rejected") => {
             let message = result["message"]
                 .as_str()
@@ -467,6 +536,7 @@ mod tests {
     fn native_print_receipt_distinguishes_rejected_and_unconfirmed_jobs() {
         let rejection = native_print_receipt(
             br#"{"status":"rejected","message":"Choose a separate output file"}"#,
+            "",
         )
         .unwrap_err();
         assert_eq!(rejection.to_string(), "Choose a separate output file");
@@ -476,11 +546,31 @@ mod tests {
             br#"{"status":"rejected","message":" "}"#,
         ] {
             assert!(
-                native_print_receipt(receipt)
+                native_print_receipt(receipt, "")
                     .unwrap_err()
                     .to_string()
                     .contains("check the print queue")
             );
+        }
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    #[test]
+    fn native_print_remembers_only_successful_named_queues() {
+        let receipt = r#"{"status":"submitted","remember_printer":"Office ČŠŽ"}"#;
+        let choice = native_print_receipt(receipt.as_bytes(), "Previous printer")
+            .unwrap()
+            .printer
+            .unwrap();
+        assert_eq!(choice.requested, "Previous printer");
+        assert_eq!(choice.submitted, "Office ČŠŽ");
+
+        for receipt in [
+            br#"{"status":"cancelled","remember_printer":"Discarded"}"#.as_slice(),
+            br#"{"status":"submitted","printer":"Microsoft Print to PDF"}"#,
+            br#"{"status":"submitted","remember_printer":"bad\nname"}"#,
+        ] {
+            assert!(native_print_receipt(receipt, "").unwrap().printer.is_none());
         }
     }
 

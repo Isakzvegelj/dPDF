@@ -100,6 +100,28 @@ fn main() -> anyhow::Result<()> {
         if first == "--marks" {
             return marks::run_cli(args);
         }
+        #[cfg(any(target_os = "linux", target_os = "windows"))]
+        if first == "--list-printers" {
+            if args.next().is_some() {
+                anyhow::bail!("--list-printers takes no arguments");
+            }
+            println!(
+                "{}",
+                serde_json::to_string(&platform::discover_printers(None)?)?
+            );
+            return Ok(());
+        }
+        #[cfg(target_os = "windows")]
+        if first == "--list-printers-worker" {
+            if args.next().is_some() {
+                anyhow::bail!("--list-printers-worker takes no arguments");
+            }
+            println!(
+                "{}",
+                serde_json::to_string(&windows_print::configured_printers()?)?
+            );
+            return Ok(());
+        }
         #[cfg(target_os = "linux")]
         if first == "--native-print" || first == "--test-native-print" {
             return native_print::run_cli(args, first == "--test-native-print");

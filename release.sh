@@ -6,7 +6,7 @@ if [[ -f ops/project.env ]]; then source ops/project.env; fi
 if [[ "${1:-}" == delivery-status || "${1:-}" == deliver ]]; then
     exec python3 scripts/ci/release_page.py "$@"
 fi
-if [[ "${1:-}" =~ ^(patch|minor|major|stable)$ ]]; then
+if [[ "${1:-}" =~ ^(patch|minor|major|beta|stable)$ ]]; then
     intent="$1"
     export PYTHONOPTIMIZE=0
     [[ $# -eq 1 && "${PROJECT_COPY_ROLE:-active-source}" == active-source ]] || { echo "Run ./release.sh $intent from the editable source." >&2; exit 2; }
@@ -185,7 +185,7 @@ fi
 case "${1:-}" in
     next|preflight|validate-result|sync|rollback-check) exec "$controller" "$@" ;;
     *)
-        echo 'Usage: ./release.sh delivery-status | deliver --tag TAG | upstream [--dry-run] | patch | minor | major | stable | checkpoint | next | preflight | validate-result | sync | rollback-check' >&2
+        echo 'Usage: ./release.sh delivery-status | deliver --tag TAG | upstream [--dry-run] | patch | minor | major | beta | stable | checkpoint | next | preflight | validate-result | sync | rollback-check' >&2
         echo 'This adapter accepts standard release-controller subcommands; see docs/BUILDING.md.' >&2
         exit 2
         ;;

@@ -54,7 +54,7 @@ def prepare(intent='patch'):
     if pending.exists():
         previous = json.loads(pending.read_text(encoding='utf-8'))
         if previous['version'] != version() or previous.get('intent', 'patch') != intent:
-            raise ValueError('Pending preview or stable release does not match the requested intent and package version')
+            raise ValueError('Pending release does not match the requested intent and package version')
         return verify()
     current = version()
     installed_policy = ROOT / '.agents/release-policy.yaml'
@@ -67,10 +67,12 @@ def prepare(intent='patch'):
     channel = release_channel(new)
     if intent == 'patch':
         require(new.rsplit('.', 1)[0] == current.rsplit('.', 1)[0], 'The next patch crosses the release milestone boundary')
+    elif intent == 'beta':
+        require(channel == 'beta', 'The controller did not select a numbered beta')
     else:
         require(channel == 'stable', 'The controller did not select the stable channel')
     preview = channel == 'development-preview'
-    title = 'development preview' if preview else 'stable'
+    title = channel.replace('-', ' ')
     cargo = (ROOT / 'Cargo.toml').read_text(encoding='utf-8')
     cargo, count = re.subn(r'(?m)^version = "' + re.escape(current) + r'"$', f'version = "{new}"', cargo, count=1)
     require(count == 1, 'Expected exactly one package version to synchronize')
@@ -79,9 +81,9 @@ def prepare(intent='patch'):
                           lambda match: match[1] + new + '"', lock)
     require(count == 1, 'Expected exactly one package version to synchronize')
     readme = (ROOT / 'README.md').read_text(encoding='utf-8').replace(f'Current version: {current} ', f'Current version: {new} ', 1)
-    if not preview and release_channel(current) == 'development-preview':
+    if channel != release_channel(current):
         heading = r'(?ms)^\*\*Current version: ' + re.escape(new) + r' .*?(?=\n\n|\Z)'
-        readme, count = re.subn(heading, f'**Current version: {new} — stable.**', readme, count=1)
+        readme, count = re.subn(heading, f'**Current version: {new} — {title}.**', readme, count=1)
         require(count == 1, 'Missing README current-version paragraph')
     changelog = (ROOT / 'CHANGELOG.md').read_text(encoding='utf-8')
     section = re.search(r'(?ms)^## Unreleased\s*\n(.*?)(?=^## |\Z)', changelog)
@@ -98,7 +100,7 @@ def prepare(intent='patch'):
              'See docs/VALIDATION.md and docs/validation/ for exact test evidence.\n'
              + ('Physical printer/Windows test machine Windows 11 qualification, full desktop acceptance and broader interoperability,\n'
                 'secure region baking and cross-platform review qualification remain unfinished.\n'
-                if preview else '')
+                if channel != 'stable' else '')
              + 'Source archives and build instructions accompany this release. Fedora 44/45 RPMs are published only after\n'
              'successful source builds and package verification; consult the release assets and\n'
              '[COPR project](https://copr.fedorainfracloud.org/coprs/zvegelj/dpdf/) for available packages.\n'
@@ -124,7 +126,7 @@ if __name__ == '__main__':
     parser.add_argument('command', choices=['prepare', 'verify'])
     parser.add_argument('--tag')
     parser.add_argument('--binary', type=Path)
-    parser.add_argument('--intent', choices=('patch', 'stable', 'minor', 'major'), default='patch')
+    parser.add_argument('--intent', choices=('patch', 'stable', 'minor', 'major', 'beta'), default='patch')
     parser.add_argument('--channel', action='store_true', help='Print the verified channel instead of the tag')
     args = parser.parse_args()
     result = prepare(args.intent) if args.command == 'prepare' else verify(args.tag, args.binary)

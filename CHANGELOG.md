@@ -4,6 +4,15 @@
 
 - Carry a PDF's opening view to the replacement page and preserve its zoom and position.
 
+- Refresh the configured Windows printer list from Print Options.
+
+- Remember the printer used for a successful native print job. Keep the saved
+  printer when a job is cancelled or printed to a file.
+
+- Make hosted Windows candidate packages from the executable that passed application checks.
+
+- Keep status messages readable when the active review revision has a long name.
+
 - Keep the original visibility of PDF layers when inserting, replacing,
   extracting, reordering, or merging pages, and when adding visual marks.
 
@@ -64,6 +73,11 @@
 - Report Linux print-to-file destination rejections without implying that a job was queued.
 
 - Retry unsaved draft recovery after a storage failure without requiring another edit.
+
+- Exercise numbered beta and stable upgrade ordering in Windows Installer with isolated fixtures.
+
+- Package numbered beta versions selected by the installed release controller
+  and preserve their version identity across GitHub, Fedora and Windows.
 
 - Support the stable release channel through the existing version, GitHub
   publication, Fedora packaging and delivery checkpoint adapters.
