@@ -593,7 +593,7 @@ fn export_plan_inner(
     if plan.pages().is_empty() || plan.pages().len() > 100_000 {
         bail!("Select between 1 and 100,000 output pages");
     }
-    let metadata = if check_page_metadata {
+    let mut metadata = if check_page_metadata {
         Some(crate::page_compatibility::inspect_sources(
             &snapshots,
             &plan,
@@ -632,7 +632,7 @@ fn export_plan_inner(
         cancel,
     )?;
     crate::page_bookmarks::restore(&bookmarks, &temporary, scratch.path(), cancel)?;
-    let expected_labels = match &metadata {
+    let expected_labels = match &mut metadata {
         Some(metadata) => metadata.restore(&temporary, scratch.path(), cancel)?,
         None => None,
     };
@@ -678,6 +678,7 @@ pub(crate) fn rewrite_metadata(
     scratch: &Path,
     changes: serde_json::Map<String, Value>,
     operation: &str,
+    object_streams: &str,
     cancel: Option<&std::sync::atomic::AtomicBool>,
 ) -> Result<()> {
     let patch = scratch.join("metadata-patch.json");
@@ -691,7 +692,7 @@ pub(crate) fn rewrite_metadata(
             .arg(path_string(input)?.as_ref())
             .arg(format!("--update-from-json={}", path_string(&patch)?))
             .arg("--stream-data=preserve")
-            .arg("--object-streams=preserve")
+            .arg(format!("--object-streams={object_streams}"))
             .arg(path_string(&output)?.as_ref()),
         operation,
         cancel,

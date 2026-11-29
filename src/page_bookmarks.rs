@@ -185,6 +185,7 @@ pub(crate) fn restore(
         scratch,
         changes,
         "Restore replacement bookmarks",
+        "preserve",
         cancel,
     )?;
     let verified = inspect_metadata_cancellable(input, cancel)?;
