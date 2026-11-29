@@ -13,6 +13,21 @@ commit to be in approved main history.
 See [build infrastructure](BUILD-INFRASTRUCTURE.md) for old/new locations,
 artifact reuse, local publication setup and remaining lightweight GitHub jobs.
 
+## Untagged candidate packages on hosted Windows
+
+On the public repository, dispatch **Pull-request CI** on the candidate branch
+with `windows_packages=true`. After the hosted checks and minimum Rust check
+pass, the existing package harness builds and tests an MSI and a portable ZIP
+from the executable recorded in that run's Windows validation report. The
+packaging step verifies the executable's hash and source identity before use.
+An unavailable executable fails the packaging step without recompiling.
+
+The resulting `windows-candidate-packages-<run>-<attempt>` artifact contains
+the packages, checksums and build provenance. The matching `windows-pr-*` report
+identifies the same executable. Untagged candidate artifacts use the version
+already in the source and do not trigger the release publisher. Racun7 and
+physical printer acceptance remain separate.
+
 ## Existing public/service setup reference
 
 In an **elevated Windows PowerShell** on Windows test machine, from an up-to-date dPDF checkout:

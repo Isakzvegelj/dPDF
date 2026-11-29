@@ -8,6 +8,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      windows_packages:
+        description: 'Test an untagged MSI and portable ZIP using the validated Windows executable'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -245,6 +250,53 @@ jobs:
           $python = (Get-Command python.exe -CommandType Application | Select-Object -First 1).Source
           & $python harness/scripts/ci/check_minimum_rust.py --source source --commit $env:VALIDATED_COMMIT --output (Join-Path $env:VALIDATION_REPORT_DIR 'minimum-rust')
           if ($LASTEXITCODE -ne 0) { throw 'Minimum supported Rust source checks failed' }
+      - name: Package the validated Windows executable
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.windows_packages }}
+        working-directory: source
+        shell: pwsh
+        env:
+          VALIDATION_REPORT_DIR: ${{ runner.temp }}/dpdf-validation-pr
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $work = $env:RUNNER_TEMP
+          $native = Join-Path $work 'dpdf-native-build'
+          $report = Join-Path $env:VALIDATION_REPORT_DIR 'report.json'
+          $target = Join-Path $work 'dpdf-msvc-target'
+          python ../harness/scripts/ci/build_windows.py --source . --output $native --reuse-report $report --reuse-target $target
+          if ($LASTEXITCODE -ne 0) { throw 'Validated executable could not be recovered. No rebuild was performed.' }
+          $binary = (Get-Content -Raw (Join-Path $native 'artifact-path.txt')).Trim()
+          $version = python -c "import tomllib; print(tomllib.load(open('Cargo.toml','rb'))['package']['version'])"
+          if ($LASTEXITCODE -ne 0 -or !$version) { throw 'Candidate version could not be read.' }
+          $log = Join-Path $work 'dpdf-package.log'
+          $package = @(
+            '--source', '.', '--log', $log, '--timeout', '2700', '--',
+            (Join-Path $PSHOME 'pwsh.exe'), '-NoProfile', '-NonInteractive',
+            '-ExecutionPolicy', 'Bypass', '-File', 'packaging/windows/package-preview.ps1',
+            '-BinaryPath', $binary, '-Version', $version, '-WorkDirectory', $work
+          )
+          python ../harness/scripts/ci/limited_windows.py @package
+          if ($LASTEXITCODE -ne 0) {
+            Get-Content -LiteralPath $log -Tail 100 -ErrorAction Continue
+            throw 'Candidate installer qualification failed.'
+          }
+      - name: Upload qualified candidate MSI and portable ZIP
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.windows_packages }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: windows-candidate-packages-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ env.DPDF_DIST }}
+          if-no-files-found: error
+          retention-days: 30
+      - name: Upload candidate packaging diagnostics
+        if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.windows_packages }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: windows-candidate-packaging-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/dpdf-package.log
+            ${{ runner.temp }}/dpdf-package.log.memory.json
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Upload report and per-suite logs
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Make hosted Windows candidate packages from the executable that passed application checks.
+
 - Keep status messages readable when the active review revision has a long name.
 
 - Keep the original visibility of PDF layers when inserting, replacing,
