@@ -7,6 +7,9 @@
 
 - Select matching PDFium 8125 and pdfium-render 0.9.5 for engine-update qualification, retaining source-only Fedora packaging and existing license choices.
 
+- Use the installed project policy on the registered release authority so its
+  0rig compatibility controller can prepare the next patch.
+
 - Protect the opened PDF and its file aliases when saving an unchanged copy.
 
 - Record current Linux reader checks through the native Wayland input and file
