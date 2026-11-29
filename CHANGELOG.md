@@ -5,6 +5,8 @@
 - Support the stable release channel through the existing version, GitHub
   publication, Fedora packaging and delivery checkpoint adapters.
 
+- Clarify that draft recovery restores unsaved edits from a local snapshot.
+
 - Preselect the configured CUPS default in the native Linux print dialog when
   dPDF has no saved printer choice.
 
