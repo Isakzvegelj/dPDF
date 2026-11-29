@@ -1,16 +1,15 @@
 # T08 Windows print measurement checkpoint
 
-Virtual queue timing instrumentation is ready for review. Hosted virtual printer
-baselines are recorded below. Per-phase timing for the instrumented source and
-the physical printer measurements remain pending.
+The virtual queue timing instrumentation from [PR #29](https://github.com/w3fans/dPDF/pull/29)
+is merged. The exact-source hosted desktop run recorded GDI phase timings for
+both generated jobs. Physical queue measurements remain pending.
 
 The existing benchmark on approved main records elapsed wall time, source and
 finished output sizes, and output validation. Its result cannot isolate GDI time
 or identify a spool job. Code inspection confirmed the GDI call returned a job
 ID that the application did not retain and the benchmark did not read native
 queue or driver settings. Replayed the existing virtual-file report schema on
-the approved Linux runtime as a control. The Windows phase data still requires
-a dedicated Windows desktop run.
+the approved Linux runtime as a control.
 
 ## Virtual printer lane
 
@@ -28,7 +27,7 @@ build, driver details, generated input hash and output validation with each run.
 
 ## Hosted virtual baseline
 
-Both approved-main Windows desktop runs passed their Microsoft Print to PDF
+These approved-main Windows desktop runs passed their Microsoft Print to PDF
 checks. Time includes opening the dialog through validation of the completed
 PDF. Measurements use generated documents and the hosted Windows environments
 for each run.
@@ -37,10 +36,29 @@ for each run.
 | --- | ---: | ---: |
 | `a01be80`, [46205628188](https://github.com/w3fans/dPDF/actions/runs/46205628188) | 17.906 / 10,948,952 | 1.203 / 217,030 |
 | `9f00373`, [46212413078](https://github.com/w3fans/dPDF/actions/runs/46212413078) | 22.735 / 10,948,952 | 1.438 / 217,030 |
+| `6c99022`, [46215758617](https://github.com/w3fans/dPDF/actions/runs/46215758617) | 17.640 / 10,948,952 | 1.188 / 217,030 |
 
-Both source PDFs stayed byte-identical. The timings reflect separate hosted
+All source PDFs stayed byte-identical. The timings reflect separate hosted
 environments. A controlled driver comparison requires repeated trials in the
 same environment with observed driver details.
+
+The `6c99022` executable passed all 46 desktop checks. The
+[report archive](https://github.com/w3fans/dPDF/actions/runs/46215758617/artifacts/15292230648)
+contains the typed `print-benchmark.json` for executable SHA-256
+`463882dca3caba3dd4faf2f774d4e0277dd43c6401a1b5df65cd329e2055d0b0`.
+The observed queue was Microsoft Print to PDF, driver model 4, port
+`PORTPROMPT:` and processor `winprint`. The driver file path was unavailable,
+so the driver binary version and hash remain unknown.
+
+| Generated job | GDI job ID | StartDoc return | First page draw return | Before EndDoc | EndDoc return |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 50 pages, fit | 18 | 0.061681 s | 0.328552 s | 12.591900 s | 15.718666 s |
+| Page 7, fit | 19 | 0.062370 s | 0.329320 s | 0.329320 s | 0.584598 s |
+
+All four samples are cumulative from the start of the GDI submission.
+The separate [native service build](https://github.com/w3fans/dPDF/actions/runs/46215727403)
+passed 20 checks. Its executable is the one in the
+[compiled MSI and portable ZIP](https://github.com/w3fans/dPDF/actions/runs/46216719288/artifacts/15292106995).
 
 ## Physical printer baseline
 
@@ -56,6 +74,8 @@ Record time from operator confirmation to the first and last visible sheets
 and retain the output count and content checks. Compare repeated trials under
 equivalent idle queue and driver settings. Keep machine-specific identities and
 device measurements in the private operator receipt.
+The [physical qualification fixtures](T09-physical-print-2026-11-29.md) include
+the same 50-page input, separate scale cases and a receipt checklist.
 
 On Windows, Microsoft documents [StartDocW](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-startdocw)
 as synchronous and returning the print job ID. [GetJob](https://learn.microsoft.com/en-us/windows/win32/printdocs/getjob)
@@ -75,6 +95,6 @@ current XPS work toward the [Print Document Package API](https://learn.microsoft
 that path would need driver and settings equivalence before selection. Retain
 the existing GDI path pending measured native results and review.
 
-Local checks exercise report validation and existing dialog contracts without
-compilation or native jobs. No physical spool measurement, sheet timing, driver
-equivalence or optimization result is claimed here.
+Local checks exercise report validation and existing dialog contracts.
+Physical spool measurements, sheet timings and the optimization decision
+remain open.
