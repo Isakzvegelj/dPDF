@@ -509,7 +509,7 @@ impl PageMetadata {
     fn visit_replacement_links<'a>(
         &self,
         document: &'a Value,
-        cancel: Option<&AtomicBool>,
+        cancel: Option<&'a AtomicBool>,
         mut visit: impl FnMut(&'a Value, &'a str) -> Result<()>,
     ) -> Result<()> {
         if self.replacements.is_empty() {
