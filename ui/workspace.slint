@@ -778,8 +778,23 @@ export component Workspace inherits Window {
                 height: 28px; background: Palette.alternate-background;
                 HorizontalLayout {
                     padding-left: 8px; padding-right: 8px; spacing: 14px;
-                    Text { text: root.busy ? "Working…  " + root.status : root.status; horizontal-stretch: 1; overflow: elide; color: Palette.foreground; vertical-alignment: center; }
-                    Text { text: root.status-detail; color: Palette.foreground; vertical-alignment: center; }
+                    Text {
+                        text: root.busy ? "Working…  " + root.status : root.status;
+                        min-width: 0px;
+                        horizontal-stretch: 1;
+                        overflow: elide;
+                        color: Palette.foreground;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: root.status-detail;
+                        // Revision labels can be wider than the whole status bar.
+                        min-width: 0px; max-width: root.width * 0.55;
+                        horizontal-stretch: 0;
+                        overflow: elide;
+                        color: Palette.foreground;
+                        vertical-alignment: center;
+                    }
                 }
             }
         }
