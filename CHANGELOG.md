@@ -40,6 +40,15 @@
 - Keep native print errors visible when desktop libraries write multiline
   warnings.
 
+- Refuse shared image masks in the generated secure-region probe.
+
+- Refuse an image drawn inside and outside the generated secure-region probe.
+
+- Reject shared signature image resources in the generated secure-region probe.
+
+- Extend the generated secure-region probe to cover associated files, hidden
+  layers, annotations on other pages and unsupported custom page units.
+
 - Exclude NASM preassembled regression golden files from the paired PDFium source
   candidate; retain assembly inputs/notices and record removed-file hashes.
 

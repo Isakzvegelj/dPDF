@@ -163,13 +163,31 @@ def main():
             report['cases' if isinstance(case, int) else 'graph_cases'].append(result)
             persist()
             print(f'PASS: generated Rust block case={case}', flush=True)
-        for case in ('crossing-path', 'crossing-text', 'marked', 'text-clip', 'path-clip', 'annotation', 'form', 'empty', 'catalog-stream', 'catalog-attachment', 'page-tree-stream', 'untouched-page-pieceinfo', 'untouched-page-resources', 'shared-contents'):
+        catalog_reason = 'REFUSED: catalog references require unsupported reachability handling'
+        page_reason = 'REFUSED: page/tree properties require unsupported reachability handling'
+        shared_image_reason = 'REFUSED: an XObject is shared across page resource entries'
+        graph_refusals = {
+            'catalog-associated-file': catalog_reason,
+            'hidden-layer': catalog_reason,
+            'untouched-page-annotation': page_reason,
+            'custom-user-unit': page_reason,
+            'shared-image': shared_image_reason,
+            'inherited-shared-image': shared_image_reason,
+            'same-page-image-reuse': 'REFUSED: a selected image remains drawn outside the region',
+            'shared-soft-mask': 'REFUSED: an image mask is shared or cyclic',
+        }
+        for case in ('crossing-path', 'crossing-text', 'marked', 'text-clip', 'path-clip',
+                     'annotation', 'form', 'empty', 'catalog-stream', 'catalog-attachment',
+                     'page-tree-stream', 'untouched-page-pieceinfo', 'untouched-page-resources',
+                     'shared-contents', *graph_refusals):
             report['active_case'] = case
             persist()
             folder = root/case
             probe = json.loads(run([binary, '--probe-block', folder, case]))
             if probe['status'] != 'REFUSED' or not probe['source_unchanged'] or (folder/'raw.pdf').exists() or (folder/'removed.pdf').exists():
                 raise RuntimeError('Unsafe fixture was not refused before output: '+case)
+            if case in graph_refusals and probe['reason'] != graph_refusals[case]:
+                raise RuntimeError(f'{case} reached the wrong refusal route: {probe["reason"]}')
             report['refusals'].append(dict(case=case, reason=probe['reason']))
         retained = root/'retained'
         retained.mkdir()

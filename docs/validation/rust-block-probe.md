@@ -41,8 +41,16 @@ The [page/resource investigation](graph-retention.md) adds three retained-conten
 fixtures plus a shared-content refusal, bringing the required refusal identities
 to fourteen. An additional positive case uses indirect resources and undergoes the
 same extraction, appearance, outside-pixel and untouched-page checks as the geometry
-matrix. Native reports must include that positive case as well as all 32 geometry
-cases and fourteen refusal identities. This does not qualify arbitrary input.
+matrix. Four more fixtures exercise a catalog associated file, a hidden optional
+content group, an annotation on the untouched page, and custom page user units.
+The driver checks each of their refusal reasons before any baked output exists.
+Two further fixtures put the same signature image on an untouched page through
+direct or inherited resources. The probe refuses both because keeping that page
+would retain the independently extractable image. A same-page fixture draws one
+image inside and outside the region using a single resource entry. The probe
+compares the encoded payloads under a byte budget and refuses the repeated draw
+before changing the page. Native reports require the positive case, all 32
+geometry cases, and all twenty-one refusal identities.
 
 Quality comparisons distinguish the 400-DPI print target from resampled views.
 The print-target mean absolute RGB-channel error budget remains below 4/255;
