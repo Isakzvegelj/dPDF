@@ -70,6 +70,21 @@ before or after toggling Remarks. The page highlight disappeared and returned
 with the switch. The replay ran on the [verified Linux runtime](https://github.com/w3fans/dPDF/actions/runs/46221376368/artifacts/15294487648)
 for head `5e4f87a`. The refreshed tree retains the native regression.
 
+## Review identity across page edits
+
+Generated copies of the same workspace exposed two failures. Combining copies
+with the same remark identifier produced an unreadable review workspace.
+Combining distinct identifiers from that workspace could keep both native notes
+initially and erase the unregistered note on a later review export.
+
+Exact correction `a916ef5f30a710819d7c79a044404cc4c7fbe34d` refuses assembly of
+overlapping review workspaces before publishing output. Review export replaces
+the annotations registered in its model and preserves pre-existing foreign or
+unregistered annotations. Linux and hosted Windows passed 40 and 21 checks.
+The corrected Linux executable independently re-exported the original failing
+PDF with both native notes and the source bytes preserved.
+[Hosted regression evidence](https://github.com/w3fans/dPDF/actions/runs/46244957729)
+
 Other independent editor and annotation combinations, Windows pointer/text
 and print input, physical queues and owner Scenario E remain open. Production
 baking independence remains a later qualification.
