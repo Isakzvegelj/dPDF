@@ -269,12 +269,15 @@ impl ExportMode {
 pub struct NativeGeometry {
     rect: [f32; 4],
     quad: [f32; 8],
+    point_step: f32,
 }
+const REVIEW_GRID_SIZE: i32 = 1_000_000;
+
 fn native_geometry(page: &PdfPage<'_>, bounds: NormalizedRect) -> Result<NativeGeometry> {
     if !valid_bounds(bounds) {
         bail!("Review bounds must lie inside the page");
     }
-    let config = PdfRenderConfig::new().set_fixed_size(1_000_000, 1_000_000);
+    let config = PdfRenderConfig::new().set_fixed_size(REVIEW_GRID_SIZE, REVIEW_GRID_SIZE);
     let corners = [
         (bounds.x, bounds.y),
         (bounds.x + bounds.width, bounds.y),
@@ -284,8 +287,8 @@ fn native_geometry(page: &PdfPage<'_>, bounds: NormalizedRect) -> Result<NativeG
     let mut quad = [0.0; 8];
     for (index, (x, y)) in corners.into_iter().enumerate() {
         let (x, y) = page.pixels_to_points(
-            (x * 1_000_000.0).round() as i32,
-            (y * 1_000_000.0).round() as i32,
+            (x * REVIEW_GRID_SIZE as f32).round() as i32,
+            (y * REVIEW_GRID_SIZE as f32).round() as i32,
             &config,
         )?;
         quad[index * 2] = x.value;
@@ -301,10 +304,11 @@ fn native_geometry(page: &PdfPage<'_>, bounds: NormalizedRect) -> Result<NativeG
             ys.into_iter().fold(f32::NEG_INFINITY, f32::max),
         ],
         quad,
+        point_step: page.width().value.max(page.height().value) / REVIEW_GRID_SIZE as f32,
     })
 }
 fn view_bounds(page: &PdfPage<'_>, rect: [f32; 4]) -> Result<NormalizedRect> {
-    let config = PdfRenderConfig::new().set_fixed_size(1_000_000, 1_000_000);
+    let config = PdfRenderConfig::new().set_fixed_size(REVIEW_GRID_SIZE, REVIEW_GRID_SIZE);
     let corners = [
         (rect[0], rect[1]),
         (rect[0], rect[3]),
@@ -314,7 +318,10 @@ fn view_bounds(page: &PdfPage<'_>, rect: [f32; 4]) -> Result<NormalizedRect> {
     let (mut left, mut top, mut right, mut bottom) = (1.0f32, 1.0f32, 0.0f32, 0.0f32);
     for (x, y) in corners {
         let (x, y) = page.points_to_pixels(PdfPoints::new(x), PdfPoints::new(y), &config)?;
-        let (x, y) = (x as f32 / 1_000_000.0, y as f32 / 1_000_000.0);
+        let (x, y) = (
+            x as f32 / REVIEW_GRID_SIZE as f32,
+            y as f32 / REVIEW_GRID_SIZE as f32,
+        );
         left = left.min(x);
         top = top.min(y);
         right = right.max(x);
@@ -423,6 +430,43 @@ fn resolve<'a>(objects: &'a Map<String, Value>, mut value: &'a Value) -> Result<
     }
     bail!("Cyclic or deeply indirect review object")
 }
+fn native_rectangle(objects: &Map<String, Value>, value: &Value) -> Result<[f32; 4]> {
+    let numbers = resolve(objects, value)?
+        .as_array()
+        .filter(|numbers| numbers.len() == 4)
+        .context("Invalid native remark rectangle")?;
+    let mut rect = [0.0; 4];
+    for (coordinate, number) in rect.iter_mut().zip(numbers) {
+        *coordinate = number.as_f64().context("Invalid remark coordinate")? as f32;
+        ensure!(coordinate.is_finite(), "Invalid remark coordinate");
+    }
+    Ok(rect)
+}
+
+fn native_markup_geometry_matches(
+    objects: &Map<String, Value>,
+    annotation: &Value,
+    geometry: &NativeGeometry,
+) -> bool {
+    let Ok([x0, y0, x1, y1]) = native_rectangle(objects, &annotation["/Rect"]) else {
+        return false;
+    };
+    let rect = [x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1)];
+    // Loading and writing bounds rounds at each step on the review coordinate grid.
+    let same_rect = rect.into_iter().zip(geometry.rect).all(|(saved, draft)| {
+        (saved - draft).abs() <= 2.0 * (geometry.point_step + saved.abs() * f32::EPSILON)
+    });
+    same_rect
+        && resolve(objects, &annotation["/QuadPoints"])
+            .ok()
+            .and_then(Value::as_array)
+            .is_some_and(|quad| {
+                !quad.is_empty()
+                    && quad.len().is_multiple_of(8)
+                    && quad.iter().all(Value::is_number)
+            })
+}
+
 fn text(value: &Value) -> Option<&str> {
     value.as_str()?.strip_prefix("u:")
 }
@@ -520,14 +564,7 @@ pub(crate) fn from_metadata(document: &Value, pdf: &PdfDocument<'_>) -> Result<O
     });
     for remark in &mut model.remarks {
         let (_, value) = native[&format!("{prefix}{}", remark.id)];
-        let numbers = value["/Rect"]
-            .as_array()
-            .filter(|a| a.len() == 4)
-            .context("Invalid native remark rectangle")?;
-        let mut rect = [0.0; 4];
-        for i in 0..4 {
-            rect[i] = numbers[i].as_f64().context("Invalid remark coordinate")? as f32;
-        }
+        let rect = native_rectangle(objects, &value["/Rect"])?;
         remark.bounds = view_bounds(&pdf.pages().get(remark.page as i32)?, rect)?;
     }
     model.validate(pdf.pages().len() as usize)?;
@@ -621,7 +658,7 @@ fn update(
                     if let Some(popup) = value["/Popup"].as_str() {
                         owners.insert(popup.into(), name.into());
                     }
-                    main.insert(name.to_string(), (reference, value.clone()));
+                    main.insert(name.to_string(), (page, reference, value));
                 }
             }
             all.push((page, index, annotation, value));
@@ -709,7 +746,7 @@ fn update(
         for (remark, g) in saved.remarks.iter().zip(geometry) {
             let name = saved.annotation_name(remark.id);
             let existing = main.get(&name);
-            let reference = if let Some((Some(reference), _)) = existing {
+            let reference = if let Some((_, Some(reference), _)) = existing {
                 reference.clone()
             } else {
                 let reference = format!("{next} 0 R");
@@ -726,22 +763,34 @@ fn update(
                 .iter()
                 .find(|r| r.id == remark.revision)
                 .unwrap();
-            let managed = json!({"/Type":"/Annot","/Subtype":subtype,"/P":pages[remark.page]["object"],"/Rect":g.rect,
+            let retained_rect = existing
+                .filter(|(page, _, value)| {
+                    remark.kind != Kind::Note
+                        && *page == remark.page
+                        && value["/Subtype"] == subtype
+                        && native_markup_geometry_matches(objects, value, g)
+                })
+                .map(|(_, _, value)| value["/Rect"].clone());
+            let preserve_markup = retained_rect.is_some();
+            let rect = retained_rect.unwrap_or_else(|| json!(g.rect));
+            let managed = json!({"/Type":"/Annot","/Subtype":subtype,"/P":pages[remark.page]["object"],"/Rect":rect,
                 "/Contents":format!("u:{}",remark.text),"/NM":format!("u:{name}"),"/Subj":format!("u:{}",revision.label),
                 "/C":if remark.kind==Kind::Underline {json!([0.15,0.35,0.85])}else{json!([1.0,0.8,0.0])},"/CA":if remark.kind==Kind::Highlight {0.35}else{1.0}});
             let mut annotation = existing
-                .map(|(_, value)| value.clone())
+                .map(|(_, _, value)| (**value).clone())
                 .unwrap_or_else(|| json!({"/T":"u:dPDF"}));
             let dictionary = annotation
                 .as_object_mut()
                 .context("Invalid native review dictionary")?;
             dictionary.remove("/AP");
-            dictionary.remove("/QuadPoints");
+            if !preserve_markup {
+                dictionary.remove("/QuadPoints");
+            }
             dictionary.extend(managed.as_object().unwrap().clone());
             annotation["/F"] = json!(annotation_flags(&annotation, saved.is_visible(remark)));
             if remark.kind == Kind::Note {
                 annotation["/Name"] = json!("/Comment");
-            } else {
+            } else if !preserve_markup {
                 annotation["/QuadPoints"] = json!(g.quad);
             }
             changes.insert(format!("obj:{reference}"), json!({"value":annotation}));

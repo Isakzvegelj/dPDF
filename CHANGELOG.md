@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Preserve the individual lines of a native PDF highlight or underline when
+  editing its comment or exporting its review revision.
+
 - Refuse Type 3 fonts in the generated secure-region probe, including inherited
   fonts whose glyph procedures remain accessible from untouched pages.
 
