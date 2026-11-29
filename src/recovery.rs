@@ -295,6 +295,7 @@ pub enum Request {
 pub enum Reply {
     Available(Vec<Candidate>),
     Saved(DocumentId, u64, Option<PathBuf>),
+    SaveFailed(DocumentId, u64, String),
     Removed(DocumentId, Option<PathBuf>),
     Loaded(PathBuf, Restored),
     Discarded(PathBuf),
@@ -497,10 +498,14 @@ impl Worker {
                             generation,
                             draft,
                             supersedes,
-                        } => {
-                            store.save(id, &draft, supersedes.as_deref())?;
-                            Reply::Saved(id, generation, supersedes)
-                        }
+                        } => match store.save(id, &draft, supersedes.as_deref()) {
+                            Ok(()) => Reply::Saved(id, generation, supersedes),
+                            Err(error) => Reply::SaveFailed(
+                                id,
+                                generation,
+                                format!("Local recovery failed: {error:#}"),
+                            ),
+                        },
                         Request::Remove { id, supersedes } => {
                             store.remove(id)?;
                             if let Some(path) = &supersedes {
@@ -638,10 +643,33 @@ mod tests {
         let old = std::fs::read(&path).unwrap();
         let large = File::create(dir.path().join("full.dpdf")).unwrap();
         large.set_len(MAX_STORE).unwrap();
-        assert!(write_draft(&sample(), &path).is_err());
+        let mut worker = Worker::start(dir.path().to_path_buf());
+        let timeout = std::time::Duration::from_secs(5);
+        assert!(matches!(
+            worker.replies.recv_timeout(timeout).unwrap(),
+            Reply::Available(_)
+        ));
+        let save = || Request::Save {
+            id: 7,
+            generation: 11,
+            draft: sample(),
+            supersedes: Some(path.clone()),
+        };
+        worker.requests.send(save()).unwrap();
+        assert!(matches!(
+            worker.replies.recv_timeout(timeout).unwrap(),
+            Reply::SaveFailed(7, 11, message) if message.contains("exceeds 512 MiB")
+        ));
         assert_eq!(std::fs::read(&path).unwrap(), old);
         drop(large);
         std::fs::remove_file(dir.path().join("full.dpdf")).unwrap();
+        worker.requests.send(save()).unwrap();
+        assert!(matches!(
+            worker.replies.recv_timeout(timeout).unwrap(),
+            Reply::Saved(7, 11, Some(previous)) if previous == path
+        ));
+        worker.finish();
+        assert!(!path.exists());
         let orphan = dir.path().join(".checkpoint-interrupted");
         std::fs::write(&orphan, b"partial write").unwrap();
         let (_store, candidates) = Store::open(dir.path()).unwrap();
