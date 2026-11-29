@@ -691,9 +691,13 @@ fn fixture(case: &str) -> Result<Vec<u8>> {
                     | "empty"
                     | "catalog-stream"
                     | "catalog-attachment"
+                    | "catalog-associated-file"
+                    | "hidden-layer"
                     | "page-tree-stream"
+                    | "untouched-page-annotation"
                     | "untouched-page-pieceinfo"
                     | "untouched-page-resources"
+                    | "custom-user-unit"
                     | "shared-contents"
                     | "indirect-resources"
             ),
@@ -726,6 +730,7 @@ fn fixture(case: &str) -> Result<Vec<u8>> {
         "text-clip"=>b"BT /F1 16 Tf 30 240 Td (OUTSIDE) Tj ET q BT /F1 20 Tf 100 100 Td 7 Tr (HIDDEN_CLIP) Tj ET 30 240 10 10 re f 100 80 100 50 re f Q".to_vec(),
         "path-clip"=>b"q 90 60 190 80 re W n 0 0 400 300 re f Q".to_vec(),
         "marked"=>[b"/Span << /ActualText (OUTSIDE BAKE_LABEL) >> BDC ".as_slice(),standard,b" EMC"].concat(),
+        "hidden-layer"=>[standard,b"/OC /Hidden BDC BT /F1 10 Tf 100 80 Td (HIDDEN BLOCK LABEL) Tj ET EMC"].concat(),
         "form"=>b"q 1 0 0 1 100 80 cm /Fm Do Q".to_vec(),
         "empty"=>b"BT /F1 16 Tf 30 240 Td (OUTSIDE only) Tj ET".to_vec(),
         _=>standard.to_vec(),
@@ -773,6 +778,26 @@ fn fixture(case: &str) -> Result<Vec<u8>> {
         objects[0] = b"<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names [(backup) 14 0 R] >> >> >>".to_vec();
         objects.push(b"<< /Type /Filespec /F (block-backup.txt) /EF << /F 15 0 R >> >>".to_vec());
         objects.push(stream(&content, "/Type /EmbeddedFile"));
+    } else if case == "catalog-associated-file" {
+        objects[0] = b"<< /Type /Catalog /Pages 2 0 R /AF [14 0 R] >>".to_vec();
+        objects.push(
+            b"<< /Type /Filespec /F (block-backup.txt) /AFRelationship /Source /EF << /F 15 0 R >> >>"
+                .to_vec(),
+        );
+        objects.push(stream(
+            &content,
+            "/Type /EmbeddedFile /Subtype /text#2Fplain",
+        ));
+    } else if case == "hidden-layer" {
+        objects[0] = b"<< /Type /Catalog /Pages 2 0 R /OCProperties << /OCGs [14 0 R] /D << /BaseState /ON /OFF [14 0 R] >> >> >>".to_vec();
+        objects[2] = String::from_utf8(objects[2].clone())?
+            .replacen(
+                "/Resources << ",
+                "/Resources << /Properties << /Hidden 14 0 R >> ",
+                1,
+            )
+            .into_bytes();
+        objects.push(b"<< /Type /OCG /Name (Hidden block labels) >>".to_vec());
     }
     if case == "page-tree-stream" {
         objects[1] = [
@@ -780,6 +805,8 @@ fn fixture(case: &str) -> Result<Vec<u8>> {
             &objects[1][3..],
         ]
         .concat();
+    } else if case == "untouched-page-annotation" {
+        objects[5] = [b"<< /Annots [13 0 R] ".as_slice(), &objects[5][3..]].concat();
     } else if case == "untouched-page-pieceinfo" {
         objects[5] = [
             b"<< /PieceInfo << /Probe << /LastModified (D:20261030000000Z) /Private 5 0 R >> >> "
@@ -800,6 +827,8 @@ fn fixture(case: &str) -> Result<Vec<u8>> {
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 300] {resources} /Contents 5 0 R >>"
         )
         .into_bytes();
+    } else if case == "custom-user-unit" {
+        objects[2] = [b"<< /UserUnit 2 ".as_slice(), &objects[2][3..]].concat();
     } else if case == "indirect-resources" {
         objects[2] =
             format!("<< /Type /Page /Parent 2 0 R {boxes} /Resources 14 0 R /Contents 5 0 R >>")
