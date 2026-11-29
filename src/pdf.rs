@@ -1105,7 +1105,7 @@ pub fn start() -> Worker {
                     }
                 }
                 Some(Command::SaveCopy(id, path)) => {
-                    let result = documents.get(&id).context("Document was closed").and_then(|d| save_original(&d.original, &path));
+                    let result = documents.get(&id).context("Document was closed").and_then(|d| save_original(&d.original, &d.path, &path));
                     let message = match result { Ok(()) => format!("Saved unchanged PDF to {}", path.display()), Err(e) => format!("Save failed: {e:#}") };
                     if responses.send(Event::Notice(message)).is_err() { break; }
                 }
@@ -1151,7 +1151,10 @@ pub fn start() -> Worker {
     }
 }
 
-pub use crate::storage::atomic_write as save_original;
+fn save_original(bytes: &[u8], source: &Path, destination: &Path) -> Result<()> {
+    crate::storage::ensure_separate_output(destination, &[source])?;
+    crate::storage::atomic_write(bytes, destination)
+}
 
 /// Headless acceptance probe using the same engine and render path as the GUI.
 pub fn probe(path: &Path) -> Result<()> {
@@ -1682,11 +1685,39 @@ mod tests {
     #[test]
     fn save_copy_preserves_original_bytes_and_replaces_existing_file() {
         let directory = tempfile::tempdir().unwrap();
-        let destination = directory.path().join("contract.pdf");
-        std::fs::write(&destination, b"previous").unwrap();
+        let source = directory.path().join("contract.pdf");
+        let destination = directory.path().join("contract copy.pdf");
         let bytes = b"%PDF-1.7\noriginal signed bytes\n%%EOF\n";
-        save_original(bytes, &destination).unwrap();
-        assert_eq!(std::fs::read(destination).unwrap(), bytes);
-        assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 1);
+        std::fs::write(&source, b"updated since opening").unwrap();
+        std::fs::write(&destination, b"previous copy").unwrap();
+        save_original(bytes, &source, &destination).unwrap();
+        assert_eq!(std::fs::read(&destination).unwrap(), bytes);
+        assert_eq!(std::fs::read(&source).unwrap(), b"updated since opening");
+        assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 2);
+    }
+
+    #[test]
+    fn save_copy_rejects_the_source_path_and_its_hard_link() {
+        let directory = tempfile::tempdir().unwrap();
+        let source = directory.path().join("contract.pdf");
+        let alias = directory.path().join("contract alias.pdf");
+        let opened = b"opened bytes";
+        let updated = b"updated since opening";
+        std::fs::write(&source, updated).unwrap();
+        std::fs::hard_link(&source, &alias).unwrap();
+
+        assert!(save_original(opened, &source, &source).is_err());
+        assert!(save_original(opened, &source, &alias).is_err());
+        assert_eq!(std::fs::read(&source).unwrap(), updated);
+        assert_eq!(std::fs::read(&alias).unwrap(), updated);
+        assert_eq!(
+            same_file::Handle::from_path(&source).unwrap(),
+            same_file::Handle::from_path(&alias).unwrap()
+        );
+
+        std::fs::remove_file(&source).unwrap();
+        assert!(save_original(opened, &source, &source).is_err());
+        assert!(!source.exists());
+        assert_eq!(std::fs::read(&alias).unwrap(), updated);
     }
 }

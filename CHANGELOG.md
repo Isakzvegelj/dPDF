@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Protect the opened PDF and its file aliases when saving an unchanged copy.
+
 - Record current Linux reader checks through the native Wayland input and file
   portal paths, with byte-preserving Save As and paired reader measurements.
 
