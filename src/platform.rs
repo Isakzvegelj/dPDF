@@ -196,6 +196,26 @@ fn discover_cups_printers(executable: &Path, cancel: Option<&AtomicBool>) -> Res
     Ok(names)
 }
 
+#[cfg(target_os = "linux")]
+pub(crate) fn default_cups_printer(executable: &Path) -> Option<String> {
+    let output = cups_output_cancellable(
+        Command::new(executable).arg("-d").env("LC_ALL", "C"),
+        std::time::Duration::from_secs(1),
+        false,
+        None,
+    )
+    .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let destination = std::str::from_utf8(&output.stdout)
+        .ok()?
+        .trim_end()
+        .strip_prefix("system default destination: ")?;
+    (!destination.is_empty() && !destination.contains(['\0', '\r', '\n']))
+        .then(|| destination.to_owned())
+}
+
 #[cfg(all(target_os = "linux", test))]
 fn cups_output(
     command: &mut Command,
@@ -364,6 +384,28 @@ pub fn print_pdf(
 }
 
 #[cfg(any(target_os = "linux", target_os = "windows"))]
+fn native_print_error_detail(stderr: &[u8]) -> String {
+    let diagnostic = String::from_utf8_lossy(stderr);
+    // Keep the helper's error visible in the single-line reader status bar,
+    // even if the desktop libraries also printed startup warnings.
+    diagnostic
+        .lines()
+        .rev()
+        .find_map(|line| line.trim().strip_prefix("Error: "))
+        .or_else(|| {
+            diagnostic
+                .lines()
+                .rev()
+                .map(str::trim)
+                .find(|line| !line.is_empty())
+        })
+        .unwrap_or("The native print helper exited without a diagnostic")
+        .chars()
+        .take(2000)
+        .collect()
+}
+
+#[cfg(any(target_os = "linux", target_os = "windows"))]
 pub fn native_print(
     bytes: &[u8],
     source: &Path,
@@ -392,12 +434,8 @@ pub fn native_print(
     ).map_err(|error| anyhow::anyhow!("Native printing did not confirm completion: {error}. The job may already be queued; check the print queue before submitting again"))?;
     if !output.status.success() {
         bail!(
-            "Native printing did not confirm completion: {}. The job may already be queued; check the print queue before submitting again",
-            String::from_utf8_lossy(&output.stderr)
-                .chars()
-                .take(2000)
-                .collect::<String>()
-                .trim()
+            "{}. The job may already be queued. Check the print queue before submitting again",
+            native_print_error_detail(&output.stderr)
         );
     }
     let result: serde_json::Value =
@@ -412,6 +450,27 @@ pub fn native_print(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    #[test]
+    fn native_print_error_is_visible_after_multiline_desktop_warnings() {
+        let output =
+            b"\nGTK warning: cannot connect to D-Bus\n\nGTK warning: cannot contact colord\n\
+                       Error: CUPS PDF submission failed: server did not acknowledge a queued job\n\
+                       desktop compositor disconnected\n";
+        assert_eq!(
+            native_print_error_detail(output),
+            "CUPS PDF submission failed: server did not acknowledge a queued job"
+        );
+        assert_eq!(
+            native_print_error_detail(b"\nhelper startup message\r\n\r\nqueue unavailable\r\n"),
+            "queue unavailable"
+        );
+        assert_eq!(
+            native_print_error_detail(b"\n\n"),
+            "The native print helper exited without a diagnostic"
+        );
+    }
+
     #[test]
     fn sharing_requires_an_existing_file_and_preserves_unicode_names() {
         let folder = tempfile::tempdir().unwrap();
@@ -592,6 +651,34 @@ mod tests {
             discover_cups_printers(&mock, None).unwrap(),
             vec!["East", "West"]
         );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn cups_default_uses_the_configured_destination_and_tolerates_unavailability() {
+        use std::os::unix::fs::PermissionsExt;
+        let folder = tempfile::tempdir().unwrap();
+        let mock = folder.path().join("lpstat-mock");
+        for (reply, expected) in [
+            (
+                "printf 'system default destination: CUPS-Desk\\n'",
+                Some("CUPS-Desk"),
+            ),
+            ("printf 'no system default destination\\n'", None),
+            (
+                "printf 'system default destination: CUPS-Desk\\n'; exit 1",
+                None,
+            ),
+        ] {
+            std::fs::write(
+                &mock,
+                format!("#!/bin/sh\n[ \"$1\" = -d ] && [ \"$LC_ALL\" = C ] || exit 2\n{reply}\n"),
+            )
+            .unwrap();
+            std::fs::set_permissions(&mock, std::fs::Permissions::from_mode(0o700)).unwrap();
+            assert_eq!(default_cups_printer(&mock).as_deref(), expected);
+        }
+        assert_eq!(default_cups_printer(&folder.path().join("missing")), None);
     }
 
     #[test]
