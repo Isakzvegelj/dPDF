@@ -901,16 +901,6 @@ impl PageMetadata {
 
 fn page_labels(document: &Value, cancel: Option<&AtomicBool>) -> Result<Vec<PageLabel>> {
     let mut graph = Graph::new(document, cancel)?;
-    if preserve_catalog {
-        graph.visit_opening_views(|_, destination| {
-            ensure!(
-                destination[0].as_str().is_some_and(|page| pages.contains(page)),
-                "PDF opening view targets a page outside the output page tree"
-            );
-            Ok(())
-        })
-        .context("Page assembly cannot preserve the PDF opening view; originals and existing output preserved")?;
-    }
     page_inventory(document)?
         .iter()
         .enumerate()
@@ -990,6 +980,16 @@ fn validate(
         .map(page_reference)
         .collect::<Result<HashSet<_>>>()?;
     let mut graph = Graph::new(document, cancel)?;
+    if preserve_catalog {
+        graph.visit_opening_views(|_, destination| {
+            ensure!(
+                destination[0].as_str().is_some_and(|page| pages.contains(page)),
+                "PDF opening view targets a page outside the output page tree"
+            );
+            Ok(())
+        })
+        .context("Page assembly cannot preserve the PDF opening view; originals and existing output preserved")?;
+    }
     for (page, source) in output_pages.iter().zip(plan.pages()) {
         graph.visit_page_links(page, preserve_catalog && source.source == 0, |_, _, destination| {
             ensure!(destination[0].as_str().is_some_and(|page| pages.contains(page)), "Retained page link targets a page outside the output page tree");
