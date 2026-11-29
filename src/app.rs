@@ -312,13 +312,33 @@ impl Application {
                 if let Some(page) = layout.pages.iter().find(|p| p.page == remark.page)
                     && page.near_viewport(ui.get_scroll_y(), ui.get_viewport_height())
                 {
-                    let b = remark.bounds.rotated(tab.view.rotation);
+                    let outline = if review.baseline.workspace == review.model.workspace {
+                        review.baseline.markup_outline(
+                            remark,
+                            tab.view.rotation,
+                            page.width,
+                            page.height,
+                        )
+                    } else {
+                        None
+                    };
+                    let b = if outline.is_some() {
+                        NormalizedRect {
+                            x: 0.0,
+                            y: 0.0,
+                            width: 1.0,
+                            height: 1.0,
+                        }
+                    } else {
+                        remark.bounds.rotated(tab.view.rotation)
+                    };
                     tiles.push(ReviewTile {
                         px: page.x + b.x * page.width,
                         py: page.y + b.y * page.height,
                         pw: b.width * page.width,
                         ph: b.height * page.height,
                         turn: tab.view.rotation as i32,
+                        outline: outline.unwrap_or_default().into(),
                         kind: match remark.kind {
                             crate::review::Kind::Note => 0,
                             crate::review::Kind::Highlight => 1,

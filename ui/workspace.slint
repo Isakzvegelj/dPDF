@@ -7,7 +7,7 @@ export struct RasterTile { px: float, py: float, pw: float, ph: float, bitmap: i
 export struct SidebarItem { title: string, page: int, bitmap: image, drag: data-transfer }
 export struct SearchMarker { px: float, py: float, pw: float, ph: float, active: bool }
 export struct DocumentTab { name: string, selected: bool }
-export struct ReviewTile {px:float,py:float,pw:float,ph:float,kind:int,turn:int}
+export struct ReviewTile {px:float,py:float,pw:float,ph:float,kind:int,turn:int,outline:string}
 export struct MarkTile { index:int, px:float, py:float, pw:float, ph:float, bitmap:image, opacity:float, selected:bool }
 
 export component Workspace inherits Window {
@@ -716,9 +716,17 @@ export component Workspace inherits Window {
                         }
                         for remark in root.review-tiles: Rectangle {
                             x:remark.px*1px;y:remark.py*1px;width:remark.pw*1px;height:remark.ph*1px;
-                            background:remark.kind==1 ? #ffcc3359 : remark.kind==0 ? #ffcc33 : transparent;
+                            background:remark.outline=="" && remark.kind==1 ? #ffcc3359 : remark.kind==0 ? #ffcc33 : transparent;
                             if remark.kind==0: Text {text:"N";color:#392a00;font-weight:600;horizontal-alignment:center;vertical-alignment:center;}
-                            if remark.kind==2: Rectangle {x:remark.turn==3 ? max(0px,parent.width - 2px) : 0px;y:remark.turn==0 ? max(0px,parent.height - 2px) : 0px;width:mod(remark.turn,2)==0 ? parent.width : 2px;height:mod(remark.turn,2)==0 ? 2px : parent.height;background:#2659d9;}
+                            if remark.kind==2 && remark.outline=="": Rectangle {x:remark.turn==3 ? max(0px,parent.width - 2px) : 0px;y:remark.turn==0 ? max(0px,parent.height - 2px) : 0px;width:mod(remark.turn,2)==0 ? parent.width : 2px;height:mod(remark.turn,2)==0 ? 2px : parent.height;background:#2659d9;}
+                            if remark.outline!="": Path {
+                                width:parent.width;height:parent.height;
+                                viewbox-width:remark.pw;viewbox-height:remark.ph;clip:true;
+                                commands:remark.outline;
+                                fill:remark.kind==1 ? #ffcc3359 : transparent;
+                                stroke:remark.kind==2 ? #2659d9 : transparent;
+                                stroke-width:remark.kind==2 ? 2px : 0px;
+                            }
                         }
                         for mark in root.mark-tiles: Rectangle {
                             x: mark.px * 1px; y: mark.py * 1px;
