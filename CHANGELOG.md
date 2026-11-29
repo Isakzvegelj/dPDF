@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Keep internal links on retained pages pointing to the replacement page when
+  exporting an edited copy, including named destinations and GoTo actions.
+
 - Keep the pending visual mark when Review Export is requested before placement.
   The reader asks the user to place the mark or cancel placement before saving.
 

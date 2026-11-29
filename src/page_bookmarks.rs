@@ -1,11 +1,11 @@
 //! Keep primary outline navigation attached to a replaced logical page.
 use crate::{
-    assembly::{inspect_metadata_cancellable, path_string, qpdf_executable},
+    assembly::{inspect_metadata_cancellable, rewrite_metadata},
     pages::PagePlan,
 };
 use anyhow::{Context, Result, ensure};
 use serde_json::{Map, Value, json};
-use std::{collections::HashMap, path::Path, process::Command};
+use std::{collections::HashMap, path::Path};
 
 pub(crate) struct Target {
     route: Vec<usize>,
@@ -155,7 +155,6 @@ pub(crate) fn restore(
             .context("Missing replacement destination page")?
             .clone();
         // Keep GoTo action chains and styling; named bookmarks get a direct target.
-        // Other catalog destinations and page links are outside this repair's scope.
         if let Some(original) = dictionary.get("/A") {
             let mut action = original.clone();
             for _ in 0..16 {
@@ -181,23 +180,14 @@ pub(crate) fn restore(
         }
         changes.insert(key, json!({"value":dictionary}));
     }
-    let patch = scratch.join("bookmarks.json");
-    let output = scratch.join("bookmarked.pdf");
-    std::fs::write(
-        &patch,
-        serde_json::to_vec(&json!({"qpdf":[{"jsonversion":2},changes]}))?,
-    )?;
-    crate::assembly::run_qpdf_cancellable(
-        Command::new(qpdf_executable())
-            .arg(path_string(input)?.as_ref())
-            .arg(format!("--update-from-json={}", path_string(&patch)?))
-            .arg("--stream-data=preserve")
-            .arg("--object-streams=preserve")
-            .arg(path_string(&output)?.as_ref()),
+    rewrite_metadata(
+        input,
+        scratch,
+        changes,
         "Restore replacement bookmarks",
         cancel,
     )?;
-    let verified = inspect_metadata_cancellable(&output, cancel)?;
+    let verified = inspect_metadata_cancellable(input, cancel)?;
     for target in targets {
         let node = node_at(&verified, &target.route)?;
         ensure!(
@@ -206,6 +196,5 @@ pub(crate) fn restore(
             "Replacement bookmark validation failed"
         );
     }
-    std::fs::copy(output, input).context("Stage restored replacement bookmarks")?;
     Ok(())
 }
