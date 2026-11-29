@@ -95,6 +95,9 @@
 - Update the stable-reader readiness record with verified build identities and
   the outstanding desktop, printing and owner acceptance checks.
 
+- Refresh cached sidebar thumbnails after loading review so hidden remarks
+  leave no stale highlights. Record native GTK review print-to-file checks.
+
 ## 0.1.54 - 2026-11-08 - Development preview
 
 - Continue the development preview in the clean public source repository, preserving product version progression and license notices; keep hosted validation separate from manually authorized native desktop workers.

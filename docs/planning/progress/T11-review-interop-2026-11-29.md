@@ -38,7 +38,31 @@ The Linux executable SHA-256 is
 The Papers input matches the executable bytes from the earlier URL update.
 The [main review suite](../../../scripts/check-review.py) supplies generated
 checks for reply and popup ownership, malformed input and source aliases.
-The generated Firefox case covers moving and deleting a foreign FreeText
-annotation. Other independent editor and annotation combinations, Windows
-pointer/text input, actual review printing and owner Scenario E remain open.
-Production baking independence remains a later qualification.
+## Verified native review printing
+
+On the [Linux runtime from PR #33](https://github.com/w3fans/dPDF/actions/runs/46218792258/artifacts/15292543973),
+normal Ctrl+P and GTK Print to File produced five two-page PDFs on a private
+Wayland desktop. With two generated highlights in separate revisions, All
+printed both, Current printed the QA highlight, Selected printed the
+Editorial highlight, and Remarks Off printed neither. Printing the clean
+copy produced the same pixels as Remarks Off. Both foreign FreeText
+annotations and all pixels outside the selected highlight regions stayed
+identical across outputs. qpdf validated each output and input hashes matched.
+
+## Thumbnail refresh after loading review
+
+On approved main `577c678`, turning Remarks Off removed visible highlights from
+the page but left 348 highlight-colored pixels in its cached sidebar thumbnail.
+Switching the sidebar away and back to Pages cleared them. The render worker
+had prepared the clean reading snapshot and evicted its frame cache. The
+sidebar still held a bitmap from the original document.
+
+The reader now clears resident sidebar bitmaps when the active document
+receives its clean review snapshot. The real-window regression waits for an
+original annotated thumbnail, triggers review loading, and checks that the
+refreshed thumbnail loses the embedded highlight while retaining its source
+page marker.
+
+Other independent editor and annotation combinations, Windows pointer/text
+and print input, physical queues and owner Scenario E remain open. Production
+baking independence remains a later qualification.
