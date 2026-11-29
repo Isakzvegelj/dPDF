@@ -16,6 +16,8 @@ class Publication(unittest.TestCase):
                 local_copr.tag_version(value)
         self.assertLess(local_copr.tag_version('v0.1.99'), local_copr.tag_version('v0.2.0'))
         self.assertLess(local_copr.tag_version('v0.2.0'), local_copr.tag_version('v0.2.1'))
+        variants = ['v0.2.1', 'v0.3.0-beta.2', 'v0.3.0-beta.10', 'v0.4.0', 'v1.0.0-beta.1', 'v1.0.0']
+        self.assertEqual(sorted(reversed(variants), key=local_copr.tag_version), variants)
 
     def test_clean_checkout_identity_and_main_ancestry(self):
         with tempfile.TemporaryDirectory() as directory:

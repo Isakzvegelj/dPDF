@@ -8,8 +8,8 @@ if ref == 'refs/heads/main':
     ref = 'main'
 elif ref.startswith('refs/tags/'):
     ref = ref[10:]
-if not re.fullmatch(r'(main|v\d+\.\d+\.\d+|[0-9a-f]{40})', ref):
-    raise SystemExit('Use main, a vMAJOR.MINOR.PATCH tag, or a full commit SHA')
+if not re.fullmatch(r'(main|v\d+\.\d+\.\d+(?:-beta\.[1-9]\d*)?|[0-9a-f]{40})', ref):
+    raise SystemExit('Use main, a numbered release tag, or a full commit SHA')
 fetch_ref = ('refs/tags/' + ref if ref.startswith('v') else ref)
 # A push validates that event's commit, even if main advances before this job starts.
 if not os.environ.get('REQUESTED_REF'):

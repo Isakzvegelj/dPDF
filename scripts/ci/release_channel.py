@@ -7,6 +7,8 @@ def release_channel(version):
         if not re.fullmatch(r'0\.1\.\d{1,2}', version):
             raise ValueError('Three-digit preview patch numbers are not used; ask the owner')
         return 'development-preview'
+    if re.fullmatch(r'(?:(?:0|[1-9]\d*)\.[13579]|[1-9]\d*\.0)\.0-beta\.[1-9]\d*', version):
+        return 'beta'
     if version != '0.0.0' and re.fullmatch(r'(?:0|[1-9]\d*)\.[02468]\.(?:0|[1-9]\d?)', version):
         return 'stable'
     raise ValueError('Version does not identify a configured dPDF release channel')
@@ -20,7 +22,14 @@ def tag_channel(tag):
 
 def tag_version(tag):
     tag_channel(tag)
-    return tuple(int(part) for part in tag[1:].split('.'))
+    version, _, serial = tag[1:].partition('-beta.')
+    base = tuple(int(part) for part in version.split('.'))
+    return (*base, 0, int(serial)) if serial else (*base, 1, 0)
+
+
+def rpm_version(version):
+    release_channel(version)
+    return version.replace('-beta.', '~beta.')
 
 
 def is_release_tag(tag):

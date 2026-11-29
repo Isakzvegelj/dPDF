@@ -12,7 +12,7 @@ import tarfile
 import tempfile
 import tomllib
 from file_digest import sha256_file
-from ci.release_channel import release_channel
+from ci.release_channel import release_channel, rpm_version
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -28,7 +28,7 @@ def render_spec(template, version, release='1'):
     # The source release controller already assigned this version; never bump it.
     if not re.fullmatch(r'(?:1|0\.\d+\.git[a-f0-9]{12})', release):
         raise ValueError('Invalid RPM release identity')
-    return template.replace('@VERSION@', version).replace('@RELEASE@', release)
+    return template.replace('@VERSION@', rpm_version(version)).replace('@RELEASE@', release)
 
 
 def main():
@@ -46,6 +46,7 @@ def main():
     tags = subprocess.check_output(['git', '-C', str(ROOT), 'tag', '--points-at', ref], text=True).splitlines()
     epoch = subprocess.check_output(['git', '-C', str(ROOT), 'show', '-s', '--format=%ct', ref], text=True).strip()
     release = '1' if 'v' + version in tags else '0.' + epoch + '.git' + ref[:12]
+    package_version = rpm_version(version)
     outdir = args.outdir.resolve()
     outdir.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='dpdf-srpm-') as directory:
@@ -54,13 +55,13 @@ def main():
         for name in ('SOURCES', 'SPECS', 'SRPMS', 'BUILD', 'BUILDROOT', 'RPMS'):
             (rpmroot / name).mkdir(parents=True)
         sources = rpmroot / 'SOURCES'
-        source = sources / f'dpdf-{version}.tar.gz'
+        source = sources / f'dpdf-{package_version}.tar.gz'
         plain = work / 'source.tar'
         subprocess.run(['git', '-C', str(ROOT), 'archive', '--format=tar',
-                        '--prefix=dpdf-' + version + '/', '--output=' + str(plain), ref], check=True)
+                        '--prefix=dpdf-' + package_version + '/', '--output=' + str(plain), ref], check=True)
         with tarfile.open(plain, 'a') as archive:
             revision = (ref + '\n').encode()
-            item = tarfile.TarInfo('dpdf-' + version + '/SOURCE-REVISION')
+            item = tarfile.TarInfo('dpdf-' + package_version + '/SOURCE-REVISION')
             item.size, item.mode = len(revision), 0o644
             archive.addfile(item, io.BytesIO(revision))
         import gzip
@@ -69,7 +70,7 @@ def main():
             shutil.copyfileobj(original, compressed)
         with tarfile.open(source) as archive:
             archive.extractall(work, filter='data')
-        tree = work / ('dpdf-' + version)
+        tree = work / ('dpdf-' + package_version)
         spec = rpmroot / 'SPECS' / 'dpdf.spec'
         spec.write_text(render_spec((tree / 'packaging/fedora/dpdf.spec').read_text(), version, release))
         import json
@@ -78,7 +79,7 @@ def main():
         cached = cache / (lock_digest + '.tar.gz') if cache else None
         cached_info = cache / (lock_digest + '.json') if cache else None
         use_cache = cached is not None and cached.exists() and cached_info.exists()
-        vendor_archive = sources / f'dpdf-{version}-vendor.tar.gz'
+        vendor_archive = sources / f'dpdf-{package_version}-vendor.tar.gz'
         if use_cache:
             info = json.loads(cached_info.read_text())
             if info['lock_sha256'] != lock_digest or info['archive_sha256'] != sha256_file(cached):

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Package numbered beta versions selected by the installed release controller
+  and preserve their version identity across GitHub, Fedora and Windows.
+
 - Support the stable release channel through the existing version, GitHub
   publication, Fedora packaging and delivery checkpoint adapters.
 
