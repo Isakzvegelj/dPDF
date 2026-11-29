@@ -57,3 +57,5 @@ opt-level = 1
 # Slint 1.18 requires Winit 0.30; retain that ABI with a focused Wayland receive fix.
 [patch.crates-io]
 winit = { path = "third_party/winit" }
+# Recreated Wayland buffers require a full repaint at their new stride.
+softbuffer = { path = "third_party/softbuffer" }

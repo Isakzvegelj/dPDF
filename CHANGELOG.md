@@ -7,6 +7,40 @@
 
 - Select matching PDFium 8125 and pdfium-render 0.9.5 for engine-update qualification, retaining source-only Fedora packaging and existing license choices.
 
+- Protect the opened PDF and its file aliases when saving an unchanged copy.
+
+- Record current Linux reader checks through the native Wayland input and file
+  portal paths, with byte-preserving Save As and paired reader measurements.
+
+- Record review annotation round trips in Papers and Firefox and the isolated
+  Fedora 45 preview RPM upgrade and removal.
+
+- Add generated physical-print qualification fixtures for page ranges, rotation
+  and cropped pages, and 40 mm marks at three PDF user units.
+
+- Record GDI job IDs, submission phases, and the available driver file version
+  and hash in the Windows virtual-print benchmark.
+
+- Write generated assembly helpers in a short-lived child to avoid parallel test launch races. Keep the actual launch error on a missed timeout assertion.
+
+- Update the locked `url` dependency to 2.5.9 for RUSTSEC-2026-0592 and refresh the Linux and Windows dependency notices.
+
+- Repaint resized Wayland drawing buffers so moving the reader between display
+  scales does not leave old toolbar or sidebar pixels.
+
+- Add bounded high-zoom viewport detail with small native tiles, stale-generation cancellation and shared render admission; retain generated stitch and real-window diagnostics.
+
+- Cancel and join printer discovery during normal application shutdown, retaining the existing deadline and single pending UI request.
+
+- Own print preparation and immutable print actions through shutdown, supervise native dialog pipes without an interaction deadline, and cancel/reap nested helpers without retrying ambiguous submissions.
+
+- Prepare page-input snapshots and image pixels off the reader, retaining one decoded image per operation and staging cancellable unit/assembly exports for document-owner publication.
+
+- Preserve early helper errors in the generated decryption-stall regression,
+  retaining failed-run evidence without relaxing its bounds or assertions.
+
+- Cancel helper requests when tab close is accepted and atomically order staged publication against cancellation, preserving rejected-close retry and lease cleanup.
+
 - Release recovery-store ownership explicitly after cleanup so lingering
   duplicate or inherited handles cannot retain the ended owner's lock.
 
@@ -30,7 +64,13 @@
 
 - Reconcile implementation and platform evidence, retain the dated implementation plan and progress receipts, and document remaining review and acceptance gates.
 
+- Keep overlay preflight and final exports in the owned helper queue, staging validated bytes for publication by the document owner and discarding late results after tab close.
+
 - Update the locked pulldown-cmark parser to 0.13.6 for the nested-wikilink parsing fix, preserving dependency requirements and MIT notice bytes.
+
+- Defer missing protected print/export working bytes through the bounded helper queue, preserving reader navigation and cancelling queued preparation when its tab closes.
+
+- Prepare cancellable background review and recovery metadata jobs so stalled helpers can leave reader navigation responsive; validate recovery dimensions before publishing the document, reject stale completions and join helper cleanup on normal shutdown.
 
 - Cancel uncommitted page/zoom field values and restore reader focus when switching documents, including Ctrl+Tab.
 
@@ -61,6 +101,9 @@
 - Run bounded Windows installer packaging under the current PowerShell host so required hashing commands resolve consistently.
 
 - Preserve immutable Windows builds and packaging diagnostics before installer qualification; recover an existing tag from a passed exact-source native cache without recompiling, retagging or overwriting release assets.
+
+- Update the stable-reader readiness record with verified build identities and
+  the outstanding desktop, printing and owner acceptance checks.
 
 ## 0.1.54 - 2026-11-08 - Development preview
 

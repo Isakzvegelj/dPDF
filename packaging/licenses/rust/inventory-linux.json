@@ -2,11 +2,11 @@
   "schema": 1,
   "target": "x86_64-unknown-linux-gnu",
   "config_fingerprint": "9e351aadc587c5a53820bb2b95818f2e6a5da10e4d6189c3d164926b62134cae",
-  "lock_fingerprint": "f7f041e4cd6862a9e2cae6829dc6fdce5fec9d53b3e89768223dfcfd6be3617d",
+  "lock_fingerprint": "e924d8573e30c7d82ea89e479d02cd296185fc317d6a57522a643391e6129835",
   "scope": "Cargo target tree: normal/build/proc-macro dependencies",
   "audit_status": "inventory_only",
   "qualified_for_binary_distribution": false,
-  "dependency_fingerprint": "c081ab9e1883eb8979267965070479c4d68310f427c6cbdefed4088aeafdf2d7",
+  "dependency_fingerprint": "72c7964efb31c7f2ebf2684288b977d2fc56ec7858193c12ad53c6ad42a7439b",
   "components": [
     {
       "name": "ab_glyph",
@@ -2012,10 +2012,10 @@
     },
     {
       "name": "form_urlencoded",
-      "version": "1.2.2",
+      "version": "1.2.3",
       "license_declaration": "MIT OR Apache-2.0",
       "repository": "https://github.com/servo/rust-url",
-      "registry_checksum": "cb4cb245038516f5f85277875cdaa4f7d2c9a0fa0468de06ed190163b1581fcf",
+      "registry_checksum": "afa489199eaffb1211795df1c6236ce1ad0d41a6fa45250add73e3b02420f06e",
       "resolved_features": [
         "alloc",
         "std"
@@ -6135,7 +6135,7 @@
       "version": "0.4.8",
       "license_declaration": "MIT OR Apache-2.0",
       "repository": "https://github.com/rust-windowing/softbuffer",
-      "registry_checksum": "aac18da81ebbf05109ab275b157c22a653bb3c12cf884450179942f81bcbf6c3",
+      "registry_checksum": null,
       "resolved_features": [
         "as-raw-xcb-connection",
         "bytemuck",
@@ -7231,10 +7231,10 @@
     },
     {
       "name": "url",
-      "version": "2.5.8",
+      "version": "2.5.9",
       "license_declaration": "MIT OR Apache-2.0",
       "repository": "https://github.com/servo/rust-url",
-      "registry_checksum": "ff67a8a4397373c3ef660812acab3268222035010ab8680ec4215f38ba3d0eed",
+      "registry_checksum": "f00cd2407bb42c0ef17be88d4cf020f5cceffd121665bac9b8b9493a369b3b1a",
       "resolved_features": [
         "default",
         "serde",
