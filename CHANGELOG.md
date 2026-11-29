@@ -11,6 +11,10 @@
 
 - Report a cancelled protected page export without presenting it as an error.
 
+- Show when the current draft lacks a recovery copy after deleting checkpoints.
+
+- Report Linux print-to-file destination rejections without implying that a job was queued.
+
 - Retry unsaved draft recovery after a storage failure without requiring another edit.
 
 - Support the stable release channel through the existing version, GitHub

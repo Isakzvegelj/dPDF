@@ -438,11 +438,23 @@ pub fn native_print(
             native_print_error_detail(&output.stderr)
         );
     }
+    native_print_receipt(&output.stdout)
+}
+
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+fn native_print_receipt(stdout: &[u8]) -> Result<String> {
     let result: serde_json::Value =
-        serde_json::from_slice(&output.stdout).context("Native printing returned an invalid result; the job may already be queued, check the print queue before submitting again")?;
+        serde_json::from_slice(stdout).context("Native printing returned an invalid result; the job may already be queued, check the print queue before submitting again")?;
     match result["status"].as_str() {
         Some("cancelled") => Ok("Printing cancelled".into()),
         Some("submitted") => Ok("Sent to the native print system".into()),
+        Some("rejected") => {
+            let message = result["message"]
+                .as_str()
+                .filter(|message| !message.trim().is_empty())
+                .context("Native printing returned no rejection reason; check the print queue before submitting again")?;
+            bail!("{message}");
+        }
         _ => bail!("Unknown native printing result; check the print queue before submitting again"),
     }
 }
@@ -450,6 +462,28 @@ pub fn native_print(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    #[test]
+    fn native_print_receipt_distinguishes_rejected_and_unconfirmed_jobs() {
+        let rejection = native_print_receipt(
+            br#"{"status":"rejected","message":"Choose a separate output file"}"#,
+        )
+        .unwrap_err();
+        assert_eq!(rejection.to_string(), "Choose a separate output file");
+        for receipt in [
+            &b"not JSON"[..],
+            br#"{"status":"unknown"}"#,
+            br#"{"status":"rejected","message":" "}"#,
+        ] {
+            assert!(
+                native_print_receipt(receipt)
+                    .unwrap_err()
+                    .to_string()
+                    .contains("check the print queue")
+            );
+        }
+    }
+
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     #[test]
     fn native_print_error_is_visible_after_multiline_desktop_warnings() {
