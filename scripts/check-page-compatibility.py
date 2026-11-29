@@ -25,12 +25,11 @@ def main():
     binary, pdfium, qpdf = (str(path.resolve()) for path in (args.binary, args.pdfium, args.qpdf))
     corpus = module('metadata_corpus', 'reproduce-page-metadata.py')
     sample = module('sample', 'make-sample.py')
-    refused = {('named-link', 'replace'), ('named-link', 'merge'), ('named-link', 'extract'),
-               ('direct-link', 'replace'), ('direct-link', 'extract'),
+    refused = {('named-link', 'merge'), ('named-link', 'extract'), ('direct-link', 'extract'),
                ('attachment', 'merge'), ('attachment', 'extract'),
                ('associated-file', 'merge'), ('associated-file', 'extract')}
     roman, decimal = {'/S': '/r', '/St': 1}, {'/S': '/D', '/St': 10}
-    retained_labels = {'replace': [(0, roman)], 'insert': [(0, roman), (2, decimal)],
+    retained_labels = {'replace': [(0, roman), (1, decimal)], 'insert': [(0, roman), (2, decimal)],
                        'merge': [(1, roman), (2, decimal)], 'extract': [(0, roman)],
                        'reorder': [(0, decimal), (1, roman)]}
     with tempfile.TemporaryDirectory(prefix='dpdf-page-compatibility-') as directory:
@@ -71,7 +70,8 @@ def main():
                 assert all(link['target_is_output_page'] for link in metadata['links']), 'Published unresolved page link'
                 if kind in ('named-link', 'direct-link'):
                     assert len(metadata['links']) == 1
-                    assert metadata['links'][0]['target_page'] == (1 if operation == 'reorder' else 3)
+                    target_page = {'replace': 2, 'insert': 3, 'merge': 3, 'reorder': 1}[operation]
+                    assert metadata['links'][0]['target_page'] == target_page
                 retained_page = 2 if operation in ('merge', 'reorder') else 1
                 if kind == 'annotation':
                     assert metadata['annotations'] == ['/Text']
@@ -98,6 +98,14 @@ def main():
                         'sha256': hashlib.sha256(b'hello\x00\xff').hexdigest(),
                     }]
                 print(f'PASS: generated {kind}/{operation} supported path preserves checked metadata', flush=True)
+
+        labeled = root / 'labels.pdf'
+        relabeled = root / 'ordinary number after replacement.pdf'
+        subprocess.run([binary, '--assemble', 'replace', str(clean), str(relabeled), '1', '2', str(labeled)],
+                       env=env, capture_output=True, check=True, timeout=90)
+        ordinary = corpus.inspect(qpdf, relabeled)['page_labels'][0]
+        assert ordinary is None or {'/St': 1, **ordinary} == {'/S': '/D', '/St': 1}, ordinary
+        print('PASS: replacement source labels do not change the primary document’s default page number', flush=True)
 
         associated = root / 'associated-file.pdf'
         sentinel = root / 'existing-output.pdf'

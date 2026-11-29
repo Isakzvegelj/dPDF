@@ -6,6 +6,12 @@
   Forms on untouched pages that retain the selected image.
   Verify that the Windows report validator expects every generated refusal.
 
+- Keep the original page label when replacing a page with a PDF or scan.
+
+- Keep bookmarks and retained internal links pointing to the replacement page
+  when exporting an edited copy, including compressed navigation objects,
+  named destinations and GoTo actions.
+
 - Keep the pending visual mark when Review Export is requested before placement.
   The reader asks the user to place the mark or cancel placement before saving.
 

@@ -1,17 +1,13 @@
-//! Narrow assembly refusals. This is not general destination-tree repair or a
-//! complete metadata-preservation proof. All inspection remains byte-only.
+//! Preserve catalog attachments and the targets of retained internal page links.
 use anyhow::{Context, Result, bail, ensure};
-use serde_json::Value;
+use serde_json::{Map, Value, json};
 use std::{
-    collections::{BTreeMap, HashSet},
-    path::PathBuf,
+    collections::{BTreeMap, HashMap, HashSet},
+    path::{Path, PathBuf},
     sync::atomic::AtomicBool,
 };
 
-use crate::{
-    assembly::inspect_metadata_cancellable,
-    pages::{PagePlan, SourcePage},
-};
+use crate::{assembly::inspect_metadata_cancellable, pages::PagePlan};
 
 #[derive(Default, PartialEq, Eq)]
 pub(crate) struct CatalogAttachments {
@@ -31,14 +27,40 @@ struct AssociatedFile {
     embedded_types: BTreeMap<String, Value>,
 }
 
+#[derive(Default)]
+pub(crate) struct PageMetadata {
+    attachments: CatalogAttachments,
+    replacements: Vec<PageLinks>,
+    replacement_labels: Vec<(usize, PageLabel)>,
+}
+
+struct PageLinks {
+    output_page: usize,
+    targets: BTreeMap<(usize, usize), LinkTarget>,
+}
+
+struct LinkTarget {
+    output_target: usize,
+    annotation_identity: [Value; 4],
+    coordinates: Vec<Value>,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct PageLabel {
+    style: Option<String>,
+    prefix: Option<String>,
+    start: u64,
+}
+
 pub(crate) fn inspect_sources(
     paths: &[PathBuf],
     plan: &PagePlan,
     preserve_catalog: bool,
     cancel: Option<&AtomicBool>,
-) -> Result<CatalogAttachments> {
+) -> Result<PageMetadata> {
     let used_sources: HashSet<_> = plan.pages().iter().map(|page| page.source).collect();
-    let mut retained = CatalogAttachments::default();
+    let mut retained = PageMetadata::default();
+    let mut has_labels = false;
     for (index, path) in paths.iter().enumerate() {
         crate::background_jobs::check_cancelled(cancel)?;
         if index != 0 && !used_sources.contains(&index) {
@@ -46,24 +68,42 @@ pub(crate) fn inspect_sources(
         }
         let document = inspect_metadata_cancellable(path, cancel)?;
         refuse_xfa(&document)?;
+        has_labels |= !catalog(&document)?["/PageLabels"].is_null();
         let attachments = attachment_inventory(&document, cancel)?;
         ensure!(
             attachments.is_empty() || (index == 0 && preserve_catalog),
             "Page assembly cannot preserve catalog attachments or associated files for this edit; originals and existing output preserved"
         );
         if index == 0 && preserve_catalog {
-            retained = attachments;
+            retained.attachments = attachments;
+            retained.replacements = capture_links(&document, plan, cancel)?;
+            let pages = page_inventory(&document)?;
+            let mut graph = Graph::new(&document, cancel)?;
+            for (output, page) in plan.pages().iter().enumerate() {
+                if let Some(origin) = page.primary_origin
+                    && (page.source != 0 || origin != page.page)
+                {
+                    let label = graph.page_label(page_at(pages, origin)?, output)?;
+                    retained.replacement_labels.push((output, label));
+                }
+            }
         }
+    }
+    if !has_labels {
+        retained.replacement_labels.clear();
     }
     Ok(retained)
 }
 
-fn catalog(document: &Value) -> Result<&Value> {
-    let objects = &document["qpdf"][1];
-    let root = objects["trailer"]["value"]["/Root"]
+fn catalog_key(document: &Value) -> Result<String> {
+    let root = document["qpdf"][1]["trailer"]["value"]["/Root"]
         .as_str()
         .context("Missing PDF catalog reference")?;
-    let catalog = &objects[format!("obj:{root}")]["value"];
+    Ok(format!("obj:{root}"))
+}
+
+fn catalog(document: &Value) -> Result<&Value> {
+    let catalog = &document["qpdf"][1][catalog_key(document)?]["value"];
     ensure!(catalog.is_object(), "Missing PDF catalog dictionary");
     Ok(catalog)
 }
@@ -98,13 +138,7 @@ fn attachment_inventory(
         .collect();
     // qpdf's attachment list covers the EmbeddedFiles name tree. Catalog /AF
     // entries can refer to a separate filespec that isn't in that name tree.
-    let associated = Graph {
-        objects: &document["qpdf"][1],
-        catalog: catalog(document)?,
-        pages: HashSet::new(),
-        remaining: 1_000_000,
-        cancel,
-    }
+    let associated = Graph::new(document, cancel)?
     .catalog_associated_files()
     .context(
         "Page assembly cannot inspect catalog associated files; originals and existing output preserved",
@@ -123,11 +157,19 @@ fn is_reference(text: &str) -> bool {
 struct Graph<'a> {
     objects: &'a Value,
     catalog: &'a Value,
-    pages: HashSet<&'a str>,
     remaining: usize,
     cancel: Option<&'a AtomicBool>,
 }
 impl<'a> Graph<'a> {
+    fn new(document: &'a Value, cancel: Option<&'a AtomicBool>) -> Result<Self> {
+        Ok(Self {
+            objects: &document["qpdf"][1],
+            catalog: catalog(document)?,
+            remaining: 1_000_000,
+            cancel,
+        })
+    }
+
     fn step(&mut self, depth: usize) -> Result<()> {
         crate::background_jobs::check_cancelled(self.cancel)?;
         ensure!(
@@ -150,6 +192,58 @@ impl<'a> Graph<'a> {
                 .context("Unresolved page-link metadata reference")?;
         }
         bail!("Page-link reference exceeds 16 levels")
+    }
+
+    fn page_label(&mut self, page: &'a Value, index: usize) -> Result<PageLabel> {
+        let label = self.resolve(&page["label"])?;
+        if label.is_null() {
+            return Ok(PageLabel {
+                style: Some("/D".into()),
+                prefix: None,
+                start: index as u64 + 1,
+            });
+        }
+        ensure!(label.is_object(), "Invalid page-label dictionary");
+        let start = self.resolve(&label["/St"])?;
+        let start = if start.is_null() {
+            1
+        } else {
+            start
+                .as_u64()
+                .filter(|number| *number > 0)
+                .context("Invalid page-label start")?
+        };
+        let mut label_string = |key: &str| -> Result<Option<String>> {
+            let value = self.resolve(&label[key])?;
+            if value.is_null() {
+                return Ok(None);
+            }
+            Ok(Some(
+                value
+                    .as_str()
+                    .context("Invalid page-label string")?
+                    .to_owned(),
+            ))
+        };
+        let style = label_string("/S")?;
+        let prefix = label_string("/P")?;
+        ensure!(
+            style
+                .as_deref()
+                .is_none_or(|style| matches!(style, "/D" | "/R" | "/r" | "/A" | "/a")),
+            "Unsupported page-label style"
+        );
+        ensure!(
+            prefix
+                .as_deref()
+                .is_none_or(|text| text.starts_with("u:") || text.starts_with("b:")),
+            "Invalid page-label prefix"
+        );
+        Ok(PageLabel {
+            style,
+            prefix,
+            start,
+        })
     }
 
     fn catalog_associated_files(&mut self) -> Result<Vec<AssociatedFile>> {
@@ -233,18 +327,16 @@ impl<'a> Graph<'a> {
         }
         Ok(None)
     }
-    fn destination(&mut self, value: &'a Value, depth: usize, primary_catalog: bool) -> Result<()> {
+    fn destination(
+        &mut self,
+        value: &'a Value,
+        depth: usize,
+        primary_catalog: bool,
+    ) -> Result<&'a Value> {
         self.step(depth)?;
         let value = self.resolve(value)?;
-        if let Some(array) = value.as_array() {
-            ensure!(
-                array
-                    .first()
-                    .and_then(Value::as_str)
-                    .is_some_and(|page| self.pages.contains(page)),
-                "Retained page link targets a page outside the output page tree"
-            );
-            return Ok(());
+        if value.is_array() {
+            return Ok(value);
         }
         if let Some(destination) = value.get("/D") {
             return self.destination(destination, depth + 1, primary_catalog);
@@ -284,75 +376,77 @@ impl<'a> Graph<'a> {
         }
         bail!("Retained page link has an unresolved named destination")
     }
-    fn action(&mut self, value: &'a Value, depth: usize, primary_catalog: bool) -> Result<()> {
+    fn action(
+        &mut self,
+        value: &'a Value,
+        depth: usize,
+        primary_catalog: bool,
+        visit: &mut impl FnMut(&'a Value) -> Result<()>,
+    ) -> Result<()> {
         self.step(depth)?;
         let value = self.resolve(value)?;
         if let Some(actions) = value.as_array() {
             for action in actions {
-                self.action(action, depth + 1, primary_catalog)?;
+                self.action(action, depth + 1, primary_catalog, visit)?;
             }
             return Ok(());
         }
         let action = value.as_object().context("Unsupported page-link action")?;
         if action.get("/S").and_then(Value::as_str) == Some("/GoTo") {
-            self.destination(
+            visit(self.destination(
                 action.get("/D").context("Missing local link target")?,
                 depth + 1,
                 primary_catalog,
-            )?;
+            )?)?;
         }
         if let Some(next) = action.get("/Next") {
-            self.action(next, depth + 1, primary_catalog)?;
+            self.action(next, depth + 1, primary_catalog, visit)?;
         }
         Ok(())
     }
-    fn page_links(
+    fn visit_page_links(
         &mut self,
-        pages: &'a [Value],
-        source_pages: &[SourcePage],
-        preserve_catalog: bool,
+        page: &'a Value,
+        primary_catalog: bool,
+        mut visit: impl FnMut((usize, usize), &'a Value, &'a Value) -> Result<()>,
     ) -> Result<()> {
-        ensure!(
-            pages.len() == source_pages.len(),
-            "Output has an unexpected page count"
-        );
-        for (page, source_page) in pages.iter().zip(source_pages) {
-            let primary_catalog = preserve_catalog && source_page.source == 0;
+        self.step(0)?;
+        let dictionary = self.resolve(page.get("object").context("Missing page reference")?)?;
+        let Some(annotations) = dictionary.get("/Annots") else {
+            return Ok(());
+        };
+        let annotations = self.resolve(annotations)?;
+        if annotations.is_null() {
+            return Ok(());
+        }
+        for (index, annotation) in annotations
+            .as_array()
+            .context("Invalid page annotations")?
+            .iter()
+            .enumerate()
+        {
             self.step(0)?;
-            let dictionary = self.resolve(
-                page.get("object")
-                    .context("Missing output page reference")?,
-            )?;
-            let Some(annotations) = dictionary.get("/Annots") else {
-                continue;
+            let annotation = self.resolve(annotation)?;
+            ensure!(annotation.is_object(), "Invalid page annotation dictionary");
+            let mut ordinal = 0;
+            let mut visit_destination = |destination| {
+                let location = (index, ordinal);
+                ordinal += 1;
+                visit(location, annotation, destination)
             };
-            let annotations = self.resolve(annotations)?;
-            if annotations.is_null() {
-                continue;
+            if let Some(destination) = annotation.get("/Dest") {
+                visit_destination(self.destination(destination, 0, primary_catalog)?)?;
             }
-            for annotation in annotations
-                .as_array()
-                .context("Invalid output annotations")?
-            {
-                self.step(0)?;
-                let annotation = self
-                    .resolve(annotation)?
+            if let Some(action) = annotation.get("/A") {
+                self.action(action, 0, primary_catalog, &mut visit_destination)?;
+            }
+            if let Some(additional) = annotation.get("/AA") {
+                let additional = self
+                    .resolve(additional)?
                     .as_object()
-                    .context("Invalid output annotation dictionary")?;
-                if let Some(destination) = annotation.get("/Dest") {
-                    self.destination(destination, 0, primary_catalog)?;
-                }
-                if let Some(action) = annotation.get("/A") {
-                    self.action(action, 0, primary_catalog)?;
-                }
-                if let Some(additional) = annotation.get("/AA") {
-                    let additional = self
-                        .resolve(additional)?
-                        .as_object()
-                        .context("Invalid annotation actions")?;
-                    for action in additional.values() {
-                        self.action(action, 0, primary_catalog)?;
-                    }
+                    .context("Invalid annotation actions")?;
+                for action in additional.values() {
+                    self.action(action, 0, primary_catalog, &mut visit_destination)?;
                 }
             }
         }
@@ -360,7 +454,386 @@ impl<'a> Graph<'a> {
     }
 }
 
-pub(crate) fn validate(
+fn page_inventory(document: &Value) -> Result<&[Value]> {
+    document["pages"]
+        .as_array()
+        .map(Vec::as_slice)
+        .context("Missing page inventory")
+}
+
+fn page_reference(page: &Value) -> Result<&str> {
+    page["object"]
+        .as_str()
+        .context("Invalid PDF page reference")
+}
+
+fn page_at(pages: &[Value], index: usize) -> Result<&Value> {
+    pages
+        .get(index)
+        .context("Page-link inventory does not match the page plan")
+}
+
+fn link_identity<'a>(graph: &mut Graph<'a>, annotation: &'a Value) -> Result<[Value; 4]> {
+    let mut identity = [Value::Null, Value::Null, Value::Null, Value::Null];
+    // Use annotation data that survives qpdf's object renumbering to check
+    // the slot before changing it. Rect entries can themselves be indirect.
+    for (entry, key) in identity
+        .iter_mut()
+        .zip(["/Subtype", "/Rect", "/NM", "/Contents"])
+    {
+        let value = graph.resolve(&annotation[key])?;
+        *entry = match value.as_array() {
+            Some(values) => Value::Array(
+                values
+                    .iter()
+                    .map(|value| graph.resolve(value).cloned())
+                    .collect::<Result<_>>()?,
+            ),
+            None => value.clone(),
+        };
+    }
+    Ok(identity)
+}
+
+fn link_coordinates<'a>(graph: &mut Graph<'a>, destination: &'a Value) -> Result<Vec<Value>> {
+    let values = destination
+        .as_array()
+        .context("Invalid page-link destination")?;
+    ensure!(
+        (2..=6).contains(&values.len()),
+        "Unsupported page-link destination"
+    );
+    values[1..]
+        .iter()
+        .map(|value| {
+            let value = graph.resolve(value)?;
+            ensure!(
+                value.is_number()
+                    || value.is_null()
+                    || value.as_str().is_some_and(|text| text.starts_with('/')),
+                "Unsupported page-link coordinate"
+            );
+            Ok(value.clone())
+        })
+        .collect()
+}
+
+fn capture_links(
+    document: &Value,
+    plan: &PagePlan,
+    cancel: Option<&AtomicBool>,
+) -> Result<Vec<PageLinks>> {
+    let pages = page_inventory(document)?;
+    let retained: HashSet<_> = plan
+        .pages()
+        .iter()
+        .filter(|page| page.source == 0)
+        .map(|page| page.page)
+        .collect();
+    let mut replaced = HashMap::new();
+    for (index, page) in plan.pages().iter().enumerate() {
+        if let Some(origin) = page.primary_origin
+            && !retained.contains(&origin)
+        {
+            replaced
+                .entry(page_reference(page_at(pages, origin)?)?)
+                .or_insert(index);
+        }
+    }
+    if replaced.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut graph = Graph::new(document, cancel)?;
+    let mut identity = Graph::new(document, cancel)?;
+    let mut repairs = Vec::new();
+    for (output_page, page) in plan
+        .pages()
+        .iter()
+        .enumerate()
+        .filter(|(_, page)| page.source == 0)
+    {
+        let mut targets = BTreeMap::new();
+        graph.visit_page_links(
+            page_at(pages, page.page)?,
+            true,
+            |slot, annotation, destination| {
+                if let Some(&output_target) = destination[0]
+                    .as_str()
+                    .and_then(|reference| replaced.get(reference))
+                {
+                    targets.insert(
+                        slot,
+                        LinkTarget {
+                            output_target,
+                            annotation_identity: link_identity(&mut identity, annotation)?,
+                            coordinates: link_coordinates(&mut identity, destination)?,
+                        },
+                    );
+                }
+                Ok(())
+            },
+        )?;
+        if !targets.is_empty() {
+            repairs.push(PageLinks {
+                output_page,
+                targets,
+            });
+        }
+    }
+    Ok(repairs)
+}
+
+impl PageMetadata {
+    pub(crate) fn has_replacement_navigation(&self) -> bool {
+        !self.replacements.is_empty() || !self.replacement_labels.is_empty()
+    }
+
+    fn visit_replacement_links<'a>(
+        &self,
+        document: &'a Value,
+        cancel: Option<&'a AtomicBool>,
+        mut visit: impl FnMut(&'a Value, &'a str) -> Result<()>,
+    ) -> Result<()> {
+        if self.replacements.is_empty() {
+            return Ok(());
+        }
+        let pages = page_inventory(document)?;
+        let mut graph = Graph::new(document, cancel)?;
+        let mut identity = Graph::new(document, cancel)?;
+        for page in &self.replacements {
+            let mut seen = 0;
+            graph.visit_page_links(
+                page_at(pages, page.output_page)?,
+                true,
+                |slot, annotation, destination| {
+                    if let Some(target) = page.targets.get(&slot) {
+                        ensure!(
+                            target.annotation_identity == link_identity(&mut identity, annotation)?
+                                && target.coordinates
+                                    == link_coordinates(&mut identity, destination)?,
+                            "Internal page-link identity changed during assembly"
+                        );
+                        visit(
+                            destination,
+                            page_reference(page_at(pages, target.output_target)?)?,
+                        )?;
+                        seen += 1;
+                    }
+                    Ok(())
+                },
+            )?;
+            ensure!(
+                seen == page.targets.len(),
+                "Internal page link disappeared during assembly"
+            );
+        }
+        Ok(())
+    }
+
+    fn link_edits(
+        &self,
+        document: &Value,
+        cancel: Option<&AtomicBool>,
+    ) -> Result<Map<String, Value>> {
+        if self.replacements.is_empty() {
+            return Ok(Map::new());
+        }
+        let pages = page_inventory(document)?
+            .iter()
+            .map(page_reference)
+            .collect::<Result<HashSet<_>>>()?;
+        let mut repairs = HashMap::new();
+        self.visit_replacement_links(document, cancel, |destination, expected| {
+            let current = destination[0]
+                .as_str()
+                .context("Missing internal page-link target")?;
+            if current != expected {
+                ensure!(
+                    !pages.contains(current),
+                    "Internal page link points to a different retained page"
+                );
+                let key = std::ptr::from_ref(destination);
+                ensure!(
+                    repairs
+                        .insert(key, expected)
+                        .is_none_or(|other| other == expected),
+                    "Shared page link has conflicting replacements"
+                );
+            }
+            Ok(())
+        })?;
+        if repairs.is_empty() {
+            return Ok(Map::new());
+        }
+
+        // The same destination may be reached through several named links.
+        // Identify the borrowed JSON array itself so we change just that value,
+        // including arrays inside indirect actions or the catalog name tree.
+        let table = document["qpdf"][1]
+            .as_object()
+            .context("Missing PDF object table")?;
+        let mut changes = Map::new();
+        for (key, record) in table {
+            crate::background_jobs::check_cancelled(cancel)?;
+            if let Some(patch) = record
+                .get("value")
+                .and_then(|value| patch_destinations(value, &mut repairs))
+            {
+                changes.insert(key.clone(), json!({"value": patch}));
+            }
+            if repairs.is_empty() {
+                break;
+            }
+        }
+        ensure!(
+            repairs.is_empty(),
+            "Could not locate assembled page-link destination"
+        );
+        Ok(changes)
+    }
+
+    pub(crate) fn restore_navigation(
+        &self,
+        input: &Path,
+        scratch: &Path,
+        cancel: Option<&AtomicBool>,
+    ) -> Result<Option<Vec<PageLabel>>> {
+        if !self.has_replacement_navigation() {
+            return Ok(None);
+        }
+        let document = inspect_metadata_cancellable(input, cancel)?;
+        let mut changes = self.link_edits(&document, cancel)?;
+        let expected_labels = self.restore_page_labels(&document, &mut changes, cancel)?;
+        if !changes.is_empty() {
+            crate::assembly::rewrite_metadata(
+                input,
+                scratch,
+                changes,
+                "Restore replacement page navigation",
+                cancel,
+            )?;
+        }
+        Ok(expected_labels)
+    }
+
+    fn restore_page_labels(
+        &self,
+        document: &Value,
+        changes: &mut Map<String, Value>,
+        cancel: Option<&AtomicBool>,
+    ) -> Result<Option<Vec<PageLabel>>> {
+        if self.replacement_labels.is_empty() {
+            return Ok(None);
+        }
+        let mut labels = page_labels(document, cancel)?;
+        let mut changed = false;
+        for (index, label) in &self.replacement_labels {
+            let current = labels
+                .get_mut(*index)
+                .context("Missing replacement page label")?;
+            if current != label {
+                current.clone_from(label);
+                changed = true;
+            }
+        }
+        if changed {
+            // A named destination can already have changed the catalog in this
+            // patch. Retain that edit and the rest of the catalog dictionary.
+            let key = catalog_key(document)?;
+            let current = catalog(document)?;
+            let record = changes
+                .entry(key)
+                .or_insert_with(|| json!({"value": current}));
+            record["value"]["/PageLabels"] = page_label_tree(&labels);
+        }
+        Ok(Some(labels))
+    }
+
+    pub(crate) fn validate(
+        &self,
+        document: &Value,
+        plan: &PagePlan,
+        preserve_catalog: bool,
+        expected_labels: Option<&[PageLabel]>,
+        cancel: Option<&AtomicBool>,
+    ) -> Result<()> {
+        validate(document, &self.attachments, plan, preserve_catalog, cancel)?;
+        if let Some(expected) = expected_labels {
+            ensure!(
+                page_labels(document, cancel)? == expected,
+                "Page-label replacement validation failed"
+            );
+        }
+        self.visit_replacement_links(document, cancel, |destination, expected| {
+            ensure!(
+                destination[0].as_str() == Some(expected),
+                "Page-link replacement validation failed"
+            );
+            Ok(())
+        })
+    }
+}
+
+fn page_labels(document: &Value, cancel: Option<&AtomicBool>) -> Result<Vec<PageLabel>> {
+    let mut graph = Graph::new(document, cancel)?;
+    page_inventory(document)?
+        .iter()
+        .enumerate()
+        .map(|(index, page)| graph.page_label(page, index))
+        .collect()
+}
+
+fn page_label_tree(labels: &[PageLabel]) -> Value {
+    let mut numbers = Vec::new();
+    let mut previous: Option<&PageLabel> = None;
+    for (index, label) in labels.iter().enumerate() {
+        if !previous.is_some_and(|prior| {
+            prior.style == label.style
+                && prior.prefix == label.prefix
+                && prior.start.checked_add(1) == Some(label.start)
+        }) {
+            let mut entry = json!({"/St":label.start});
+            if let Some(style) = &label.style {
+                entry["/S"] = json!(style);
+            }
+            if let Some(prefix) = &label.prefix {
+                entry["/P"] = json!(prefix);
+            }
+            numbers.extend([json!(index), entry]);
+        }
+        previous = Some(label);
+    }
+    json!({"/Nums":numbers})
+}
+
+fn patch_destinations(value: &Value, repairs: &mut HashMap<*const Value, &str>) -> Option<Value> {
+    if let Some(target) = repairs.remove(&std::ptr::from_ref(value)) {
+        let mut copy = value.clone();
+        copy[0] = json!(target);
+        return Some(copy);
+    }
+    let mut patched = None;
+    match value {
+        Value::Array(values) => {
+            for (index, child) in values.iter().enumerate() {
+                if let Some(new) = patch_destinations(child, repairs) {
+                    patched.get_or_insert_with(|| value.clone())[index] = new;
+                }
+            }
+        }
+        Value::Object(values) => {
+            for (key, child) in values {
+                if let Some(new) = patch_destinations(child, repairs) {
+                    patched.get_or_insert_with(|| value.clone())[key] = new;
+                }
+            }
+        }
+        _ => {}
+    }
+    patched
+}
+
+fn validate(
     document: &Value,
     attachments: &CatalogAttachments,
     plan: &PagePlan,
@@ -372,21 +845,22 @@ pub(crate) fn validate(
         &attachment_inventory(document, cancel)? == attachments,
         "Page assembly changed the catalog attachment inventory; originals and existing output preserved"
     );
-    let catalog = catalog(document)?;
-    let output_pages = document["pages"]
-        .as_array()
-        .context("Missing output page inventory")?;
+    let output_pages = page_inventory(document)?;
+    ensure!(
+        output_pages.len() == plan.pages().len(),
+        "Output has an unexpected page count"
+    );
     let pages = output_pages
         .iter()
-        .map(|page| {
-            page["object"]
-                .as_str()
-                .context("Invalid output page reference")
-        })
+        .map(page_reference)
         .collect::<Result<HashSet<_>>>()?;
-    Graph { objects: &document["qpdf"][1], catalog, pages, remaining: 1_000_000, cancel }
-        .page_links(output_pages, plan.pages(), preserve_catalog)
-        .context("Page assembly cannot preserve retained internal page links; originals and existing output preserved")?;
+    let mut graph = Graph::new(document, cancel)?;
+    for (page, source) in output_pages.iter().zip(plan.pages()) {
+        graph.visit_page_links(page, preserve_catalog && source.source == 0, |_, _, destination| {
+            ensure!(destination[0].as_str().is_some_and(|page| pages.contains(page)), "Retained page link targets a page outside the output page tree");
+            Ok(())
+        }).context("Page assembly cannot preserve retained internal page links; originals and existing output preserved")?;
+    }
     crate::review::validate_assembled_review(document, plan, cancel)
 }
 

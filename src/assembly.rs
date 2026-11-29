@@ -593,7 +593,7 @@ fn export_plan_inner(
     if plan.pages().is_empty() || plan.pages().len() > 100_000 {
         bail!("Select between 1 and 100,000 output pages");
     }
-    let attachments = if check_page_metadata {
+    let metadata = if check_page_metadata {
         Some(crate::page_compatibility::inspect_sources(
             &snapshots,
             &plan,
@@ -614,22 +614,28 @@ fn export_plan_inner(
         .context("Create output beside destination")?
         .into_temp_path();
     let job_path = scratch.path().join("assembly.json");
-    std::fs::write(
-        &job_path,
-        serde_json::to_vec(&job(
-            &plan,
-            &snapshots,
-            &temporary,
-            preserve_catalog,
-            major,
-        )?)?,
-    )?;
+    let mut assembly = job(&plan, &snapshots, &temporary, preserve_catalog, major)?;
+    if !bookmarks.is_empty()
+        || metadata
+            .as_ref()
+            .is_some_and(|pdf| pdf.has_replacement_navigation())
+    {
+        // qpdf can leave a JSON update unapplied to an object in an object
+        // stream. Expand those objects in the intermediate file before
+        // capturing its references. Keep the encoded page streams intact.
+        assembly["objectStreams"] = json!("disable");
+    }
+    std::fs::write(&job_path, serde_json::to_vec(&assembly)?)?;
     run_qpdf_cancellable(
         Command::new(&executable).arg(format!("--job-json-file={}", path_string(&job_path)?)),
         "Assemble pages",
         cancel,
     )?;
     crate::page_bookmarks::restore(&bookmarks, &temporary, scratch.path(), cancel)?;
+    let expected_labels = match &metadata {
+        Some(metadata) => metadata.restore_navigation(&temporary, scratch.path(), cancel)?,
+        None => None,
+    };
     run_qpdf_cancellable(
         Command::new(&executable)
             .arg("--check")
@@ -640,13 +646,13 @@ fn export_plan_inner(
     if page_count_cancellable(&executable, &temporary, cancel)? != plan.pages().len() {
         bail!("Assembled PDF has an unexpected page count");
     }
-    if let Some(attachments) = attachments {
-        let metadata = inspect_metadata_cancellable(&temporary, cancel)?;
-        crate::page_compatibility::validate(
-            &metadata,
-            &attachments,
+    if let Some(metadata) = metadata {
+        let assembled = inspect_metadata_cancellable(&temporary, cancel)?;
+        metadata.validate(
+            &assembled,
             &plan,
             preserve_catalog,
+            expected_labels.as_deref(),
             cancel,
         )?;
     }
@@ -665,6 +671,33 @@ fn export_plan_inner(
         path: destination,
         pages: plan.pages().len(),
     })
+}
+
+pub(crate) fn rewrite_metadata(
+    input: &Path,
+    scratch: &Path,
+    changes: serde_json::Map<String, Value>,
+    operation: &str,
+    cancel: Option<&std::sync::atomic::AtomicBool>,
+) -> Result<()> {
+    let patch = scratch.join("metadata-patch.json");
+    let output = scratch.join("metadata-updated.pdf");
+    std::fs::write(
+        &patch,
+        serde_json::to_vec(&json!({"qpdf": [{"jsonversion": 2}, changes]}))?,
+    )?;
+    run_qpdf_cancellable(
+        Command::new(qpdf_executable())
+            .arg(path_string(input)?.as_ref())
+            .arg(format!("--update-from-json={}", path_string(&patch)?))
+            .arg("--stream-data=preserve")
+            .arg("--object-streams=preserve")
+            .arg(path_string(&output)?.as_ref()),
+        operation,
+        cancel,
+    )?;
+    std::fs::copy(output, input).context("Stage PDF metadata updates")?;
+    Ok(())
 }
 
 #[cfg(test)]
