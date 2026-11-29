@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Check the portable Windows build against the printers configured by Windows.
+
 - Remember the printer used for a successful native print job. Keep the saved
   printer when a job is cancelled or printed to a file.
 
