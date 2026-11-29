@@ -29,6 +29,102 @@ def png(width, height, payload=None):
             + chunk(b'IDAT', zlib.compress(payload)) + chunk(b'IEND', b''))
 
 
+def calculated_form(sample):
+    widget = '/Type /Annot /Subtype /Widget /FT /Tx /F 4'
+    subtotal = r'event.value = Number\(this.getField\("FixtureQuantity"\).value\) * 10;'
+    total = b'event.value = Number(this.getField("FixtureSubtotal").value) + 5;'
+    return sample.write_pdf([
+        b'<< /Type /Catalog /Pages 2 0 R /AcroForm 11 0 R >>',
+        b'<< /Type /Pages /Count 2 /Kids [3 0 R 4 0 R] >>',
+        b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 300] /Resources << >> /Contents 5 0 R /Annots [8 0 R] >>',
+        b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 300] /Resources << >> /Contents 6 0 R /Annots [9 0 R 13 0 R] >>',
+        b'<< /Length 0 >>\nstream\nendstream',
+        b'<< /Length 0 >>\nstream\nendstream',
+        b'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+        f'<< {widget} /T (FixtureQuantity) /V (2) /P 3 0 R /Rect [36 180 260 203] >>'.encode(),
+        (f'<< {widget} /T (FixtureSubtotal) /V (20) /P 4 0 R /Rect [36 140 260 163] '
+         f'/AA << /C << /S /JavaScript /JS ({subtotal}) >> >> >>').encode(),
+        (b'<< /FT /Tx /T (FixtureTotal) /V (25) /Kids [13 0 R] '
+         b'/AA << /C << /S /JavaScript /JS 12 0 R >> >> >>'),
+        (b'<< /Fields [8 0 R 9 0 R 10 0 R] /CO [9 0 R 10 0 R] '
+         b'/DA (/Face 12 Tf 0 g) /DR << /Font << /Face 7 0 R >> >> /NeedAppearances true >>'),
+        b'<< /Length %d >>\nstream\n%s\nendstream' % (len(total), total),
+        b'<< /Type /Annot /Subtype /Widget /Rect [36 100 260 123] /F 4 /P 4 0 R /Parent 10 0 R >>',
+    ])
+
+
+def inspect_calculations(qpdf, pdf):
+    data = json.loads(subprocess.check_output(
+        [qpdf, '--json', '--json-stream-data=none', str(pdf)], timeout=30))
+    objects = data['qpdf'][1]
+
+    def resolve(value):
+        return objects['obj:' + value]['value'] if isinstance(value, str) else value
+
+    catalog = resolve(objects['trailer']['value']['/Root'])
+    form = resolve(catalog['/AcroForm'])
+    fields = {}
+    for field in data['acroform']['fields']:
+        reference = field['object']
+        while reference:
+            fields[reference] = field
+            reference = resolve(reference).get('/Parent')
+    def calculation_script(ref):
+        script = resolve(ref)['/AA']['/C']['/JS']
+        if script.startswith(('u:', 'b:')):
+            return script
+        number, generation, _ = script.split()
+        return subprocess.check_output(
+            [qpdf, f'--show-object={number},{generation}', '--filtered-stream-data', str(pdf)], timeout=30)
+
+    order = [(fields[ref]['fullname'], calculation_script(ref)) for ref in resolve(form['/CO'])]
+    pages = {field['fullname']: field['pageposfrom1'] for field in fields.values()}
+    return order, pages
+
+
+def check_calculated_forms(binary, qpdf, env, root, sample, clean):
+    raw = root / 'calculated raw.pdf'
+    raw.write_bytes(calculated_form(sample))
+    source = root / 'calculated compressed.pdf'
+    subprocess.run([qpdf, '--object-streams=generate', str(raw), str(source)],
+                   capture_output=True, check=True, timeout=30)
+    order, original_pages = inspect_calculations(qpdf, source)
+    assert [name for name, _ in order] == ['FixtureSubtotal', 'FixtureTotal']
+    assert original_pages == {'FixtureQuantity': 1, 'FixtureSubtotal': 2, 'FixtureTotal': 2}
+    def digest(file):
+        return hashlib.sha256(file.read_bytes()).digest()
+
+    originals = {file: digest(file) for file in (raw, source, clean)}
+    destination = root / 'calculation candidate.pdf'
+    cases = [
+        ('merge', clean, '', '', [source], [2, 3, 3]),
+        ('insert', clean, '1', '1,2', [source], [1, 2, 2]),
+        ('reorder', source, '2,1', '', [], [2, 1, 1]),
+        ('extract', source, '1,2', '', [], [1, 2, 2]),
+        ('extract', source, '2', '', [], None),
+        ('merge', source, '', '', [raw], None),
+    ]
+    for operation, primary, selection, input_pages, additional, pages in cases:
+        sentinel = sample.make_pdf(1)
+        destination.write_bytes(sentinel)
+        result = subprocess.run([binary, '--assemble', operation, str(primary), str(destination),
+                                 selection, input_pages, *map(str, additional)],
+                                env=env, capture_output=True, timeout=90)
+        assert all(digest(file) == original for file, original in originals.items()), 'Source changed'
+        if pages is None:
+            assert result.returncode != 0 and b'cannot preserve form calculations' in result.stderr, result.stderr
+            assert destination.read_bytes() == sentinel, 'Refused form edit replaced existing output'
+            print(f'PASS: incompatible calculated form {operation} preserves sources/output', flush=True)
+            continue
+        if result.returncode:
+            raise RuntimeError(result.stderr.decode(errors='replace'))
+        subprocess.run([qpdf, '--check', str(destination)], capture_output=True, check=True, timeout=30)
+        actual_order, assignments = inspect_calculations(qpdf, destination)
+        assert actual_order == order
+        assert [assignments[name] for name in original_pages] == pages
+        print(f'PASS: calculated form {operation} retains field pages, actions and calculation order', flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=Path("target/release/dpdf"))
@@ -78,6 +174,7 @@ def main():
         extra.write_bytes(sample.make_pdf(2, title="INSERTED PAGE"))
         originals = {path: hashlib.sha256(path.read_bytes()).digest() for path in (primary, signed, extra)}
         original, signed_streams, extra_streams = streams(primary), streams(signed), streams(extra)
+        check_calculated_forms(binary, qpdf, env, folder, sample, signed)
 
         result = folder / 'contract (final) @copy.pdf'
         replacement = assemble("replace", primary, result, "10", "1", signed)

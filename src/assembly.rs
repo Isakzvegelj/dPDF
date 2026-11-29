@@ -494,7 +494,14 @@ pub fn export_plan(
     preserve_catalog: bool,
     create_plan: impl FnOnce(Vec<usize>) -> Result<PagePlan>,
 ) -> Result<ExportResult> {
-    export_plan_cancellable(sources, destination, preserve_catalog, create_plan, None)
+    export_plan_inner(
+        sources,
+        destination,
+        preserve_catalog,
+        create_plan,
+        None,
+        true,
+    )
 }
 
 pub(crate) fn export_cancellable(
@@ -503,12 +510,13 @@ pub(crate) fn export_cancellable(
     destination: &Path,
     cancel: Option<&std::sync::atomic::AtomicBool>,
 ) -> Result<ExportResult> {
-    export_plan_cancellable(
+    export_plan_inner(
         sources,
         destination,
         operation.kind != OperationKind::Extract,
         |counts| build_plan(counts, operation),
         cancel,
+        true,
     )
 }
 
@@ -518,6 +526,24 @@ pub(crate) fn export_plan_cancellable(
     preserve_catalog: bool,
     create_plan: impl FnOnce(Vec<usize>) -> Result<PagePlan>,
     cancel: Option<&std::sync::atomic::AtomicBool>,
+) -> Result<ExportResult> {
+    export_plan_inner(
+        sources,
+        destination,
+        preserve_catalog,
+        create_plan,
+        cancel,
+        false,
+    )
+}
+
+fn export_plan_inner(
+    sources: &[SourceSnapshot],
+    destination: &Path,
+    preserve_catalog: bool,
+    create_plan: impl FnOnce(Vec<usize>) -> Result<PagePlan>,
+    cancel: Option<&std::sync::atomic::AtomicBool>,
+    check_form_metadata: bool,
 ) -> Result<ExportResult> {
     crate::background_jobs::check_cancelled(cancel)?;
     if sources.is_empty() {
@@ -565,6 +591,16 @@ pub(crate) fn export_plan_cancellable(
     if plan.pages().is_empty() || plan.pages().len() > 100_000 {
         bail!("Select between 1 and 100,000 output pages");
     }
+    let calculations = if check_form_metadata {
+        crate::form_calculations::FormCalculations::inspect_sources(
+            &snapshots,
+            &plan,
+            preserve_catalog,
+            cancel,
+        )?
+    } else {
+        crate::form_calculations::FormCalculations::default()
+    };
     let bookmarks = if preserve_catalog {
         crate::page_bookmarks::capture(&snapshots[0], &plan, cancel)?
     } else {
@@ -576,22 +612,32 @@ pub(crate) fn export_plan_cancellable(
         .context("Create output beside destination")?
         .into_temp_path();
     let job_path = scratch.path().join("assembly.json");
-    std::fs::write(
-        &job_path,
-        serde_json::to_vec(&job(
-            &plan,
-            &snapshots,
-            &temporary,
-            preserve_catalog,
-            major,
-        )?)?,
-    )?;
+    let mut assembly = job(&plan, &snapshots, &temporary, preserve_catalog, major)?;
+    if calculations.is_present() {
+        // Expand object streams before applying pointer-based metadata edits.
+        assembly["objectStreams"] = json!("disable");
+    }
+    std::fs::write(&job_path, serde_json::to_vec(&assembly)?)?;
     run_qpdf_cancellable(
         Command::new(&executable).arg(format!("--job-json-file={}", path_string(&job_path)?)),
         "Assemble pages",
         cancel,
     )?;
     crate::page_bookmarks::restore(&bookmarks, &temporary, scratch.path(), cancel)?;
+    if calculations.is_present() {
+        let assembled = inspect_metadata_cancellable(&temporary, cancel)?;
+        let mut changes = serde_json::Map::new();
+        calculations.restore(&assembled, &mut changes, cancel)?;
+        if !changes.is_empty() {
+            rewrite_metadata(
+                &temporary,
+                scratch.path(),
+                changes,
+                "Restore assembled PDF form calculations",
+                cancel,
+            )?;
+        }
+    }
     run_qpdf_cancellable(
         Command::new(&executable)
             .arg("--check")
@@ -602,9 +648,13 @@ pub(crate) fn export_plan_cancellable(
     if page_count_cancellable(&executable, &temporary, cancel)? != plan.pages().len() {
         bail!("Assembled PDF has an unexpected page count");
     }
-    if preserve_catalog && plan.pages().iter().any(|page| page.source != 0) {
+    let validate_review = preserve_catalog && plan.pages().iter().any(|page| page.source != 0);
+    if validate_review || calculations.is_present() {
         let assembled = inspect_metadata_cancellable(&temporary, cancel)?;
-        crate::review::validate_assembled_review(&assembled, &plan, cancel)?;
+        calculations.validate(&assembled, cancel)?;
+        if validate_review {
+            crate::review::validate_assembled_review(&assembled, &plan, cancel)?;
+        }
     }
     // Flush with write access (required by Windows), then close before atomic rename.
     std::fs::OpenOptions::new()
@@ -621,6 +671,33 @@ pub(crate) fn export_plan_cancellable(
         path: destination,
         pages: plan.pages().len(),
     })
+}
+
+fn rewrite_metadata(
+    input: &Path,
+    scratch: &Path,
+    changes: serde_json::Map<String, Value>,
+    operation: &str,
+    cancel: Option<&std::sync::atomic::AtomicBool>,
+) -> Result<()> {
+    let patch = scratch.join("metadata-patch.json");
+    let output = scratch.join("metadata-updated.pdf");
+    std::fs::write(
+        &patch,
+        serde_json::to_vec(&json!({"qpdf": [{"jsonversion": 2}, changes]}))?,
+    )?;
+    run_qpdf_cancellable(
+        Command::new(qpdf_executable())
+            .arg(path_string(input)?.as_ref())
+            .arg(format!("--update-from-json={}", path_string(&patch)?))
+            .arg("--stream-data=preserve")
+            .arg("--object-streams=preserve")
+            .arg(path_string(&output)?.as_ref()),
+        operation,
+        cancel,
+    )?;
+    std::fs::copy(output, input).context("Stage PDF metadata updates")?;
+    Ok(())
 }
 
 #[cfg(test)]
