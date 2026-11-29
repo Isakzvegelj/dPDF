@@ -188,6 +188,17 @@ Production baking is **disabled**. No row below may be read as production-ready.
 | R-INT-5 view-only / exact Save As | Automated tests passed | `src/pdf.rs` | unit test; byte-identical Save As smoke (v0.1.43); encrypted Save As | ✓ | ✓ | – | – | — |
 | Password-protected PDFs | Automated tests passed | `src/encrypted.rs` | `check-passwords.py` (AES-256/128, retry, queue) | ✓ | ✓ | ✓ v0.1.10 (adapted) | – | Native password entry by hand on Windows |
 
+Protected **secondary** PDFs in page assembly remain a T07 gap, separate from
+opening protected documents above. The [28 November exact-main baseline](planning/progress/T07-protected-inputs-2026-11-28.md)
+reproduces insert/replace/merge rejection with unchanged inputs and destination;
+unlocked controls pass. A password-continuation candidate and generated GUI
+lifecycle suite are now implemented; native/runtime/platform qualification is pending. A [retained-link/attachment guard candidate](planning/progress/T07-compatibility-guard-2026-11-28.md)
+addresses reproduced metadata losses, including XFA streams and colliding named
+destinations. Poppler on approved main verified pixels and extracted text on all
+nine untouched contract pages. Native qualification of the candidate and broader
+compatibility remain pending. This does not extend the existing R-PAGE or password acceptance.
+
+
 Portable-helper coverage preparation (14 November): R-PLAT-7's staging check now
 accepts the pinned qpdf input and exercises complete bundled-helper discovery,
 Unicode paths and failed-helper source/destination preservation. The candidate

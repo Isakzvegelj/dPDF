@@ -31,6 +31,12 @@ struct RecoveryState {
     supersedes: Option<PathBuf>,
     saved_generation: Option<u64>,
 }
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PasswordTarget {
+    Document(DocumentId),
+    PageInput(pdf::PagePasswordRequest),
+}
 struct ReviewState {
     model: crate::review::Review,
     baseline: crate::review::Review,
@@ -191,7 +197,7 @@ pub struct Application {
     recovery_allowed: bool,
     recovery_candidates: Vec<crate::recovery::Candidate>,
     recovering: Option<(DocumentId, PathBuf, crate::recovery::Restored)>,
-    passwords: VecDeque<(DocumentId, PathBuf, bool)>,
+    passwords: VecDeque<(PasswordTarget, PathBuf, bool)>,
     review_auto: bool,
 }
 
@@ -601,7 +607,19 @@ impl Application {
     }
     fn password_controls(&self, ui: &Workspace) {
         ui.set_password_text("".into());
-        if let Some((_, path, wrong)) = self.passwords.front() {
+        if let Some((target, path, wrong)) = self.passwords.front() {
+            let page_input = matches!(target, PasswordTarget::PageInput(_));
+            ui.set_password_title(
+                if page_input {
+                    "Unlock page input"
+                } else {
+                    "Open protected PDF"
+                }
+                .into(),
+            );
+            ui.set_password_note(if page_input {
+                "Edited output is unencrypted. Originals stay unchanged. Cancel stops this page operation."
+            } else { "" }.into());
             ui.set_password_file(
                 path.file_name()
                     .unwrap_or_default()
@@ -623,22 +641,28 @@ impl Application {
         }
     }
     fn password_action(&mut self, ui: &Workspace, cancel: bool) {
-        let Some((id, _, _)) = self.passwords.front() else {
+        let Some((target, _, _)) = self.passwords.front() else {
             return;
         };
-        let id = *id;
+        let target = *target;
         if cancel {
-            if !self.command(ui, Command::Close(id)) {
+            let command = match target {
+                PasswordTarget::Document(id) => Command::Close(id),
+                PasswordTarget::PageInput(request) => Command::PagePassword(request, None),
+            };
+            if !self.command(ui, command) {
                 return;
             }
-            self.opening.remove(&id);
-            if self
-                .recovering
-                .as_ref()
-                .is_some_and(|(pending, _, _)| *pending == id)
-            {
-                self.recovering = None;
-                ui.set_recovery_busy(false);
+            if let PasswordTarget::Document(id) = target {
+                self.opening.remove(&id);
+                if self
+                    .recovering
+                    .as_ref()
+                    .is_some_and(|(pending, _, _)| *pending == id)
+                {
+                    self.recovering = None;
+                    ui.set_recovery_busy(false);
+                }
             }
         } else {
             let password = ui.get_password_text().to_string();
@@ -646,7 +670,13 @@ impl Application {
                 ui.set_password_error(error.to_string().into());
                 return;
             }
-            if !self.command(ui, Command::Unlock(id, password)) {
+            let command = match target {
+                PasswordTarget::Document(id) => Command::Unlock(id, password),
+                PasswordTarget::PageInput(request) => {
+                    Command::PagePassword(request, Some(password))
+                }
+            };
+            if !self.command(ui, command) {
                 return;
             }
         }
@@ -654,7 +684,13 @@ impl Application {
         self.password_controls(ui);
         ui.set_busy(!self.opening.is_empty());
         if cancel {
-            ui.set_status("Password-protected PDF opening cancelled".into());
+            ui.set_status(
+                match target {
+                    PasswordTarget::Document(_) => "Password-protected PDF opening cancelled",
+                    PasswordTarget::PageInput(_) => "Page operation cancelled",
+                }
+                .into(),
+            );
         }
     }
     fn recovery_controls(&self, ui: &Workspace) {
@@ -1287,6 +1323,12 @@ impl Application {
         }
         if !self.command(ui, Command::Close(self.tabs[index].info.id)) {
             return;
+        }
+        let id = self.tabs[index].info.id;
+        let first = self.passwords.front().map(|p| p.0);
+        self.passwords.retain(|(target, _, _)| !matches!(target, PasswordTarget::PageInput(request) if request.id == id));
+        if first != self.passwords.front().map(|p| p.0) {
+            self.password_controls(ui);
         }
         if let Some(current) = self.tabs.get_mut(self.active) {
             current.view.scroll_y = ui.get_scroll_y();
@@ -2325,7 +2367,21 @@ impl Application {
                 }
                 Event::PasswordRequired(id, path, wrong) => {
                     let first = self.passwords.is_empty();
-                    self.passwords.push_back((id, path, wrong));
+                    self.passwords
+                        .push_back((PasswordTarget::Document(id), path, wrong));
+                    if first {
+                        self.password_controls(ui);
+                    }
+                }
+                Event::PagePasswordRequired(request, path, wrong) => {
+                    if !self.export_pending
+                        || !self.tabs.iter().any(|tab| tab.info.id == request.id)
+                    {
+                        continue;
+                    }
+                    let first = self.passwords.is_empty();
+                    self.passwords
+                        .push_back((PasswordTarget::PageInput(request), path, wrong));
                     if first {
                         self.password_controls(ui);
                     }
@@ -2602,11 +2658,17 @@ impl Application {
                     }
                 }
                 Event::ExportFinished(result) => {
+                    let first = self.passwords.front().map(|p| p.0);
+                    self.passwords
+                        .retain(|(target, _, _)| !matches!(target, PasswordTarget::PageInput(_)));
+                    if first != self.passwords.front().map(|p| p.0) {
+                        self.password_controls(ui);
+                    }
                     let mark_export = self.mark_export.take();
                     self.export_pending = false;
                     ui.set_export_busy(false);
                     match result {
-                        Ok(result) => {
+                        Ok(Some(result)) => {
                             if let Some((id, generation, view, clean)) = mark_export {
                                 self.reopen_view = Some((result.path.clone(), view));
                                 if let Some(tab) = self.tabs.iter_mut().find(|t| t.info.id == id)
@@ -2636,6 +2698,7 @@ impl Application {
                             );
                             self.open(ui, result.path);
                         }
+                        Ok(None) => ui.set_status("Page export cancelled".into()),
                         Err(message) => {
                             ui.set_status(format!("Page export failed: {message}").into())
                         }
@@ -3322,12 +3385,13 @@ fn run_window(paths: Vec<PathBuf>, smoke: bool) -> Result<(), slint::PlatformErr
     ui.set_app_version(env!("CARGO_PKG_VERSION").into());
     let smoke_preferences = std::env::var_os("DPDF_SMOKE_PREFERENCES").is_some();
     if smoke
-        && std::env::var_os("DPDF_SMOKE_HELPER").is_some()
+        && (std::env::var_os("DPDF_SMOKE_HELPER").is_some()
+            || std::env::var_os("DPDF_SMOKE_PROTECTED_PAGES").is_some())
         && (std::env::var_os("DPDF_CONFIG_DIR").is_none()
             || std::env::var_os("DPDF_DATA_DIR").is_none())
     {
         return Err(slint::PlatformError::Other(
-            "Helper diagnostic requires isolated config and data directories".into(),
+            "Page/helper diagnostics require isolated config and data directories".into(),
         ));
     }
     if smoke && smoke_preferences && std::env::var_os("DPDF_CONFIG_DIR").is_none() {
@@ -3357,6 +3421,7 @@ fn run_window(paths: Vec<PathBuf>, smoke: bool) -> Result<(), slint::PlatformErr
         !smoke
             || std::env::var_os("DPDF_SMOKE_REVIEW").is_some_and(|mode| mode != "thumbnails")
             || std::env::var_os("DPDF_SMOKE_HELPER").is_some()
+            || std::env::var_os("DPDF_SMOKE_PROTECTED_PAGES").is_some()
             || std::env::var_os("DPDF_SMOKE_PHYSICAL").is_some(),
     )));
     {

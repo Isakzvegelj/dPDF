@@ -185,6 +185,14 @@ pub(crate) fn read_source(
     path: &Path,
     cancel: Option<&std::sync::atomic::AtomicBool>,
 ) -> Result<(Vec<u8>, bool)> {
+    read_source_bounded(path, cancel, usize::MAX)
+}
+
+pub(crate) fn read_source_bounded(
+    path: &Path,
+    cancel: Option<&std::sync::atomic::AtomicBool>,
+    max_bytes: usize,
+) -> Result<(Vec<u8>, bool)> {
     crate::background_jobs::check_cancelled(cancel)?;
     let metadata = std::fs::metadata(path).with_context(|| format!("Read {}", path.display()))?;
     if !metadata.is_file() {
@@ -192,6 +200,9 @@ pub(crate) fn read_source(
     }
     let mut file = std::fs::File::open(path).with_context(|| format!("Read {}", path.display()))?;
     let length = file.metadata()?.len();
+    if length > max_bytes as u64 {
+        bail!("Additional page snapshots exceed their 256-MiB operation budget");
+    }
     let mut header = [0; 16];
     let count = file.read(&mut header)?;
     let image = matches!(

@@ -208,9 +208,7 @@ pub(super) fn completed(
         Ok(None) => {}
         result => {
             let _ = responses.send(Event::ExportFinished(
-                result
-                    .and_then(|value| value.context("Missing prepared export result"))
-                    .map_err(|error| format!("{error:#}")),
+                result.map_err(|error| format!("{error:#}")),
             ));
         }
     }

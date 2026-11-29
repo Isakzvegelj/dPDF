@@ -107,5 +107,5 @@ Windows test desktop.
 The approved-main hosted Windows desktop run passed 46 suites, including
 native OLE drop, viewport, tabs, clipboard, password handling and Microsoft
 Print to PDF. Its artifact identifies a visible input desktop and the exact
-approved main commit. Keep Racun7's operator evidence tied to its own build
+approved main commit. Keep the Windows operator evidence tied to its own build
 and test receipt. [Hosted desktop run 46205628188](https://github.com/w3fans/dPDF/actions/runs/46205628188)

@@ -310,6 +310,7 @@ class Contracts(unittest.TestCase):
         self.assertEqual(staged[staged.index('--qpdf') + 1], 'qpdf.exe')
         self.assertNotIn('windows-print', names)
         self.assertNotIn('passwords', names)
+        self.assertNotIn('protected-pages', names)
         self.assertFalse(any(name.startswith('clipboard-') for name in names))
         self.assertFalse(any(name.startswith('document-tabs-') for name in names))
         self.assertFalse(any(name.startswith('viewport-') for name in names))
@@ -321,6 +322,7 @@ class Contracts(unittest.TestCase):
                 self.assertIn('--binary', command)
         desktop = validate_windows.plan(Path('source'), Path('binary'), 'pdfium', 'qpdf', 'desktop')
         self.assertIn('windows-print', [name for name, _, _ in desktop])
+        self.assertIn('protected-pages', [name for name, _, _ in desktop])
         clipboard = [command for name, command, _ in desktop if name.startswith('clipboard-')]
         self.assertEqual(len(clipboard), 6)
         self.assertTrue(all('--allow-native-clipboard' in command for command in clipboard))

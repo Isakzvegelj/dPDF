@@ -32,7 +32,7 @@ def plan(source, binary, pdfium, qpdf, mode, python=sys.executable, cargo='cargo
              ('clippy', [cargo, 'clippy', '--locked', '--', '-D', 'warnings'], 1500),
              ('format', [cargo, 'fmt', '--check'], 120)]
     common = ['--binary', str(binary)]
-    for name in ('reader', 'pages', 'marks', 'overlays', 'page-units', 'review', 'aliases'):
+    for name in ('reader', 'pages', 'page-compatibility', 'marks', 'overlays', 'page-units', 'review', 'aliases'):
         args = common.copy()
         if name != 'marks':
             args += ['--pdfium', str(pdfium)]
@@ -80,7 +80,7 @@ def plan(source, binary, pdfium, qpdf, mode, python=sys.executable, cargo='cargo
                 arguments += ['--marks'] if marks else ['--placement', '--pdfium', str(pdfium), '--qpdf', str(qpdf)]
                 name = ('clipboard-image-' if marks else 'clipboard-placement-') + scale.replace('.', '-')
                 tests.append((name, [python, str(source / 'scripts' / 'check-clipboard.py'), *arguments], 180))
-        for name in ('about', 'review-ui', 'passwords', 'recovery', 'windows-print'):
+        for name in ('about', 'review-ui', 'passwords', 'protected-pages', 'recovery', 'windows-print'):
             args = common.copy()
             if name != 'about':
                 args += ['--pdfium', str(pdfium), '--qpdf', str(qpdf)]

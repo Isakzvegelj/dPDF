@@ -111,17 +111,22 @@ def main():
                 print(f'PASS: Poppler crop={cropped}, rotation={rotation}: mark geometry/text, visible/hidden/clean remarks', flush=True)
         original = root / 'contract-10-pages.pdf'
         original.write_bytes(fixture.sample.make_pdf(10))
+        contract_hash = hashlib.sha256(original.read_bytes()).digest()
         replacement = root / 'signed-page-copy.pdf'
         run([binary, '--assemble', 'replace', original, replacement, '10', '1', image])
-        for page in (1, 9):
-            assert raster(original, page) == raster(replacement, page)
+        source_text = text(original).split(b'\f')
+        output_text = text(replacement).split(b'\f')
+        assert len(source_text) == len(output_text) == 11
+        assert source_text[:9] == output_text[:9]
+        for page in range(1, 10):
+            assert raster(original, page) == raster(replacement, page), f'Untouched page {page} changed'
         assert raster(original, 10) != raster(replacement, 10)
-        assert text(original).count(b'payment due') == 10
-        assert text(replacement).count(b'payment due') == 9
+        assert b'payment due' in source_text[9] and not output_text[9].strip()
         assert hashlib.sha256(image.read_bytes()).digest() == original_image
+        assert hashlib.sha256(original.read_bytes()).digest() == contract_hash
         report['cases'].append(dict(name='contract page-10 replacement', status='PASS',
-                                    checks=['pages 1/9 identical', 'page 10 replaced', 'outside text count preserved']))
-        print('PASS: Poppler signed-page replacement preserves untouched pages and outside text', flush=True)
+                                    checks=['all pages 1–9 identical in pixels and text', 'page 10 replaced']))
+        print('PASS: Poppler signed-page replacement preserves pixels and text on every page from 1 to 9', flush=True)
     report['status'] = 'PASS'
     if args.output:
         args.output.write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')

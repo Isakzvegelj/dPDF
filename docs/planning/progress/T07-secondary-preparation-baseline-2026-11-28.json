@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "scope": "generated_cli_secondary_snapshot_preparation_requirement",
+  "recorded_at": "2026-11-28T22:19:28.437043+00:00",
+  "ui_password_prompt_tested": false,
+  "binary_sha256": "8f4464294ac604f37fd530206aaae584da9872c9d7dc08d18568786b60e2353c",
+  "pdfium_sha256": "f728930966f503652b92acc89b9374a2eeca00ce42e26dccd3e4b5c5161b2d64",
+  "qpdf_sha256": "4e1ae7f108826b4cc4217a774e1b1f3c9c41636a3d388cf1ee06b68a79fd68f3",
+  "cases": [
+    {
+      "operation": "replace",
+      "protected_exit_code": 1,
+      "protected_error": "Page assembly invalidates any existing cryptographic signatures in the result; source files are preserved.\nError: Inspect PDF: qpdf exited exit status: 2: qpdf: [private]/source-1.pdf: invalid password",
+      "existing_destination_preserved": true,
+      "source_hashes_preserved": true,
+      "unlocked_control_exit_code": 0,
+      "unlocked_control_pages": 10
+    },
+    {
+      "operation": "insert",
+      "protected_exit_code": 1,
+      "protected_error": "Page assembly invalidates any existing cryptographic signatures in the result; source files are preserved.\nError: Inspect PDF: qpdf exited exit status: 2: qpdf: [private]/source-1.pdf: invalid password",
+      "existing_destination_preserved": true,
+      "source_hashes_preserved": true,
+      "unlocked_control_exit_code": 0,
+      "unlocked_control_pages": 11
+    },
+    {
+      "operation": "merge",
+      "protected_exit_code": 1,
+      "protected_error": "Page assembly invalidates any existing cryptographic signatures in the result; source files are preserved.\nError: Inspect PDF: qpdf exited exit status: 2: qpdf: [private]/source-1.pdf: invalid password",
+      "existing_destination_preserved": true,
+      "source_hashes_preserved": true,
+      "unlocked_control_exit_code": 0,
+      "unlocked_control_pages": 11
+    }
+  ],
+  "status": "REPRODUCED_PREPARATION_REQUIREMENT",
+  "generated_input_sha256": {
+    "Primary generated.pdf": "76bd93e521e1fc585b0251555f29f3e7acb09954251a57866c9f5eb47a873cfa",
+    "Secondary plain.pdf": "818362603b36182be44e1e7a15be896ef9d5026e4cc1bbd6d3e5d751acc7b479",
+    "Secondary protected.pdf": "a04be7faddc982728369d309747ea5f3785fffefaa7af3a407cb60df637cec02",
+    "Secondary unlocked.pdf": "af8f876115190bd336e1e9164dd4120c2456012c1bcfeac76a408adc96a22d33"
+  },
+  "next_requirement": "Reader UI needs per-operation protected-input preparation, masked retry and whole-operation cancellation; CLI evidence alone does not qualify those behaviors.",
+  "source_sha": "a01be80e8e820ba864f69171a4999f1ae871b602",
+  "source_tree": "bd3fb96e99447789fb07960bdbac8d7e826f6d8e",
+  "hosted_linux_run_id": 44461347785,
+  "artifact_id": 14500364004
+}
