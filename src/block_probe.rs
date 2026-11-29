@@ -730,7 +730,7 @@ fn fixture(case: &str) -> Result<Vec<u8>> {
         "text-clip"=>b"BT /F1 16 Tf 30 240 Td (OUTSIDE) Tj ET q BT /F1 20 Tf 100 100 Td 7 Tr (HIDDEN_CLIP) Tj ET 30 240 10 10 re f 100 80 100 50 re f Q".to_vec(),
         "path-clip"=>b"q 90 60 190 80 re W n 0 0 400 300 re f Q".to_vec(),
         "marked"=>[b"/Span << /ActualText (OUTSIDE BAKE_LABEL) >> BDC ".as_slice(),standard,b" EMC"].concat(),
-        "hidden-layer"=>[standard,b"/OC /Hidden BDC BT /F1 10 Tf 100 80 Td (HIDDEN BLOCK LABEL) Tj ET EMC"].concat(),
+        "hidden-layer"=>[standard.as_slice(),b"/OC /Hidden BDC BT /F1 10 Tf 100 80 Td (HIDDEN BLOCK LABEL) Tj ET EMC"].concat(),
         "form"=>b"q 1 0 0 1 100 80 cm /Fm Do Q".to_vec(),
         "empty"=>b"BT /F1 16 Tf 30 240 Td (OUTSIDE only) Tj ET".to_vec(),
         _=>standard.to_vec(),
