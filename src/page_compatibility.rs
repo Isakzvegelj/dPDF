@@ -1,4 +1,4 @@
-//! Preserve catalog attachments, form calculations, layers and retained internal page links.
+//! Preserve catalog attachments, form calculations, layers and internal navigation.
 mod calculations;
 mod layers;
 
@@ -33,7 +33,7 @@ struct AssociatedFile {
 #[derive(Default)]
 pub(crate) struct PageMetadata {
     attachments: CatalogAttachments,
-    replacements: Vec<PageLinks>,
+    navigation: ReplacementNavigation,
     replacement_labels: Vec<(usize, PageLabel)>,
     calculations: calculations::FormCalculations,
     layers: layers::Layers,
@@ -44,9 +44,25 @@ struct PageLinks {
     targets: BTreeMap<(usize, usize), LinkTarget>,
 }
 
+#[derive(Default)]
+struct ReplacementNavigation {
+    links: Vec<PageLinks>,
+    opening_views: BTreeMap<usize, NavigationTarget>,
+}
+
+impl ReplacementNavigation {
+    fn is_empty(&self) -> bool {
+        self.links.is_empty() && self.opening_views.is_empty()
+    }
+}
+
 struct LinkTarget {
-    output_target: usize,
     annotation_identity: [Value; 4],
+    destination: NavigationTarget,
+}
+
+struct NavigationTarget {
+    output_target: usize,
     coordinates: Vec<Value>,
 }
 
@@ -98,7 +114,7 @@ pub(crate) fn inspect_sources(
         );
         if index == 0 && preserve_catalog {
             retained.attachments = attachments;
-            retained.replacements = capture_links(&document, plan, cancel)?;
+            retained.navigation = capture_navigation(&document, plan, cancel)?;
             let pages = page_inventory(&document)?;
             let mut graph = Graph::new(&document, cancel)?;
             for (output, page) in plan.pages().iter().enumerate() {
@@ -449,6 +465,24 @@ impl<'a> Graph<'a> {
         }
         Ok(())
     }
+    fn visit_opening_views(
+        &mut self,
+        mut visit: impl FnMut(usize, &'a Value) -> Result<()>,
+    ) -> Result<()> {
+        let action = self.resolve(&self.catalog["/OpenAction"])?;
+        if action.is_null() {
+            return Ok(());
+        }
+        if action.is_array() {
+            return visit(0, self.destination(action, 0, true)?);
+        }
+        let mut ordinal = 0;
+        self.action(action, 0, true, &mut |destination| {
+            visit(ordinal, destination)?;
+            ordinal += 1;
+            Ok(())
+        })
+    }
     fn visit_page_links(
         &mut self,
         page: &'a Value,
@@ -563,11 +597,11 @@ fn link_coordinates<'a>(graph: &mut Graph<'a>, destination: &'a Value) -> Result
         .collect()
 }
 
-fn capture_links(
+fn capture_navigation(
     document: &Value,
     plan: &PagePlan,
     cancel: Option<&AtomicBool>,
-) -> Result<Vec<PageLinks>> {
+) -> Result<ReplacementNavigation> {
     let pages = page_inventory(document)?;
     let retained: HashSet<_> = plan
         .pages()
@@ -586,11 +620,26 @@ fn capture_links(
         }
     }
     if replaced.is_empty() {
-        return Ok(Vec::new());
+        return Ok(ReplacementNavigation::default());
     }
     let mut graph = Graph::new(document, cancel)?;
     let mut identity = Graph::new(document, cancel)?;
-    let mut repairs = Vec::new();
+    let mut navigation = ReplacementNavigation::default();
+    graph.visit_opening_views(|ordinal, destination| {
+        if let Some(&output_target) = destination[0]
+            .as_str()
+            .and_then(|reference| replaced.get(reference))
+        {
+            navigation.opening_views.insert(
+                ordinal,
+                NavigationTarget {
+                    output_target,
+                    coordinates: link_coordinates(&mut identity, destination)?,
+                },
+            );
+        }
+        Ok(())
+    })?;
     for (output_page, page) in plan
         .pages()
         .iter()
@@ -609,9 +658,11 @@ fn capture_links(
                     targets.insert(
                         slot,
                         LinkTarget {
-                            output_target,
                             annotation_identity: link_identity(&mut identity, annotation)?,
-                            coordinates: link_coordinates(&mut identity, destination)?,
+                            destination: NavigationTarget {
+                                output_target,
+                                coordinates: link_coordinates(&mut identity, destination)?,
+                            },
                         },
                     );
                 }
@@ -619,36 +670,57 @@ fn capture_links(
             },
         )?;
         if !targets.is_empty() {
-            repairs.push(PageLinks {
+            navigation.links.push(PageLinks {
                 output_page,
                 targets,
             });
         }
     }
-    Ok(repairs)
+    Ok(navigation)
 }
 
 impl PageMetadata {
     pub(crate) fn needs_metadata_restore(&self) -> bool {
-        !self.replacements.is_empty()
+        !self.navigation.is_empty()
             || !self.replacement_labels.is_empty()
             || self.calculations.is_present()
             || self.layers.is_present()
     }
 
-    fn visit_replacement_links<'a>(
+    fn visit_replacement_destinations<'a>(
         &self,
         document: &'a Value,
         cancel: Option<&'a AtomicBool>,
         mut visit: impl FnMut(&'a Value, &'a str) -> Result<()>,
     ) -> Result<()> {
-        if self.replacements.is_empty() {
+        if self.navigation.is_empty() {
             return Ok(());
         }
         let pages = page_inventory(document)?;
         let mut graph = Graph::new(document, cancel)?;
         let mut identity = Graph::new(document, cancel)?;
-        for page in &self.replacements {
+        let mut seen = 0;
+        if !self.navigation.opening_views.is_empty() {
+            graph.visit_opening_views(|ordinal, destination| {
+                if let Some(target) = self.navigation.opening_views.get(&ordinal) {
+                    ensure!(
+                        target.coordinates == link_coordinates(&mut identity, destination)?,
+                        "PDF opening view changed during page assembly"
+                    );
+                    visit(
+                        destination,
+                        page_reference(page_at(pages, target.output_target)?)?,
+                    )?;
+                    seen += 1;
+                }
+                Ok(())
+            })?;
+            ensure!(
+                seen == self.navigation.opening_views.len(),
+                "PDF opening view disappeared during page assembly"
+            );
+        }
+        for page in &self.navigation.links {
             let mut seen = 0;
             graph.visit_page_links(
                 page_at(pages, page.output_page)?,
@@ -657,13 +729,13 @@ impl PageMetadata {
                     if let Some(target) = page.targets.get(&slot) {
                         ensure!(
                             target.annotation_identity == link_identity(&mut identity, annotation)?
-                                && target.coordinates
+                                && target.destination.coordinates
                                     == link_coordinates(&mut identity, destination)?,
                             "Internal page-link identity changed during assembly"
                         );
                         visit(
                             destination,
-                            page_reference(page_at(pages, target.output_target)?)?,
+                            page_reference(page_at(pages, target.destination.output_target)?)?,
                         )?;
                         seen += 1;
                     }
@@ -678,12 +750,12 @@ impl PageMetadata {
         Ok(())
     }
 
-    fn link_edits(
+    fn navigation_edits(
         &self,
         document: &Value,
         cancel: Option<&AtomicBool>,
     ) -> Result<Map<String, Value>> {
-        if self.replacements.is_empty() {
+        if self.navigation.is_empty() {
             return Ok(Map::new());
         }
         let pages = page_inventory(document)?
@@ -691,21 +763,21 @@ impl PageMetadata {
             .map(page_reference)
             .collect::<Result<HashSet<_>>>()?;
         let mut repairs = HashMap::new();
-        self.visit_replacement_links(document, cancel, |destination, expected| {
+        self.visit_replacement_destinations(document, cancel, |destination, expected| {
             let current = destination[0]
                 .as_str()
-                .context("Missing internal page-link target")?;
+                .context("Missing internal navigation target")?;
             if current != expected {
                 ensure!(
                     !pages.contains(current),
-                    "Internal page link points to a different retained page"
+                    "Internal navigation points to a different retained page"
                 );
                 let key = std::ptr::from_ref(destination);
                 ensure!(
                     repairs
                         .insert(key, expected)
                         .is_none_or(|other| other == expected),
-                    "Shared page link has conflicting replacements"
+                    "Shared navigation has conflicting replacements"
                 );
             }
             Ok(())
@@ -735,7 +807,7 @@ impl PageMetadata {
         }
         ensure!(
             repairs.is_empty(),
-            "Could not locate assembled page-link destination"
+            "Could not locate assembled navigation destination"
         );
         Ok(changes)
     }
@@ -750,7 +822,7 @@ impl PageMetadata {
             return Ok(None);
         }
         let document = inspect_metadata_cancellable(input, cancel)?;
-        let mut changes = self.link_edits(&document, cancel)?;
+        let mut changes = self.navigation_edits(&document, cancel)?;
         let expected_labels = self.restore_page_labels(&document, &mut changes, cancel)?;
         self.calculations.restore(&document, &mut changes, cancel)?;
         self.layers.restore(&document, &mut changes, cancel)?;
@@ -817,10 +889,10 @@ impl PageMetadata {
                 "Page-label replacement validation failed"
             );
         }
-        self.visit_replacement_links(document, cancel, |destination, expected| {
+        self.visit_replacement_destinations(document, cancel, |destination, expected| {
             ensure!(
                 destination[0].as_str() == Some(expected),
-                "Page-link replacement validation failed"
+                "Page navigation replacement validation failed"
             );
             Ok(())
         })
@@ -829,6 +901,16 @@ impl PageMetadata {
 
 fn page_labels(document: &Value, cancel: Option<&AtomicBool>) -> Result<Vec<PageLabel>> {
     let mut graph = Graph::new(document, cancel)?;
+    if preserve_catalog {
+        graph.visit_opening_views(|_, destination| {
+            ensure!(
+                destination[0].as_str().is_some_and(|page| pages.contains(page)),
+                "PDF opening view targets a page outside the output page tree"
+            );
+            Ok(())
+        })
+        .context("Page assembly cannot preserve the PDF opening view; originals and existing output preserved")?;
+    }
     page_inventory(document)?
         .iter()
         .enumerate()

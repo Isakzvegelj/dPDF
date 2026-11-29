@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Carry a PDF's opening view to the replacement page and preserve its zoom and position.
+
 - Keep the original visibility of PDF layers when inserting, replacing,
   extracting, reordering, or merging pages, and when adding visual marks.
 
