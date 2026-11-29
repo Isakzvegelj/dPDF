@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Provide public dPDF engineering contracts, regression verification and original portable PDF fixtures.
+
 - Exclude NASM preassembled regression golden files from the paired PDFium source
   candidate; retain assembly inputs/notices and record removed-file hashes.
 

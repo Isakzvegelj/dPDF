@@ -8,6 +8,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      engineering_only:
+        description: 'Run source and portable fixture contracts without an application build'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -63,8 +68,23 @@ jobs:
           python3 scripts/test-print-benchmark.py
           python3 scripts/test-rpm-publication.py
 
+      - name: Engineering policy and portable fixture contracts
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends qpdf poppler-utils
+          python3 scripts/ci/test_engineering.py
+          python3 scripts/ci/portable_fixtures.py generate "$RUNNER_TEMP/dpdf-portable-pdf-v1"
+          python3 scripts/ci/portable_fixtures.py verify "$RUNNER_TEMP/dpdf-portable-pdf-v1"
+      - name: Retain reproducible portable PDF fixtures
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: dpdf-portable-pdf-v1-${{ github.sha }}
+          path: ${{ runner.temp }}/dpdf-portable-pdf-v1/
+          if-no-files-found: error
+          retention-days: 30
+
   linux:
-    if: ${{ !github.event.repository.private }}
+    if: ${{ !github.event.repository.private && !inputs.engineering_only }}
     name: Linux build, tests and PDF regression suites
     runs-on: ubuntu-24.04
     timeout-minutes: 120
@@ -152,6 +172,25 @@ jobs:
             --ref "$SOURCE_REF" --binary target/release/dpdf \
             --pdfium "$RUNNER_TEMP/pdfium/lib/libpdfium.so" --qpdf "$(command -v qpdf)" \
             --output "$RUNNER_TEMP/linux-validation"
+      - name: Check out approved Linux evidence verifier
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: approved-verifier
+          persist-credentials: false
+      - name: Validate Linux evidence completeness
+        run: |
+          set -euo pipefail
+          candidate="$(git rev-parse HEAD)"
+          verifier=.
+          if [ -d approved-verifier ]; then verifier=approved-verifier; fi
+          if [ ! -f "$verifier/scripts/ci/engineering.py" ]; then
+            echo 'Trusted evidence verifier unavailable in the selected base.' >&2
+            exit 1
+          fi
+          python3 "$verifier/scripts/ci/engineering.py" evidence --source "$candidate" --lane linux \
+            --report "$RUNNER_TEMP/linux-validation/report.json" --output "$RUNNER_TEMP/linux-validation/engineering-evidence.json"
       # A failed native suite still needs its exact diagnostic executable.
       # runtime/validation.json retains FAIL; this never qualifies a release.
       - name: Retain source-bound Linux test runtime
@@ -195,7 +234,7 @@ jobs:
   windows:
     name: Windows hosted native checks
     # Push/tag Windows lanes and their published receipts stay in windows-validation.yml.
-    if: ${{ !github.event.repository.private && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') }}
+    if: ${{ !github.event.repository.private && !inputs.engineering_only && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') }}
     runs-on: windows-latest
     timeout-minutes: 90
     steps:
@@ -234,6 +273,28 @@ jobs:
           $ErrorActionPreference = 'Stop'
           Get-Content (Join-Path $env:VALIDATION_REPORT_DIR 'README.md') | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
           if ($code -ne 0) { throw "Windows validation failed ($code)" }
+      - name: Check out approved Windows evidence verifier
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: approved-verifier
+          persist-credentials: false
+      - name: Validate Windows evidence completeness
+        shell: powershell
+        env:
+          VALIDATION_REPORT_DIR: ${{ runner.temp }}/dpdf-validation-pr
+          VALIDATED_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = if (Test-Path 'approved-verifier') { 'approved-verifier' } else { 'harness' }
+          $verifier = Join-Path $root 'scripts/ci/engineering.py'
+          if (!(Test-Path $verifier)) {
+              throw 'Trusted evidence verifier unavailable in the selected base.'
+          }
+          $python = (Get-Command python.exe -CommandType Application | Select-Object -First 1).Source
+          & $python $verifier evidence --source $env:VALIDATED_COMMIT --lane windows-hosted --report (Join-Path $env:VALIDATION_REPORT_DIR 'report.json') --output (Join-Path $env:VALIDATION_REPORT_DIR 'engineering-evidence.json')
+          if ($LASTEXITCODE -ne 0) { throw 'Windows evidence did not satisfy the approved policy' }
       - name: Minimum supported Rust source checks
         if: ${{ !cancelled() }}
         shell: powershell

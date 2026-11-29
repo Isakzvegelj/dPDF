@@ -1,0 +1,542 @@
+{
+  "schema": 1,
+  "inventory": "docs/REQUIREMENTS_MATRIX.md",
+  "groups": [
+    {
+      "id": "reader.open",
+      "requirements": [
+        "R-READ-1",
+        "R-READ-3",
+        "R-READ-7",
+        "R-READ-8",
+        "R-READ-9"
+      ],
+      "expected": "Open valid inputs, retain per-tab state, and navigate to the correct page by thumbnail, bookmark or page field.",
+      "platforms": [
+        "Fedora",
+        "Windows"
+      ],
+      "verification": {
+        "linux": [
+          "reader",
+          "tabs-1",
+          "tabs-1-5",
+          "tabs-2"
+        ],
+        "windows-hosted": [
+          "reader"
+        ],
+        "windows-desktop": [
+          "reader",
+          "document-tabs-1",
+          "document-tabs-1-5",
+          "document-tabs-2"
+        ]
+      },
+      "acceptance": "Hosted reader evidence exists. Candidate operator checks are pending.",
+      "limitations": "Hosted Windows service cannot exercise real tab or desktop interactions."
+    },
+    {
+      "id": "reader.text",
+      "requirements": [
+        "R-READ-10",
+        "R-READ-13"
+      ],
+      "expected": "Search matches selectable document text. Clipboard copy follows the active tab and respects text-field focus.",
+      "platforms": [
+        "Fedora",
+        "Windows"
+      ],
+      "verification": {
+        "linux": [
+          "reader",
+          "clipboard-placement-1",
+          "clipboard-placement-1-5",
+          "clipboard-placement-2"
+        ],
+        "windows-hosted": [
+          "reader"
+        ],
+        "windows-desktop": [
+          "reader",
+          "clipboard-placement-1",
+          "clipboard-placement-1-5",
+          "clipboard-placement-2"
+        ]
+      },
+      "acceptance": "Synthetic/hosted evidence exists.",
+      "limitations": "Native desktop clipboard and scale acceptance are distinct."
+    },
+    {
+      "id": "reader.geometry",
+      "requirements": [
+        "R-READ-4",
+        "R-READ-5",
+        "R-READ-6",
+        "R-READ-11",
+        "R-SIG-5"
+      ],
+      "expected": "Preserve page geometry, physical dimensions and viewport anchors across layouts, rotation and zoom. Honor crop and user units with bounded raster work.",
+      "platforms": [
+        "Fedora",
+        "Windows"
+      ],
+      "verification": {
+        "linux": [
+          "geometry",
+          "page-units",
+          "render-tiles",
+          "viewport-1",
+          "viewport-1-5",
+          "viewport-2",
+          "physical-reader-1",
+          "physical-reader-1-5",
+          "physical-reader-2",
+          "raster-ui-1",
+          "raster-ui-1-5",
+          "raster-ui-2"
+        ],
+        "windows-hosted": [
+          "geometry",
+          "page-units",
+          "render-tiles"
+        ],
+        "windows-desktop": [
+          "geometry",
+          "page-units",
+          "render-tiles",
+          "viewport-1",
+          "viewport-1-5",
+          "viewport-2",
+          "physical-reader-1",
+          "physical-reader-1-5",
+          "physical-reader-2",
+          "raster-ui-1",
+          "raster-ui-1-5",
+          "raster-ui-2"
+        ]
+      },
+      "acceptance": "Generated geometry, tile and desktop checks exist.",
+      "limitations": "Real mixed-DPI devices and physical scale need operator evidence."
+    },
+    {
+      "id": "document.integrity",
+      "requirements": [
+        "R-INT-1",
+        "R-INT-2",
+        "R-INT-4",
+        "R-INT-5"
+      ],
+      "expected": "View-only Save As reproduces the input bytes. Refuse source aliases and preserve the original and existing output after failures.",
+      "platforms": [
+        "Fedora",
+        "Windows"
+      ],
+      "verification": {
+        "linux": [
+          "aliases",
+          "reader",
+          "pages"
+        ],
+        "windows-hosted": [
+          "aliases",
+          "reader",
+          "pages"
+        ],
+        "windows-desktop": [
+          "aliases",
+          "reader",
+          "pages"
+        ]
+      },
+      "acceptance": "Generated source and alias checks exist.",
+      "limitations": "Views and edited exports use separate save paths."
+    },
+    {
+      "id": "document.assembly",
+      "requirements": [
+        "R-PLAT-4",
+        "R-PAGE-1",
+        "R-PAGE-2",
+        "R-PAGE-3",
+        "R-PAGE-4",
+        "R-PAGE-5",
+        "R-PAGE-6",
+        "R-PAGE-7",
+        "R-PAGE-8"
+      ],
+      "expected": "Apply the requested page order and transformations to a separate copy, preserving unaffected page content and compatible metadata.",
+      "platforms": [
+        "Fedora",
+        "Windows"
+      ],
+      "verification": {
+        "linux": [
+          "pages",
+          "page-units",
+          "poppler"
+        ],
+        "windows-hosted": [
+          "pages",
+          "page-units"
+        ],
+        "windows-desktop": [
+          "pages",
+          "page-units"
+        ]
+      },
+      "acceptance": "Generated page and output checks exist. Scenario B needs independent viewer acceptance.",
+      "limitations": "Unsupported metadata combinations can be refused."
+    },
+    {
+      "id": "document.marks-review",
+      "requirements": [
+        "R-SIG-1",
+        "R-SIG-2",
+        "R-SIG-3",
+        "R-SIG-4",
+        "R-SIG-6",
+        "R-SIG-7",
+        "R-REM-1",
+        "R-REM-2",
+        "R-REM-3",
+        "R-REM-4",
+        "R-REM-5",
+        "R-REM-6"
+      ],
+      "expected": "Editable visual marks retain intended size. Review annotations and filters export independently of marks and preserve unrelated annotations.",
+      "platforms": [
+        "Fedora",
+        "Windows"
+      ],
+      "verification": {
+        "linux": [
+          "marks",
+          "overlays",
+          "review",
+          "review-ui",
+          "clipboard-image-1",
+          "clipboard-image-1-5",
+          "clipboard-image-2"
+        ],
+        "windows-hosted": [
+          "marks",
+          "overlays",
+          "review"
+        ],
+        "windows-desktop": [
+          "marks",
+          "overlays",
+          "review",
+          "review-ui",
+          "clipboard-image-1",
+          "clipboard-image-1-5",
+          "clipboard-image-2"
+        ]
+      },
+      "acceptance": "Generated export and desktop evidence exists. Scenarios C and E remain gated.",
+      "limitations": "Visual marks are editable PDF graphics. Physical ruler and native clipboard acceptance remain separate."
+    },
+    {
+      "id": "document.secure-region",
+      "requirements": [
+        "R-SSB-1",
+        "R-SSB-2",
+        "R-SSB-3",
+        "R-SSB-4",
+        "R-SSB-5",
+        "R-SSB-6",
+        "R-SSB-7",
+        "R-SSB-8"
+      ],
+      "expected": "Keep production secure baking disabled until true content removal and outside preservation pass independent review.",
+      "platforms": [
+        "Fedora",
+        "Windows"
+      ],
+      "verification": {
+        "linux": [
+          "block-probe",
+          "poppler"
+        ],
+        "windows-hosted": [
+          "block-probe"
+        ],
+        "windows-desktop": [
+          "block-probe"
+        ]
+      },
+      "acceptance": "Diagnostic prototype only.",
+      "limitations": "Probe output does not qualify arbitrary documents, redaction or digital signing."
+    },
+    {
+      "id": "document.protected-recovery",
+      "requirements": [
+        "R-INT-2",
+        "R-INT-3",
+        "R-INT-4"
+      ],
+      "expected": "Reject malformed or unsupported inputs clearly, protect passwords and original bytes, and recover compatible unsaved snapshots independently of the original path.",
+      "platforms": [
+        "Fedora",
+        "Windows"
+      ],
+      "verification": {
+        "linux": [
+          "passwords",
+          "recovery",
+          "engine-paths",
+          "helper-responsiveness"
+        ],
+        "windows-hosted": [
+          "engine-paths",
+          "reader"
+        ],
+        "windows-desktop": [
+          "passwords",
+          "recovery",
+          "engine-paths"
+        ]
+      },
+      "acceptance": "Generated and private Fedora evidence exists.",
+      "limitations": "Windows service checks do not qualify password dialog or desktop recovery."
+    },
+    {
+      "id": "print.native",
+      "requirements": [
+        "R-PRN-1",
+        "R-PRN-2",
+        "R-PRN-3",
+        "R-PRN-4",
+        "R-PRN-5",
+        "R-PRN-6"
+      ],
+      "expected": "Use the native print flow. Honor selected pages and scale, preserve source aliases, and submit at most one job for each confirmation.",
+      "platforms": [
+        "Fedora",
+        "Windows"
+      ],
+      "verification": {
+        "linux": [
+          "native-print"
+        ],
+        "windows-hosted": [
+          "unit-tests"
+        ],
+        "windows-desktop": [
+          "windows-print"
+        ]
+      },
+      "acceptance": "Controlled file and virtual print checks exist.",
+      "limitations": "Windows and Fedora physical queue, output scale and sheet checks remain pending."
+    },
+    {
+      "id": "desktop.integration",
+      "requirements": [
+        "R-PLAT-6",
+        "R-READ-2"
+      ],
+      "expected": "Accept supported file-manager drops and Open With registrations, including Unicode paths. Preserve the default PDF handler.",
+      "platforms": [
+        "Fedora",
+        "Windows"
+      ],
+      "verification": {
+        "linux": [
+          "desktop-entry",
+          "file-drop"
+        ],
+        "windows-hosted": [
+          "user-registration",
+          "staged-reader"
+        ],
+        "windows-desktop": [
+          "user-registration",
+          "native-file-drop-1",
+          "native-file-drop-1-5",
+          "native-file-drop-2"
+        ]
+      },
+      "acceptance": "Generated registration and controlled drop checks exist.",
+      "limitations": "Real file-manager and operator acceptance remain separate."
+    },
+    {
+      "id": "reader.performance",
+      "requirements": [
+        "R-PERF-1",
+        "R-PERF-2",
+        "R-PERF-3",
+        "R-PERF-4"
+      ],
+      "expected": "Initial page, viewport and navigation remain usable on qualified workloads within measured time and memory bounds.",
+      "platforms": [
+        "Fedora",
+        "Windows"
+      ],
+      "verification": {
+        "linux": [
+          "geometry",
+          "render-tiles"
+        ],
+        "windows-hosted": [
+          "geometry",
+          "render-tiles"
+        ],
+        "windows-desktop": [
+          "geometry",
+          "render-tiles"
+        ]
+      },
+      "acceptance": "Generated bounds checked. Promotion requires comparable performance evidence.",
+      "limitations": "Ordinary hosted geometry checks do not prove performance on real machines."
+    },
+    {
+      "id": "distribution.packages",
+      "requirements": [
+        "R-PLAT-1",
+        "R-PLAT-3",
+        "R-PLAT-7"
+      ],
+      "expected": "Package the tested source for supported platforms, keep runtime discovery working, preserve user data and verify rollback or removal.",
+      "platforms": [
+        "Fedora",
+        "Windows"
+      ],
+      "verification": {
+        "linux": [
+          "desktop-entry",
+          "engine-paths"
+        ],
+        "windows-hosted": [
+          "staged-reader",
+          "user-registration"
+        ],
+        "windows-desktop": [
+          "staged-reader",
+          "user-registration"
+        ]
+      },
+      "acceptance": "Hosted runtime and existing package evidence remain source-specific.",
+      "limitations": "Final DNF and MSI upgrades, removal, rollback and native acceptance require separate receipts."
+    }
+  ],
+  "lane_required": {
+    "linux": [
+      "about",
+      "aliases",
+      "block-probe",
+      "clipboard-image-1",
+      "clipboard-image-1-5",
+      "clipboard-image-2",
+      "clipboard-placement-1",
+      "clipboard-placement-1-5",
+      "clipboard-placement-2",
+      "desktop-entry",
+      "engine-paths",
+      "file-drop",
+      "geometry",
+      "helper-responsiveness",
+      "marks",
+      "native-print",
+      "overlays",
+      "page-units",
+      "pages",
+      "passwords",
+      "physical-reader-1",
+      "physical-reader-1-5",
+      "physical-reader-2",
+      "poppler",
+      "raster-ui-1",
+      "raster-ui-1-5",
+      "raster-ui-2",
+      "reader",
+      "recovery",
+      "render-tiles",
+      "review",
+      "review-ui",
+      "tabs-1",
+      "tabs-1-5",
+      "tabs-2",
+      "viewport-1",
+      "viewport-1-5",
+      "viewport-2"
+    ],
+    "windows-hosted": [
+      "aliases",
+      "block-probe",
+      "build",
+      "ci-contract",
+      "clippy",
+      "engine-paths",
+      "format",
+      "geometry",
+      "mark-metadata-contention",
+      "marks",
+      "overlays",
+      "page-units",
+      "pages",
+      "powershell-syntax",
+      "reader",
+      "render-tiles",
+      "review",
+      "staged-reader",
+      "unit-tests",
+      "user-registration"
+    ],
+    "windows-desktop": [
+      "about",
+      "aliases",
+      "block-probe",
+      "build",
+      "ci-contract",
+      "clipboard-image-1",
+      "clipboard-image-1-5",
+      "clipboard-image-2",
+      "clipboard-placement-1",
+      "clipboard-placement-1-5",
+      "clipboard-placement-2",
+      "clippy",
+      "document-tabs-1",
+      "document-tabs-1-5",
+      "document-tabs-2",
+      "engine-paths",
+      "format",
+      "geometry",
+      "mark-metadata-contention",
+      "marks",
+      "native-file-drop-1",
+      "native-file-drop-1-5",
+      "native-file-drop-2",
+      "overlays",
+      "page-units",
+      "pages",
+      "passwords",
+      "physical-reader-1",
+      "physical-reader-1-5",
+      "physical-reader-2",
+      "powershell-syntax",
+      "raster-ui-1",
+      "raster-ui-1-5",
+      "raster-ui-2",
+      "reader",
+      "recovery",
+      "render-tiles",
+      "review",
+      "review-ui",
+      "staged-reader",
+      "unit-tests",
+      "user-registration",
+      "viewport-1",
+      "viewport-1-5",
+      "viewport-2",
+      "windows-print"
+    ]
+  },
+  "baseline_evidence": {
+    "hosted_source": "714c12769a96d68a99e0d1f7641a4731fba8b645",
+    "hosted_run": "https://github.com/w3fans/dPDF/actions/runs/46314532747",
+    "windows_desktop_source": "6c990229c43e24dc74013c87e3e3313d596beeb1",
+    "windows_desktop_run": "https://github.com/w3fans/dPDF/actions/runs/46215758617",
+    "approval": "Initial automated evidence inventory. Independent review of policy and device or owner acceptance remain separate."
+  }
+}

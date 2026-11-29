@@ -75,7 +75,7 @@ class PolicyTests(unittest.TestCase):
 
     def test_agent_and_private_files_are_refused(self):
         files = {'CHANGELOG.md': self.entry(), '.claude/settings.json': '{}', 'docs/AGENTS.md': 'x',
-                 'CLAUDE.md': 'x', 'tools/.cursor/rules': 'x', 'ops/project.env': 'X=1',
+                 'tools/CLAUDE.md': 'x', 'tools/.cursor/rules': 'x', 'ops/project.env': 'X=1',
                  'data/recovery/draft.json': '{}', 'contract.dpdf': 'x', 'keys/signing.pem': 'x',
                  'marks/asset-1234/original.png': 'x'}
         problems = self.problems(files)
@@ -86,6 +86,7 @@ class PolicyTests(unittest.TestCase):
     def test_neutral_names_are_not_false_positives(self):
         files = {'CHANGELOG.md': self.entry(), 'docs/validation/asset-lock-baseline.json': '{}',
                  'src/recovery.rs': '// recovery module\n', '.github/workflows/ci.yml': 'on: push\n',
+                 'AGENTS.md': '# Public contribution policy\n', 'CLAUDE.md': 'See AGENTS.md.\n',
                  '.cargo/config.toml': '[build]\n'}
         self.assertEqual(self.problems(files), [])
 

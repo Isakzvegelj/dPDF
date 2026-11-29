@@ -1,0 +1,111 @@
+{
+  "schema": 1,
+  "baseline": "2976f3c2bea055ae769af3f86d745e14445f1656",
+  "protected_prefixes": [
+    "engineering/",
+    ".github/",
+    "scripts/",
+    "packaging/",
+    ".cargo/",
+    "third_party/",
+    "docs/releases/",
+    "docs/validation/",
+    "docs/planning/"
+  ],
+  "protected_files": [
+    "AGENTS.md",
+    "CLAUDE.md",
+    "CONTRIBUTING.md",
+    "Cargo.toml",
+    "Cargo.lock",
+    "release.json",
+    "release.sh",
+    "build",
+    "build.sh",
+    "build.ps1",
+    "build.rs",
+    "src/test_fixtures.rs",
+    "docs/ARCHITECTURE.md",
+    "docs/PRODUCT_SPEC.md",
+    "docs/REQUIREMENTS_MATRIX.md",
+    "docs/TESTING.md",
+    "docs/MILESTONES.md",
+    "docs/DEVELOPMENT_WORKFLOW.md"
+  ],
+  "protected_path_patterns": [
+    "^src/app/[^/]*smoke\\.rs$"
+  ],
+  "permitted_new_test_pattern": "^scripts/(?:check|test)-[a-z0-9][a-z0-9-]*\\.py$",
+  "public_document_private_pattern": "(?:/(?:home|var/tmp)/[^\\s,)]{2,}|(?:\\.agents|\\.codex|\\.ssh|\\.aws)/[^\\s,)]{2,}|-----BEGIN [^\\r\\n]{0,30}PRIVATE KEY-----|\\b(?:ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[A-Z0-9]{16})\\b)",
+  "architecture": [
+    {
+      "name": "native bindings",
+      "scope": "src/",
+      "pattern": "\\b(?:windows_sys|windows_core|std::os::windows|libloading)\\b",
+      "maximum_by_path": {
+        "src/helper_process_windows.rs": 3,
+        "src/native_print.rs": 1,
+        "src/platform.rs": 1,
+        "src/windows_print.rs": 2
+      }
+    },
+    {
+      "name": "child process",
+      "scope": "src/",
+      "pattern": "\\b(?:Command\\s*::\\s*new|std::process::Command|process::Command)\\b",
+      "maximum_by_path": {
+        "src/assembly.rs": 6,
+        "src/encrypted.rs": 3,
+        "src/native_print/direct_pdf.rs": 3,
+        "src/page_bookmarks.rs": 2,
+        "src/pdf_units.rs": 2,
+        "src/review.rs": 7,
+        "src/test_fixtures.rs": 1
+      },
+      "permitted_paths": [
+        "src/platform.rs",
+        "src/helper_process.rs",
+        "src/helper_process_windows.rs"
+      ]
+    },
+    {
+      "name": "shell adapter",
+      "scope": "src/",
+      "pattern": "\\bCommand\\s*::\\s*new\\s*\\(\\s*\"(?:sh|bash|/bin/sh|/bin/bash|cmd(?:\\.exe)?|powershell(?:\\.exe)?|pwsh(?:\\.exe)?)\"",
+      "maximum_by_path": {
+        "src/helper_process.rs": 12,
+        "src/platform.rs": 8,
+        "src/review.rs": 3,
+        "src/test_fixtures.rs": 1
+      }
+    },
+    {
+      "name": "direct network connections",
+      "scope": "src/",
+      "pattern": "\\b(?:TcpStream|TcpListener|UdpSocket|reqwest|ureq|hyper)\\b",
+      "maximum_by_path": {}
+    },
+    {
+      "name": "geometry or cache depending on UI, native OS or PDF engine",
+      "paths": [
+        "src/document.rs",
+        "src/cache.rs"
+      ],
+      "pattern": "\\b(?:slint|winit|pdfium_render|windows_sys|libloading|crate::platform)\\b",
+      "maximum_by_path": {}
+    }
+  ],
+  "independent_policy_reviewers": [
+    "w3fans"
+  ],
+  "performance": {
+    "minimum_samples": 5,
+    "basis": "10 percent paired-median investigation guard from T05. Capture uses existing warm reader benchmark.",
+    "metrics": {
+      "reader_process_ms": 0.1,
+      "first_page_ready_ms": 0.1,
+      "first_render_ms": 0.1,
+      "cache_bytes": 0.1
+    }
+  }
+}

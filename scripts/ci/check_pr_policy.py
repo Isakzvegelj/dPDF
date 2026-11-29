@@ -11,7 +11,9 @@ import os
 import subprocess
 import tomllib
 
-# Agent-specific folders and instruction files are never repository content.
+# Private agent folders and instruction files stay out of Git. Only these exact
+# public root guides may document shared engineering requirements.
+PUBLIC_AGENT_GUIDES = {"AGENTS.md", "CLAUDE.md"}
 AGENT_DIRECTORIES = {'.agents', '.claude', '.codex', '.kimi', '.cursor', '.windsurf', '.aider'}
 AGENT_FILES = {'agents.md', 'claude.md', 'kimi.md', 'codex.md', 'gemini.md', '.cursorrules',
                '.windsurfrules', '.aider.conf.yml'}
@@ -41,7 +43,7 @@ def path_problems(paths):
     for path in paths:
         parts = path.split('/')
         name = parts[-1]
-        if any(part.lower() in AGENT_DIRECTORIES for part in parts[:-1]) or name.lower() in AGENT_FILES:
+        if any(part.lower() in AGENT_DIRECTORIES for part in parts[:-1]) or (name.lower() in AGENT_FILES and path not in PUBLIC_AGENT_GUIDES):
             problems.append(f'{path}: agent-specific files are not repository content')
         elif path in PRIVATE_PATHS or any(PRIVATE_DIRECTORY.match(part) for part in parts[:-1]) \
                 or PRIVATE_FILE.search(name):

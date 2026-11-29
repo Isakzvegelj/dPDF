@@ -1,0 +1,72 @@
+name: Trusted engineering policy
+
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: read
+  statuses: write
+
+jobs:
+  trusted-policy:
+    name: Evaluate candidate with base policy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out trusted base only
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Read candidate Git objects and existing reviews
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ && "$BASE" =~ ^[0-9a-f]{40}$ && "$HEAD" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$BASE"
+          # Fetch only. All script execution and imports stay on the trusted checkout.
+          git fetch --no-tags origin "refs/pull/$PR_NUMBER/head"
+          test "$(git rev-parse FETCH_HEAD)" = "$HEAD"
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/reviews" > "$RUNNER_TEMP/reviews.json"
+          python3 - "$GITHUB_EVENT_PATH" "$RUNNER_TEMP/reviews.json" "$RUNNER_TEMP/engineering-review.json" <<'PY'
+          import json
+          from pathlib import Path
+          import sys
+          event, pages = (json.loads(Path(name).read_text()) for name in sys.argv[1:3])
+          data = {"author": event["pull_request"]["user"]["login"],
+                  "reviews": [review for page in pages for review in page]}
+          Path(sys.argv[3]).write_text(json.dumps(data))
+          PY
+          if env -u GITHUB_ACTIONS python3 scripts/ci/check_pr_policy.py --base "$BASE" --head "$HEAD" \
+              > "$RUNNER_TEMP/repository-policy.txt" &&
+             python3 scripts/ci/engineering.py source --base "$BASE" --head "$HEAD" \
+              --review-event "$RUNNER_TEMP/engineering-review.json" \
+              --output "$RUNNER_TEMP/engineering-source.json"; then
+            state=success
+            message='Candidate source passed trusted engineering policy'
+          else
+            state=failure
+            message='Candidate source failed trusted engineering policy'
+          fi
+          # A newer synchronization event owns any later head.
+          test "$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq .head.sha)" = "$HEAD"
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$HEAD" -f state="$state" \
+            -f context='dPDF / trusted source policy' -f description="$message" \
+            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >/dev/null
+          test "$state" = success
+      - name: Retain source policy report
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: engineering-source-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/engineering-source.json
+          if-no-files-found: ignore
+          retention-days: 30

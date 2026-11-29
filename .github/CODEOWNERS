@@ -1,0 +1,23 @@
+# Protected policy, product contracts and verification. Ordering follows GitHub CODEOWNERS rules.
+/AGENTS.md @w3fans
+/CLAUDE.md @w3fans
+/CONTRIBUTING.md @w3fans
+/engineering/ @w3fans
+/.github/ @w3fans
+/docs/PRODUCT_SPEC.md @w3fans
+/docs/REQUIREMENTS_MATRIX.md @w3fans
+/docs/MILESTONES.md @w3fans
+/docs/TESTING.md @w3fans
+/scripts/ @w3fans
+/packaging/ @w3fans
+/Cargo.toml @w3fans
+/Cargo.lock @w3fans
+/.cargo/ @w3fans
+/third_party/ @w3fans
+/release.sh @w3fans
+/release.json @w3fans
+/build @w3fans
+/build.sh @w3fans
+/build.ps1 @w3fans
+/src/app/*smoke.rs @w3fans
+/src/test_fixtures.rs @w3fans
