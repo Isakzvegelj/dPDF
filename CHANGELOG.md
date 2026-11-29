@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep the original page label when replacing a page with a PDF or scan.
+
 - Keep bookmarks and retained internal links pointing to the replacement page
   when exporting an edited copy, including compressed navigation objects,
   named destinations and GoTo actions.

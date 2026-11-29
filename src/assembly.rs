@@ -618,7 +618,7 @@ fn export_plan_inner(
     if !bookmarks.is_empty()
         || metadata
             .as_ref()
-            .is_some_and(|pdf| pdf.has_replacement_links())
+            .is_some_and(|pdf| pdf.has_replacement_navigation())
     {
         // qpdf can leave a JSON update unapplied to an object in an object
         // stream. Expand those objects in the intermediate file before
@@ -632,9 +632,10 @@ fn export_plan_inner(
         cancel,
     )?;
     crate::page_bookmarks::restore(&bookmarks, &temporary, scratch.path(), cancel)?;
-    if let Some(metadata) = &metadata {
-        metadata.restore_links(&temporary, scratch.path(), cancel)?;
-    }
+    let expected_labels = match &metadata {
+        Some(metadata) => metadata.restore_navigation(&temporary, scratch.path(), cancel)?,
+        None => None,
+    };
     run_qpdf_cancellable(
         Command::new(&executable)
             .arg("--check")
@@ -647,7 +648,13 @@ fn export_plan_inner(
     }
     if let Some(metadata) = metadata {
         let assembled = inspect_metadata_cancellable(&temporary, cancel)?;
-        metadata.validate(&assembled, &plan, preserve_catalog, cancel)?;
+        metadata.validate(
+            &assembled,
+            &plan,
+            preserve_catalog,
+            expected_labels.as_deref(),
+            cancel,
+        )?;
     }
     // Flush with write access (required by Windows), then close before atomic rename.
     std::fs::OpenOptions::new()
