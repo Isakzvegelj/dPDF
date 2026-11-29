@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Record current Linux reader checks through the native Wayland input and file
+  portal paths, with byte-preserving Save As and paired reader measurements.
+
 - Record review annotation round trips in Papers and Firefox and the isolated
   Fedora 45 preview RPM upgrade and removal.
 
