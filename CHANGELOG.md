@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Show a selection prompt in the mark library until an asset is loaded.
+
 - Preserve primary catalog associated files and refuse page edits that would
   discard them.
 

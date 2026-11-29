@@ -5,7 +5,9 @@ use crate::{
 };
 use anyhow::{Context, Result, bail};
 use image::RgbaImage;
-use slint::{ComponentHandle, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel};
+use slint::{
+    ComponentHandle, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel,
+};
 use std::{
     cell::RefCell,
     path::PathBuf,
@@ -113,13 +115,31 @@ impl State {
         self.job(ui, move || Ok(Reply::Library(marks::scan(&root)?)));
     }
 
+    fn selected_library_row(&self) -> i32 {
+        self.asset
+            .as_ref()
+            .and_then(|loaded| self.assets.iter().position(|asset| asset.id == loaded.id))
+            .map_or(0, |index| index as i32 + 1)
+    }
+
     fn names(&self, ui: &MarkStudioWindow) {
         ui.set_assets(ModelRc::new(VecModel::from(
-            self.assets
-                .iter()
-                .map(|a| a.name.as_str().into())
+            std::iter::once(SharedString::from("Choose a saved mark"))
+                .chain(self.assets.iter().map(|asset| asset.name.as_str().into()))
                 .collect::<Vec<_>>(),
         )));
+        ui.set_selected_asset(self.selected_library_row());
+    }
+
+    fn choose_asset(&mut self, ui: &MarkStudioWindow, row: i32) {
+        if row > 0
+            && let Some(asset) = self.assets.get((row - 1) as usize).cloned()
+        {
+            let path = self.root.join(&asset.id).join("original");
+            self.open(ui, path, Some(asset));
+        } else {
+            ui.set_selected_asset(self.selected_library_row());
+        }
     }
 
     fn open(&mut self, ui: &MarkStudioWindow, path: PathBuf, asset: Option<Asset>) {
@@ -504,6 +524,7 @@ impl State {
                         ui.set_aspect_locked(asset.as_ref().is_none_or(|a| a.aspect_locked));
                         self.source = Some(source);
                         self.asset = asset;
+                        ui.set_selected_asset(self.selected_library_row());
                         self.reset_crop(ui);
                         if let Some(crop) = settings.crop {
                             ui.set_crop_x(crop.x.to_string().into());
@@ -545,17 +566,14 @@ impl State {
                         self.assets.retain(|a| a.id != asset.id);
                         self.assets.push(asset.clone());
                         self.assets.sort_by_key(|a| a.name.to_lowercase());
-                        self.names(ui);
-                        ui.set_selected_asset(
-                            self.assets
-                                .iter()
-                                .position(|a| a.id == asset.id)
-                                .unwrap_or(0) as i32,
-                        );
                         ui.set_status(format!("Saved {} to the local library", asset.name).into());
                         self.asset = Some(asset);
+                        self.names(ui);
                     }
-                    Err(message) => ui.set_status(message.into()),
+                    Err(message) => {
+                        ui.set_selected_asset(self.selected_library_row());
+                        ui.set_status(message.into());
+                    }
                 }
             }
         }
@@ -669,10 +687,7 @@ impl StudioSession {
             state.paste(&window);
         });
         callback!(on_choose_asset, |state, window, index| {
-            if let Some(asset) = state.assets.get(index.max(0) as usize).cloned() {
-                let path = state.root.join(&asset.id).join("original");
-                state.open(&window, path, Some(asset));
-            }
+            state.choose_asset(&window, index);
         });
         callback!(on_refresh_library, |state, window| {
             state.refresh(&window);
@@ -767,7 +782,7 @@ impl State {
         ui.set_has_source(false);
         ui.set_can_save(false);
         ui.set_saved_item(false);
-        ui.set_selected_asset(-1);
+        ui.set_selected_asset(0);
         ui.set_asset_name("".into());
         ui.set_notes("".into());
         ui.set_source_label("".into());
@@ -854,9 +869,24 @@ pub fn smoke(fixture: PathBuf) -> Result<()> {
                     let asset=state.asset.as_ref().expect("saved size").clone();
                     let saved=marks::load(&root,&asset.id)?;
                     if (saved.preferred_width_mm/saved.preferred_height_mm/(saved.pixels.0 as f32/saved.pixels.1 as f32)-1.0).abs()>0.01 { bail!("Preferred size lost its aspect lock"); }
+                    if ui.get_selected_asset() != 1
+                        || ui.get_assets().row_data(1).as_deref() != Some(asset.name.as_str())
+                    {
+                        bail!("Saved mark did not select its library row");
+                    }
                     if let Some(path)=std::env::var_os("DPDF_SMOKE_MARKS_SNAPSHOT") { crate::snapshot::write(ui.window(),&PathBuf::from(path))?; }
                     state.clear(&ui); state.closed=false; state.refresh_needed=false;
-                    state.open(&ui,root.join(&asset.id).join("original"),Some(asset)); phase=6;
+                    if ui.get_selected_asset() != 0
+                        || ui.get_assets().row_data(0).as_deref() != Some("Choose a saved mark")
+                    {
+                        bail!("Closed studio showed an asset that was no longer loaded");
+                    }
+                    state.choose_asset(&ui, 0);
+                    if state.in_flight {
+                        bail!("The library prompt started loading an asset");
+                    }
+                    state.choose_asset(&ui, 1);
+                    phase = 6;
                 }
                 6 if ui.get_can_save() && ui.get_width_mm().as_str()=="72" => {
                     println!("studio smoke: preferred millimetres and aspect lock survived library reopen");
