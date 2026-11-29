@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Generated retained-link and catalog-attachment refusals; not general PDF compatibility acceptance."""
 import argparse
+import hashlib
 import importlib.util
 import os
 from pathlib import Path
@@ -26,7 +27,8 @@ def main():
     sample = module('sample', 'make-sample.py')
     refused = {('named-link', 'replace'), ('named-link', 'merge'), ('named-link', 'extract'),
                ('direct-link', 'replace'), ('direct-link', 'extract'),
-               ('attachment', 'merge'), ('attachment', 'extract')}
+               ('attachment', 'merge'), ('attachment', 'extract'),
+               ('associated-file', 'merge'), ('associated-file', 'extract')}
     roman, decimal = {'/S': '/r', '/St': 1}, {'/S': '/D', '/St': 10}
     retained_labels = {'replace': [(0, roman)], 'insert': [(0, roman), (2, decimal)],
                        'merge': [(1, roman), (2, decimal)], 'extract': [(0, roman)],
@@ -38,7 +40,7 @@ def main():
         clean_hash = corpus.digest(clean)
         env = dict(os.environ, DPDF_PDFIUM_LIBRARY=pdfium, DPDF_QPDF_BINARY=qpdf,
                    DPDF_DATA_DIR=str(root / 'data'), DPDF_CONFIG_DIR=str(root / 'config'))
-        for kind in ('named-link', 'direct-link', 'annotation', 'labels', 'form', 'attachment', 'xfa'):
+        for kind in ('named-link', 'direct-link', 'annotation', 'labels', 'form', 'attachment', 'associated-file', 'xfa'):
             path = root / (kind + '.pdf')
             path.write_bytes(corpus.fixture(sample, kind))
             source_hash = corpus.digest(path)
@@ -89,7 +91,24 @@ def main():
                     assert metadata['attachments'] == ['fixture.txt']
                     payload = subprocess.check_output([qpdf, '--show-attachment=fixture.txt', str(destination)], timeout=30)
                     assert payload == b'hello', 'Attachment content changed'
+                if kind == 'associated-file':
+                    assert not metadata['attachments']
+                    assert metadata['associated_files'] == [{
+                        'filename': 'u:fixture.dat', 'relationship': '/Data',
+                        'sha256': hashlib.sha256(b'hello\x00\xff').hexdigest(),
+                    }]
                 print(f'PASS: generated {kind}/{operation} supported path preserves checked metadata', flush=True)
+
+        associated = root / 'associated-file.pdf'
+        sentinel = root / 'existing-output.pdf'
+        sentinel.write_bytes(sample.make_pdf(1))
+        before = {path: corpus.digest(path) for path in (clean, associated, sentinel)}
+        for operation in ('replace', 'insert'):
+            result = subprocess.run([binary, '--assemble', operation, str(clean), str(sentinel), '1', '1',
+                                     str(associated)], env=env, capture_output=True, timeout=90)
+            assert result.returncode != 0 and b'associated files' in result.stderr, result.stderr
+            assert all(corpus.digest(path) == digest for path, digest in before.items())
+            print(f'PASS: secondary catalog associated file refuses {operation} and preserves existing output', flush=True)
 
         primary, secondary, destination = (root / name for name in ('primary-names.pdf', 'secondary-names.pdf', 'target.pdf'))
         primary.write_bytes(corpus.fixture(sample, 'named-link'))

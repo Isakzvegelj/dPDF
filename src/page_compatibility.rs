@@ -2,21 +2,43 @@
 //! complete metadata-preservation proof. All inspection remains byte-only.
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
-use std::{collections::HashSet, path::PathBuf, sync::atomic::AtomicBool};
+use std::{
+    collections::{BTreeMap, HashSet},
+    path::PathBuf,
+    sync::atomic::AtomicBool,
+};
 
 use crate::{
     assembly::inspect_metadata_cancellable,
     pages::{PagePlan, SourcePage},
 };
 
+#[derive(Default, PartialEq, Eq)]
+pub(crate) struct CatalogAttachments {
+    names: HashSet<String>,
+    associated: Vec<AssociatedFile>,
+}
+
+impl CatalogAttachments {
+    fn is_empty(&self) -> bool {
+        self.names.is_empty() && self.associated.is_empty()
+    }
+}
+
+#[derive(PartialEq, Eq)]
+struct AssociatedFile {
+    attributes: BTreeMap<&'static str, String>,
+    embedded_types: BTreeMap<String, Value>,
+}
+
 pub(crate) fn inspect_sources(
     paths: &[PathBuf],
     plan: &PagePlan,
     preserve_catalog: bool,
     cancel: Option<&AtomicBool>,
-) -> Result<HashSet<String>> {
+) -> Result<CatalogAttachments> {
     let used_sources: HashSet<_> = plan.pages().iter().map(|page| page.source).collect();
-    let mut retained = HashSet::new();
+    let mut retained = CatalogAttachments::default();
     for (index, path) in paths.iter().enumerate() {
         crate::background_jobs::check_cancelled(cancel)?;
         if index != 0 && !used_sources.contains(&index) {
@@ -24,13 +46,13 @@ pub(crate) fn inspect_sources(
         }
         let document = inspect_metadata_cancellable(path, cancel)?;
         refuse_xfa(&document)?;
-        let names = attachment_names(&document)?;
+        let attachments = attachment_inventory(&document, cancel)?;
         ensure!(
-            names.is_empty() || (index == 0 && preserve_catalog),
-            "Page assembly cannot preserve catalog attachments for this edit; originals and existing output preserved"
+            attachments.is_empty() || (index == 0 && preserve_catalog),
+            "Page assembly cannot preserve catalog attachments or associated files for this edit; originals and existing output preserved"
         );
         if index == 0 && preserve_catalog {
-            retained = names;
+            retained = attachments;
         }
     }
     Ok(retained)
@@ -64,13 +86,30 @@ fn refuse_xfa(document: &Value) -> Result<()> {
     Ok(())
 }
 
-fn attachment_names(document: &Value) -> Result<HashSet<String>> {
-    Ok(document["attachments"]
+fn attachment_inventory(
+    document: &Value,
+    cancel: Option<&AtomicBool>,
+) -> Result<CatalogAttachments> {
+    let names = document["attachments"]
         .as_object()
         .context("Missing catalog attachment inventory")?
         .keys()
         .cloned()
-        .collect())
+        .collect();
+    // qpdf's attachment list covers the EmbeddedFiles name tree. Catalog /AF
+    // entries can refer to a separate filespec that isn't in that name tree.
+    let associated = Graph {
+        objects: &document["qpdf"][1],
+        catalog: catalog(document)?,
+        pages: HashSet::new(),
+        remaining: 1_000_000,
+        cancel,
+    }
+    .catalog_associated_files()
+    .context(
+        "Page assembly cannot inspect catalog associated files; originals and existing output preserved",
+    )?;
+    Ok(CatalogAttachments { names, associated })
 }
 
 fn is_reference(text: &str) -> bool {
@@ -111,6 +150,58 @@ impl<'a> Graph<'a> {
                 .context("Unresolved page-link metadata reference")?;
         }
         bail!("Page-link reference exceeds 16 levels")
+    }
+
+    fn catalog_associated_files(&mut self) -> Result<Vec<AssociatedFile>> {
+        let associated = self.resolve(&self.catalog["/AF"])?;
+        if associated.is_null() {
+            return Ok(Vec::new());
+        }
+        let mut files = Vec::new();
+        for value in associated.as_array().context("Invalid catalog /AF array")? {
+            let spec = self.resolve(value)?;
+            ensure!(spec.is_object(), "Invalid associated file specification");
+            let mut attributes = BTreeMap::new();
+            for key in [
+                "/F",
+                "/UF",
+                "/DOS",
+                "/Mac",
+                "/Unix",
+                "/FS",
+                "/Desc",
+                "/AFRelationship",
+            ] {
+                if let Some(attribute) = spec.get(key)
+                    && let Some(attribute) = self.resolve(attribute)?.as_str()
+                {
+                    attributes.insert(key, attribute.to_owned());
+                }
+            }
+            let mut embedded_types = BTreeMap::new();
+            let embedded = self.resolve(&spec["/EF"])?;
+            if !embedded.is_null() {
+                for (key, stream) in embedded
+                    .as_object()
+                    .context("Invalid embedded file table")?
+                {
+                    self.step(0)?;
+                    let reference = stream.as_str().context("Missing embedded file reference")?;
+                    let dictionary = self.objects[format!("obj:{reference}")]["stream"]["dict"]
+                        .as_object()
+                        .context("Missing embedded file stream")?;
+                    embedded_types.insert(
+                        key.clone(),
+                        dictionary.get("/Subtype").cloned().unwrap_or_default(),
+                    );
+                }
+            }
+            files.push(AssociatedFile {
+                attributes,
+                embedded_types,
+            });
+        }
+        Ok(files)
     }
     fn named(&mut self, tree: &'a Value, name: &str, depth: usize) -> Result<Option<&'a Value>> {
         self.step(depth)?;
@@ -271,14 +362,14 @@ impl<'a> Graph<'a> {
 
 pub(crate) fn validate(
     document: &Value,
-    attachments: &HashSet<String>,
+    attachments: &CatalogAttachments,
     plan: &PagePlan,
     preserve_catalog: bool,
     cancel: Option<&AtomicBool>,
 ) -> Result<()> {
     crate::background_jobs::check_cancelled(cancel)?;
     ensure!(
-        &attachment_names(document)? == attachments,
+        &attachment_inventory(document, cancel)? == attachments,
         "Page assembly changed the catalog attachment inventory; originals and existing output preserved"
     );
     let catalog = catalog(document)?;
@@ -305,7 +396,7 @@ mod tests {
 
     fn validate(
         document: &Value,
-        attachments: &HashSet<String>,
+        attachments: &CatalogAttachments,
         cancel: Option<&AtomicBool>,
     ) -> Result<()> {
         super::validate(
@@ -330,14 +421,21 @@ mod tests {
     }
     #[test]
     fn direct_destinations_must_refer_to_an_output_page() {
-        assert!(validate(&document(json!(["3 0 R", "/Fit"])), &HashSet::new(), None).is_ok());
+        assert!(
+            validate(
+                &document(json!(["3 0 R", "/Fit"])),
+                &CatalogAttachments::default(),
+                None
+            )
+            .is_ok()
+        );
         for target in [
             json!(["4 0 R", "/Fit"]),
             json!([0, "/Fit"]),
             json!([]),
             Value::Null,
         ] {
-            assert!(validate(&document(target), &HashSet::new(), None).is_err());
+            assert!(validate(&document(target), &CatalogAttachments::default(), None).is_err());
         }
     }
     #[test]
@@ -346,41 +444,80 @@ mod tests {
         tree["qpdf"][1]["obj:1 0 R"]["value"]["/Names"] = json!({"/Dests": {"/Kids": ["7 0 R"]}});
         tree["qpdf"][1]["obj:7 0 R"] =
             json!({"value": {"/Names": ["u:generated target R", {"/D": ["3 0 R", "/Fit"]}]}});
-        assert!(validate(&tree, &HashSet::new(), None).is_ok());
+        assert!(validate(&tree, &CatalogAttachments::default(), None).is_ok());
         tree["qpdf"][1]["obj:7 0 R"]["value"]["/Names"][1]["/D"][0] = json!("4 0 R");
-        assert!(validate(&tree, &HashSet::new(), None).is_err());
+        assert!(validate(&tree, &CatalogAttachments::default(), None).is_err());
         let mut legacy = document(json!("/target"));
         legacy["qpdf"][1]["obj:1 0 R"]["value"]["/Dests"] =
             json!({"/target": {"/D": ["3 0 R", "/Fit"]}});
-        assert!(validate(&legacy, &HashSet::new(), None).is_ok());
-        assert!(validate(&document(json!("u:missing")), &HashSet::new(), None).is_err());
+        assert!(validate(&legacy, &CatalogAttachments::default(), None).is_ok());
+        assert!(
+            validate(
+                &document(json!("u:missing")),
+                &CatalogAttachments::default(),
+                None
+            )
+            .is_err()
+        );
     }
     #[test]
     fn next_actions_are_checked_even_after_an_external_action() {
         let mut data = document(json!(["3 0 R", "/Fit"]));
         data["qpdf"][1]["obj:5 0 R"]["value"] = json!({"/A": {"/S": "/URI", "/URI": "u:https://example.invalid/", "/Next": [{"/S": "/GoTo", "/D": ["3 0 R", "/Fit"]}]}});
-        assert!(validate(&data, &HashSet::new(), None).is_ok());
+        assert!(validate(&data, &CatalogAttachments::default(), None).is_ok());
         data["qpdf"][1]["obj:5 0 R"]["value"]["/A"]["/Next"][0]["/D"][0] = json!("4 0 R");
-        assert!(validate(&data, &HashSet::new(), None).is_err());
+        assert!(validate(&data, &CatalogAttachments::default(), None).is_err());
     }
     #[test]
     fn cyclic_actions_and_destination_trees_are_bounded_refusals() {
         let mut data = document(json!(["3 0 R", "/Fit"]));
         data["qpdf"][1]["obj:5 0 R"]["value"] = json!({"/A": "7 0 R"});
         data["qpdf"][1]["obj:7 0 R"] = json!({"value": {"/S": "/URI", "/Next": "7 0 R"}});
-        assert!(validate(&data, &HashSet::new(), None).is_err());
+        assert!(validate(&data, &CatalogAttachments::default(), None).is_err());
         let mut tree = document(json!("u:missing"));
         tree["qpdf"][1]["obj:1 0 R"]["value"]["/Names"] = json!({"/Dests": "7 0 R"});
         tree["qpdf"][1]["obj:7 0 R"] = json!({"value": {"/Kids": ["7 0 R"]}});
-        assert!(validate(&tree, &HashSet::new(), None).is_err());
+        assert!(validate(&tree, &CatalogAttachments::default(), None).is_err());
     }
     #[test]
     fn attachment_inventory_and_cancellation_are_checked() {
         let mut data = document(json!(["3 0 R", "/Fit"]));
-        let names = HashSet::from(["generated.txt".to_owned()]);
-        assert!(validate(&data, &names, None).is_err());
+        let attachments = CatalogAttachments {
+            names: HashSet::from(["generated.txt".to_owned()]),
+            ..CatalogAttachments::default()
+        };
+        assert!(validate(&data, &attachments, None).is_err());
         data["attachments"] = json!({"generated.txt": {}});
-        assert!(validate(&data, &names, None).is_ok());
-        assert!(validate(&data, &names, Some(&AtomicBool::new(true))).is_err());
+        assert!(validate(&data, &attachments, None).is_ok());
+        assert!(validate(&data, &attachments, Some(&AtomicBool::new(true))).is_err());
+    }
+
+    #[test]
+    fn catalog_associated_files_survive_renumbering_and_cannot_disappear() {
+        let mut data = document(json!(["3 0 R", "/Fit"]));
+        let objects = &mut data["qpdf"][1];
+        objects["obj:1 0 R"]["value"]["/AF"] = json!("7 0 R");
+        objects["obj:7 0 R"] = json!({"value": ["8 0 R"]});
+        objects["obj:8 0 R"] = json!({"value": {
+            "/UF": "u:fixture.dat", "/AFRelationship": "/Data", "/EF": {"/F": "9 0 R"},
+        }});
+        objects["obj:9 0 R"] =
+            json!({"stream": {"dict": {"/Subtype": "/application/octet-stream"}}});
+        let inventory = attachment_inventory(&data, None).unwrap();
+        assert!(inventory.names.is_empty());
+        assert!(!inventory.is_empty());
+        assert!(validate(&data, &inventory, None).is_ok());
+
+        let mut output = data.clone();
+        let objects = &mut output["qpdf"][1];
+        objects["obj:7 0 R"]["value"] = json!(["20 0 R"]);
+        objects["obj:20 0 R"] = objects["obj:8 0 R"].take();
+        objects["obj:20 0 R"]["value"]["/EF"]["/F"] = json!("21 0 R");
+        objects["obj:21 0 R"] = objects["obj:9 0 R"].take();
+        assert!(validate(&output, &inventory, None).is_ok());
+        output["qpdf"][1]["obj:20 0 R"]["value"]["/AFRelationship"] = json!("/Source");
+        assert!(validate(&output, &inventory, None).is_err());
+        output["qpdf"][1]["obj:1 0 R"]["value"]["/AF"] = Value::Null;
+        assert!(validate(&output, &inventory, None).is_err());
     }
 }

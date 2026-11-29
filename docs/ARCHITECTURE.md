@@ -127,7 +127,7 @@ untouched page of the generated ten-page contract.
 | Page annotations | qpdf copies annotations on selected pages. Local destinations and annotation action chains are checked before publication. | A retained text note keeps its page, position and text across all five edits. |
 | Page labels | Retained labels follow the selected source page. A replacement page uses its own label. | Roman and decimal label styles and values follow the output order. |
 | Forms | Refuse XFA on an input used by the edit. qpdf carries simple AcroForm widgets for selected pages. | An indirect XFA packet is refused across all five edits. A simple text field keeps its name, value, type and page. |
-| Catalog attachments | Check the retained primary attachment inventory. Refuse catalog attachments from a secondary input or from a primary catalog discarded by extract. | Primary attachment bytes survive replace, insert and reorder. Unsupported merge and extract preserve the destination and both sources. |
+| Catalog attachments | Check the retained primary attachment inventory, including catalog `/AF` relationships outside the embedded-file name tree. Refuse catalog attachments and associated files from a secondary input or from a primary catalog discarded by extract. | Primary attachment and associated-file bytes survive replace, insert and reorder. Refused edits preserve the destination and both sources. |
 
 Compatibility checks run on immutable snapshots and validate the staged output
 before atomic publication. General destination-tree repair, complex field and

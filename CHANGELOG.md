@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Preserve primary catalog associated files and refuse page edits that would
+  discard them.
+
 - Accept thumbnail drops across the full upper half of a row in page reorder mode.
 
 - Report a cancelled protected page export without presenting it as an error.

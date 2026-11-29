@@ -50,6 +50,13 @@ def fixture(sample, kind):
         catalog = b'/Names << /EmbeddedFiles << /Names [(fixture.txt) 7 0 R] >> >>'
         extra = [b'<< /Type /Filespec /F (fixture.txt) /UF (fixture.txt) /EF << /F 8 0 R >> >>',
                  b'<< /Type /EmbeddedFile /Length 5 >>\nstream\nhello\nendstream']
+    elif kind == 'associated-file':
+        catalog = b'/Version /2.0 /AF 9 0 R'
+        extra = [
+            b'<< /Type /Filespec /F (fixture.dat) /UF (fixture.dat) /AFRelationship /Data /EF << /F 8 0 R >> >>',
+            b'<< /Type /EmbeddedFile /Subtype /application#2Foctet-stream /Length 7 >>\nstream\nhello\x00\xff\nendstream',
+            b'[7 0 R]',
+        ]
     else:
         raise ValueError('Unknown generated feature')
     objects = [b'<< /Type /Catalog /Pages 2 0 R ' + catalog + b' >>',
@@ -99,11 +106,21 @@ def inspect(qpdf, path):
             links.append({'target_is_output_page': bool(valid),
                           'target_page': pages.index(target[0]) + 1 if valid else None})
     fields = data.get('acroform', {}).get('fields', [])
+    associated = []
+    for reference in resolve(catalog.get('/AF', [])):
+        filespec = resolve(reference)
+        stream = resolve(filespec['/EF'])['/F']
+        number, generation, _ = stream.split()
+        payload = subprocess.check_output(
+            [qpdf, f'--show-object={number},{generation}', '--filtered-stream-data', str(path)], timeout=30)
+        associated.append({'filename': resolve(filespec['/UF']),
+                           'relationship': resolve(filespec['/AFRelationship']),
+                           'sha256': hashlib.sha256(payload).hexdigest()})
     return {'pages': len(pages), 'links': links, 'annotations': annotations, 'notes': notes,
             'labels': data.get('pagelabels'), 'page_labels': [page.get('label') for page in data['pages']],
             'form_fields': len(fields), 'field_values': [
                 {key: field[key] for key in ('pageposfrom1', 'fullname', 'fieldtype', 'value')} for field in fields],
-            'attachments': sorted(data.get('attachments', {})),
+            'attachments': sorted(data.get('attachments', {})), 'associated_files': associated,
             'named_destination_count': len(named),
             'xfa': '/XFA' in resolve(catalog.get('/AcroForm', {}))}
 
@@ -132,7 +149,7 @@ def main():
         clean_digest = digest(clean)
         env = dict(os.environ, DPDF_PDFIUM_LIBRARY=str(pdfium), DPDF_QPDF_BINARY=qpdf_command,
                    DPDF_DATA_DIR=str(root / 'data'), DPDF_CONFIG_DIR=str(root / 'config'))
-        for kind in ('named-link', 'direct-link', 'annotation', 'labels', 'form', 'attachment', 'xfa'):
+        for kind in ('named-link', 'direct-link', 'annotation', 'labels', 'form', 'attachment', 'associated-file', 'xfa'):
             path = root / (kind + '.pdf')
             path.write_bytes(fixture(sample, kind))
             before, original = inspect(qpdf_command, path), digest(path)
