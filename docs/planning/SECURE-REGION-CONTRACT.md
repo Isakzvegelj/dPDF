@@ -68,6 +68,7 @@ render/extraction tests. Unknown is a refusal, never an assumption of harmlessne
 | Objects wholly outside effective region | Preserve original semantics and resources; prove no alias to removed material. Outside objects that paint into the region are intersections, not outside. |
 | Text/path/image crossing or touching uncertain boundary | Refuse `BOUNDARY_INTERSECTION`; do not remove whole crossing objects or clip them without a separately reviewed rewriting algorithm. Conservative tolerance must be explicit in geometry proof. |
 | Shared streams/resources and indirect arrays | Traverse all owners, including untouched pages; refuse aliases retaining removed payload. Direct and indirect references both count. Initial subset may refuse sharing entirely. |
+| Alternate image dictionaries | Refuse aliases to selected XObjects through `/Alternates`, including a print alternate on an untouched page. The generated diagnostic exercises this route. |
 | Forms/nested XObjects, patterns, shadings, Type3 glyph programs | Initial refusal `UNSUPPORTED_GRAPHICS`; any future support needs recursive state/ownership proof, not just recursive deletion. |
 | Clips, soft masks, blend modes, transparency groups | Initial refusal `UNSUPPORTED_GRAPHICS`; an opaque output image alone does not prove input compositing can be preserved. |
 | Marked content, ActualText/Alt, structure trees | Initial refusal `ALTERNATE_CONTENT`; text search absence does not exclude alternate extraction payloads. |

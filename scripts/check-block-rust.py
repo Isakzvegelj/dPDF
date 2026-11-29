@@ -24,6 +24,7 @@ GRAPH_REFUSAL_REASONS = {
     'same-page-image-reuse': 'REFUSED: a selected image remains drawn outside the region',
     'shared-soft-mask': 'REFUSED: an image mask is shared or cyclic',
     'untouched-page-nested-image': 'REFUSED: referenced Form XObjects require nested ownership handling',
+    'untouched-page-alternate-image': 'REFUSED: an XObject is retained beyond its page resource entry',
 }
 REFUSAL_CASES = (
     'crossing-path', 'crossing-text', 'marked', 'text-clip', 'path-clip', 'annotation',

@@ -153,7 +153,7 @@ Production baking is **disabled**. No row below may be read as production-ready.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | R-SSB-1 modes | Simple overlay: Automated tests passed. Secure baked region: **Prototype**. Digital seal: Not started | `src/overlay.rs`, `src/block_probe.rs` | `--probe-block` generated cases | ✓ prototype | ✓ prototype | – | – | [T12 contract draft](planning/SECURE-REGION-CONTRACT.md) awaiting technical review; production worker/UI after approved preflight proof |
 | R-SSB-2 true content removal | **Prototype** | `src/block_probe.rs`, `scripts/probe-combined-block.py` | `check-block-rust.py`: live label/line/date and assets removed; outside pixels unchanged (PDFium and Poppler) | ✓ generated only | ✓ generated only | – | – | Arbitrary real contracts unqualified |
-| R-SSB-3 outside/other pages untouched | **Prototype** | as above | exact untouched-page streams/pixels, 32 geometry cases | ✓ | ✓ | – | – | — |
+| R-SSB-3 outside/other pages untouched | **Prototype** | as above | exact untouched-page streams/pixels, 32 geometry cases and generated refusals for shared images and images retained as print alternates | ✓ | ✓ | – | – | — |
 | R-SSB-4 region UI, margin, anchors | Not started | — | — | – | – | – | – | Design after the preflight is complete |
 | R-SSB-5 print-quality bake | **Prototype** | `src/block_probe.rs` | Current Rust probe: 400 DPI (`BLOCK_DPI`); historical Python prototype: 350 DPI | ✓ | – | – | – | — |
 | R-SSB-6 templates | Not started | — | — | – | – | – | – | — |

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Refuse images retained through alternate references in the generated
+  secure-region probe, including print alternates on untouched pages.
+
 - Refuse referenced Forms in the generated secure-region probe, including
   Forms on untouched pages that retain the selected image.
   Verify that the Windows report validator expects every generated refusal.

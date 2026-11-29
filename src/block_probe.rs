@@ -707,7 +707,7 @@ fn preflight_graph(document: &serde_json::Value) -> Result<()> {
     }
     // Copying an untouched page would keep a shared image extractable, even
     // when the replacement page itself has no independent image of that mark.
-    let mut xobjects = HashSet::new();
+    let mut xobjects = HashMap::new();
     let stream_dictionary = |reference: &str| {
         objects
             .get(&format!("obj:{reference}"))
@@ -733,14 +733,14 @@ fn preflight_graph(document: &serde_json::Value) -> Result<()> {
                 "REFUSED: indirect XObject ownership is unsupported"
             );
             ensure!(
-                xobjects.insert(reference),
+                xobjects.insert(reference, false).is_none(),
                 "REFUSED: an XObject is shared across page resource entries"
             );
         }
     }
     // An image kept elsewhere can retain the same alpha or explicit image mask
     // even if its main color stream and resource name are different.
-    for &reference in &xobjects {
+    for &reference in xobjects.keys() {
         let dictionary =
             stream_dictionary(reference).context("REFUSED: unresolved image stream")?;
         if dictionary.get("/Subtype").and_then(Value::as_str) != Some("/Image") {
@@ -757,7 +757,7 @@ fn preflight_graph(document: &serde_json::Value) -> Result<()> {
                 .as_str()
                 .context("REFUSED: invalid image mask reference")?;
             ensure!(
-                !xobjects.contains(mask) && owners.insert(mask, (reference, name)).is_none(),
+                !xobjects.contains_key(mask) && owners.insert(mask, (reference, name)).is_none(),
                 "REFUSED: an image mask is shared or cyclic"
             );
             let mask_dictionary =
@@ -775,6 +775,7 @@ fn preflight_graph(document: &serde_json::Value) -> Result<()> {
         permitted: Option<(&str, &str)>,
         owners: &HashMap<&str, (&str, &str)>,
         form_streams: &HashSet<&str>,
+        xobjects: &mut HashMap<&str, bool>,
         budget: &mut usize,
     ) -> Result<()> {
         ensure!(
@@ -787,6 +788,15 @@ fn preflight_graph(document: &serde_json::Value) -> Result<()> {
                 !form_streams.contains(reference),
                 "REFUSED: referenced Form XObjects require nested ownership handling"
             );
+            // Each XObject above already has one effective resource entry.
+            // A second reference, such as an image alternate, can retain it.
+            if let Some(seen) = xobjects.get_mut(reference) {
+                ensure!(
+                    !*seen,
+                    "REFUSED: an XObject is retained beyond its page resource entry"
+                );
+                *seen = true;
+            }
             if let Some(owner) = owners.get(reference) {
                 let description = if owner.1 == "/Contents" {
                     "page content"
@@ -802,12 +812,12 @@ fn preflight_graph(document: &serde_json::Value) -> Result<()> {
         match value {
             Value::Array(items) => {
                 for item in items {
-                    references(item, permitted, owners, form_streams, budget)?;
+                    references(item, permitted, owners, form_streams, xobjects, budget)?;
                 }
             }
             Value::Object(items) => {
                 for item in items.values() {
-                    references(item, permitted, owners, form_streams, budget)?;
+                    references(item, permitted, owners, form_streams, xobjects, budget)?;
                 }
             }
             _ => {}
@@ -827,10 +837,24 @@ fn preflight_graph(document: &serde_json::Value) -> Result<()> {
                 let permitted = key
                     .strip_prefix("obj:")
                     .map(|object| (object, field.as_str()));
-                references(value, permitted, &owners, &form_streams, &mut budget)?;
+                references(
+                    value,
+                    permitted,
+                    &owners,
+                    &form_streams,
+                    &mut xobjects,
+                    &mut budget,
+                )?;
             }
         } else {
-            references(value, None, &owners, &form_streams, &mut budget)?;
+            references(
+                value,
+                None,
+                &owners,
+                &form_streams,
+                &mut xobjects,
+                &mut budget,
+            )?;
         }
     }
     Ok(())
@@ -865,6 +889,7 @@ fn fixture(case: &str) -> Result<Vec<u8>> {
                     | "same-page-image-reuse"
                     | "shared-soft-mask"
                     | "untouched-page-nested-image"
+                    | "untouched-page-alternate-image"
                     | "indirect-resources"
             ),
         "Choose a generated case 0..31 or a documented fixture"
@@ -1031,6 +1056,22 @@ fn fixture(case: &str) -> Result<Vec<u8>> {
         objects.push(stream(
             b"q 70 0 0 20 0 0 cm /RetainedImage Do Q",
             "/Type /XObject /Subtype /Form /BBox [0 0 70 20] /Resources << /XObject << /RetainedImage 8 0 R >> >>",
+        ));
+    } else if case == "untouched-page-alternate-image" {
+        objects[5] = b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 300] /Resources << /Font << /F1 4 0 R >> /XObject << /PrintImage 14 0 R >> >> /Contents 7 0 R >>".to_vec();
+        objects[6] = stream(
+            b"BT /F1 16 Tf 30 240 Td (UNTOUCHED second page) Tj ET\nq 70 0 0 20 30 120 cm /PrintImage Do Q",
+            "",
+        );
+        // Page 2's screen image retains page 1's higher-resolution image for printing.
+        let color = [20u8, 70, 160];
+        objects[7] = stream(
+            &color.repeat(32 * 32),
+            "/Type /XObject /Subtype /Image /Width 32 /Height 32 /ColorSpace /DeviceRGB /BitsPerComponent 8",
+        );
+        objects.push(stream(
+            &color.repeat(16 * 16),
+            "/Type /XObject /Subtype /Image /Width 16 /Height 16 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Alternates [<< /Image 8 0 R /DefaultForPrinting true >>]",
         ));
     } else if case == "custom-user-unit" {
         objects[2] = [b"<< /UserUnit 2 ".as_slice(), &objects[2][3..]].concat();
