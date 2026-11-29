@@ -13,7 +13,13 @@ import time
 import urllib.request
 from urllib.parse import urlsplit
 from file_digest import sha256_file
-from ci.release_channel import tag_channel
+
+try:
+    from ci.release_channel import tag_channel
+except ModuleNotFoundError as error:
+    if error.name not in ('ci', 'ci.release_channel'):
+        raise
+    from release_channel import tag_channel
 
 OWNER, PROJECT = 'zvegelj', 'dpdf'
 CHROOTS = ('fedora-44-x86_64', 'fedora-45-x86_64')
