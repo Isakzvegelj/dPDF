@@ -82,10 +82,26 @@ def main():
                     subprocess.run([binary, '--review', 'export', str(original), str(annotated),
                                     str(model), 'current'], env=env, capture_output=True,
                                    check=True, timeout=30)
-                    reviewed_hash = hashlib.sha256(annotated.read_bytes()).digest()
-                    assert 'cleaned thumbnail refresh preserves the page marker' in run('thumbnails', annotated)
-                    assert hashlib.sha256(annotated.read_bytes()).digest() == reviewed_hash
-                    print('PASS: loaded review replaces the original annotated thumbnail', flush=True)
+                    native = json.loads(subprocess.check_output(
+                        [qpdf, '--json', '--json-stream-data=none', str(annotated)], timeout=20))
+                    objects = native['qpdf'][1]
+                    page = objects['obj:' + native['pages'][0]['object']]['value']
+                    [reference] = page['/Annots']
+                    mark = objects['obj:' + reference]['value']
+                    mark['/Rect'] = [60, 661, 247, 700]
+                    mark['/QuadPoints'] = [60, 700, 247, 700, 60, 685, 247, 685,
+                                           60, 676, 151, 676, 60, 661, 151, 661]
+                    patch = case / 'grouped-native-highlight.json'
+                    patch.write_text(json.dumps({'qpdf': [{'jsonversion': 2}, {'obj:' + reference: {'value': mark}}]}))
+                    grouped = case / 'grouped-native-highlight.pdf'
+                    subprocess.run([qpdf, str(annotated), '--update-from-json=' + str(patch), str(grouped)],
+                                   capture_output=True, check=True, timeout=20)
+                    reviewed_hash = hashlib.sha256(grouped.read_bytes()).digest()
+                    report = run('thumbnails', grouped)
+                    assert 'cleaned thumbnail refresh preserves the page marker' in report
+                    assert 'grouped native markup uses two preview paths and follows visibility' in report
+                    assert hashlib.sha256(grouped.read_bytes()).digest() == reviewed_hash
+                    print('PASS: loaded grouped review draws two highlight paths and cleans its thumbnail', flush=True)
                 before = hashlib.sha256(source.read_bytes()).digest()
                 report = run('edit' if case_name == 'edit' else 'read-notes' if case_name == 'notes-restart' else 'read')
                 assert 'clean copy, failed retry, older-export guard, mixed save/reopen' in report

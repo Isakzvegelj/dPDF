@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use std::{
     collections::{HashMap, HashSet},
+    fmt::Write as _,
     io::Read,
     path::{Path, PathBuf},
     process::Command,
@@ -31,6 +32,15 @@ pub enum Kind {
     Note,
     Highlight,
     Underline,
+}
+impl Kind {
+    fn native_subtype(self) -> &'static str {
+        match self {
+            Self::Note => "/Text",
+            Self::Highlight => "/Highlight",
+            Self::Underline => "/Underline",
+        }
+    }
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -59,6 +69,8 @@ pub struct Review {
     pub visible: bool,
     pub filter: Filter,
     pub remarks: Vec<Remark>,
+    #[serde(skip)]
+    native_markup: Arc<HashMap<u32, NativeMarkup>>,
 }
 impl Default for Review {
     fn default() -> Self {
@@ -73,6 +85,7 @@ impl Default for Review {
             visible: true,
             filter: Filter::All,
             remarks: vec![],
+            native_markup: Arc::default(),
         }
     }
 }
@@ -86,6 +99,41 @@ fn valid_bounds(b: NormalizedRect) -> bool {
         && b.y + b.height <= 1.00001
 }
 impl Review {
+    pub(crate) fn markup_outline(
+        &self,
+        remark: &Remark,
+        turns: u8,
+        width: f32,
+        height: f32,
+    ) -> Option<String> {
+        let markup = self.native_markup.get(&remark.id)?;
+        if (markup.page, markup.kind, markup.bounds) != (remark.page, remark.kind, remark.bounds) {
+            return None;
+        }
+        let mut outline = String::new();
+        for quad in &markup.quads {
+            let points: &[_] = match remark.kind {
+                Kind::Underline if quad.first_edge_is_lower => &quad.corners[..2],
+                Kind::Underline => &quad.corners[2..],
+                _ => &quad.corners,
+            };
+            for (index, &(x, y)) in points.iter().enumerate() {
+                let (x, y) = match turns % 4 {
+                    1 => (1.0 - y, x),
+                    2 => (1.0 - x, 1.0 - y),
+                    3 => (y, 1.0 - x),
+                    _ => (x, y),
+                };
+                let command = if index == 0 { 'M' } else { 'L' };
+                write!(outline, "{command}{:.3} {:.3} ", x * width, y * height).unwrap();
+            }
+            if remark.kind == Kind::Highlight {
+                outline.push('Z');
+            }
+        }
+        Some(outline)
+    }
+
     /// Content of `snapshot` (revisions and remarks) with the view state of `present`:
     /// visibility, the active revision and the filter stay as the user last set them,
     /// dropping references to revisions the snapshot does not contain.
@@ -271,6 +319,19 @@ pub struct NativeGeometry {
     quad: [f32; 8],
     point_step: f32,
 }
+#[derive(Clone, Debug, PartialEq)]
+struct NativeMarkup {
+    page: usize,
+    kind: Kind,
+    bounds: NormalizedRect,
+    quads: Vec<MarkupQuad>,
+}
+#[derive(Clone, Debug, PartialEq)]
+struct MarkupQuad {
+    corners: [(f32, f32); 4],
+    first_edge_is_lower: bool,
+}
+
 const REVIEW_GRID_SIZE: i32 = 1_000_000;
 
 fn native_geometry(page: &PdfPage<'_>, bounds: NormalizedRect) -> Result<NativeGeometry> {
@@ -317,11 +378,7 @@ fn view_bounds(page: &PdfPage<'_>, rect: [f32; 4]) -> Result<NormalizedRect> {
     ];
     let (mut left, mut top, mut right, mut bottom) = (1.0f32, 1.0f32, 0.0f32, 0.0f32);
     for (x, y) in corners {
-        let (x, y) = page.points_to_pixels(PdfPoints::new(x), PdfPoints::new(y), &config)?;
-        let (x, y) = (
-            x as f32 / REVIEW_GRID_SIZE as f32,
-            y as f32 / REVIEW_GRID_SIZE as f32,
-        );
+        let (x, y) = view_point(page, &config, x, y)?;
         left = left.min(x);
         top = top.min(y);
         right = right.max(x);
@@ -337,6 +394,14 @@ fn view_bounds(page: &PdfPage<'_>, rect: [f32; 4]) -> Result<NormalizedRect> {
         bail!("Native remark moved outside the page");
     }
     Ok(bounds)
+}
+
+fn view_point(page: &PdfPage<'_>, config: &PdfRenderConfig, x: f32, y: f32) -> Result<(f32, f32)> {
+    let (x, y) = page.points_to_pixels(PdfPoints::new(x), PdfPoints::new(y), config)?;
+    Ok((
+        x as f32 / REVIEW_GRID_SIZE as f32,
+        y as f32 / REVIEW_GRID_SIZE as f32,
+    ))
 }
 
 fn checked(
@@ -456,15 +521,56 @@ fn native_markup_geometry_matches(
     let same_rect = rect.into_iter().zip(geometry.rect).all(|(saved, draft)| {
         (saved - draft).abs() <= 2.0 * (geometry.point_step + saved.abs() * f32::EPSILON)
     });
-    same_rect
-        && resolve(objects, &annotation["/QuadPoints"])
-            .ok()
-            .and_then(Value::as_array)
-            .is_some_and(|quad| {
-                !quad.is_empty()
-                    && quad.len().is_multiple_of(8)
-                    && quad.iter().all(Value::is_number)
+    same_rect && native_quad_points(objects, annotation).is_some()
+}
+
+fn native_quad_points<'a>(
+    objects: &'a Map<String, Value>,
+    annotation: &'a Value,
+) -> Option<&'a [Value]> {
+    let points = resolve(objects, &annotation["/QuadPoints"])
+        .ok()?
+        .as_array()?;
+    (!points.is_empty() && points.len().is_multiple_of(8) && points.iter().all(Value::is_number))
+        .then_some(points.as_slice())
+}
+
+fn preview_quads(
+    objects: &Map<String, Value>,
+    annotation: &Value,
+    page: &PdfPage<'_>,
+) -> Option<Vec<MarkupQuad>> {
+    let config = PdfRenderConfig::new().set_fixed_size(REVIEW_GRID_SIZE, REVIEW_GRID_SIZE);
+    native_quad_points(objects, annotation)?
+        .chunks_exact(8)
+        .map(|quad| {
+            let mut corners = [(0.0, 0.0); 4];
+            for (point, pair) in corners.iter_mut().zip(quad.chunks_exact(2)) {
+                let x = pair[0].as_f64()? as f32;
+                let y = pair[1].as_f64()? as f32;
+                if !x.is_finite() || !y.is_finite() {
+                    return None;
+                }
+                *point = view_point(page, &config, x, y).ok()?;
+            }
+            let (x, y) = corners[0];
+            let (dx, dy) = (corners[1].0 - x, corners[1].1 - y);
+            let side = dx * (corners[2].1 - y) - dy * (corners[2].0 - x);
+            if side == 0.0 {
+                return None;
+            }
+            // PDF files use both perimeter order and Z order. The first pair
+            // gives text direction. Order the opposite pair around the polygon.
+            let along_text = |point: (f32, f32)| (point.0 - x) * dx + (point.1 - y) * dy;
+            if along_text(corners[2]) < along_text(corners[3]) {
+                corners.swap(2, 3);
+            }
+            Some(MarkupQuad {
+                corners,
+                first_edge_is_lower: side < 0.0,
             })
+        })
+        .collect()
 }
 
 fn text(value: &Value) -> Option<&str> {
@@ -562,11 +668,28 @@ pub(crate) fn from_metadata(document: &Value, pdf: &PdfDocument<'_>) -> Result<O
         }
         true
     });
+    let mut markup = HashMap::new();
     for remark in &mut model.remarks {
         let (_, value) = native[&format!("{prefix}{}", remark.id)];
         let rect = native_rectangle(objects, &value["/Rect"])?;
-        remark.bounds = view_bounds(&pdf.pages().get(remark.page as i32)?, rect)?;
+        let page = pdf.pages().get(remark.page as i32)?;
+        remark.bounds = view_bounds(&page, rect)?;
+        if remark.kind != Kind::Note
+            && value["/Subtype"] == remark.kind.native_subtype()
+            && let Some(quads) = preview_quads(objects, value, &page)
+        {
+            markup.insert(
+                remark.id,
+                NativeMarkup {
+                    page: remark.page,
+                    kind: remark.kind,
+                    bounds: remark.bounds,
+                    quads,
+                },
+            );
+        }
     }
+    model.native_markup = Arc::new(markup);
     model.validate(pdf.pages().len() as usize)?;
     Ok(Some(model))
 }
@@ -753,11 +876,7 @@ fn update(
                 next += 1;
                 reference
             };
-            let subtype = match remark.kind {
-                Kind::Note => "/Text",
-                Kind::Highlight => "/Highlight",
-                Kind::Underline => "/Underline",
-            };
+            let subtype = remark.kind.native_subtype();
             let revision = saved
                 .revisions
                 .iter()
