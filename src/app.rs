@@ -2513,7 +2513,7 @@ impl Application {
                     ui.set_busy(!self.opening.is_empty());
                     ui.set_status(
                         if recovered {
-                            "Recovered unsaved marks from a local snapshot — source file unchanged"
+                            "Recovered unsaved edits from a local snapshot"
                         } else if protected {
                             "Opened protected PDF — Save As preserves encryption; edited copies are unencrypted"
                         } else if signed {
