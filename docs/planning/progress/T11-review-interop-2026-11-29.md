@@ -99,6 +99,19 @@ and their extracted text survived. The first-page pixel changes stayed within
 the stamp. Both unsaved drafts and the byte-identical recovery checkpoint
 remained in the original tab. The source PDF was unchanged.
 
+## Native review edit during export
+
+The same Linux executable started a 50-page review export from the Fedora
+Wayland file chooser. A test wrapper paused the qpdf write while the normal
+**Update text** action changed the live note. The first PDF carried the
+earlier note. The original tab and its recovery checkpoint retained the
+later text, which a second export wrote to a separate PDF. The second export
+retired its saved checkpoint.
+
+Independent qpdf checks verified both native notes, their matching review
+metadata and all 50 decoded page-content streams. Poppler extracted identical
+source text from both copies. The source PDF bytes were unchanged.
+
 Other independent editor and annotation combinations, Windows pointer/text
 and print input, physical queues and owner Scenario E remain open. Production
 baking independence remains a later qualification.

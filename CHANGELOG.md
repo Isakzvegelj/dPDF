@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Record native review export checks for note edits made while an earlier copy is saving.
+
 - Refuse page edits that combine copies of the same review workspace and
   preserve native remarks left unregistered by older merges.
 
