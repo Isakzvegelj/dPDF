@@ -1,6 +1,8 @@
-//! Preserve the calculation order of retained PDF form fields.
+//! Preserve catalog metadata for explicit PDF page assembly.
+mod layers;
 use crate::{assembly::inspect_metadata_cancellable, pages::PagePlan};
 use anyhow::{Context, Result, bail, ensure};
+pub(crate) use layers::Layers;
 use serde_json::{Map, Value, json};
 use std::{
     collections::{HashMap, HashSet},
@@ -19,6 +21,48 @@ fn catalog(document: &Value) -> Result<&Value> {
     let catalog = &document["qpdf"][1][catalog_key(document)?]["value"];
     ensure!(catalog.is_object(), "Missing PDF catalog dictionary");
     Ok(catalog)
+}
+
+pub(crate) fn has_optional_content(document: &Value) -> Result<bool> {
+    Ok(!catalog(document)?["/OCProperties"].is_null())
+}
+
+pub(crate) fn verify_optional_content(
+    source: &Value,
+    output: &Value,
+    cancel: Option<&AtomicBool>,
+) -> Result<()> {
+    layers::verify_preserved(source, output, cancel)
+}
+
+pub(crate) fn attach_layered_marks(
+    document: &Value,
+    input: &Path,
+    scratch: &Path,
+    original_pages: usize,
+    marked: &[usize],
+    cancel: Option<&AtomicBool>,
+) -> Result<Map<String, Value>> {
+    layers::attach_marks(document, input, scratch, original_pages, marked, cancel)
+}
+
+fn page_inventory(document: &Value) -> Result<&[Value]> {
+    document["pages"]
+        .as_array()
+        .map(Vec::as_slice)
+        .context("Missing page inventory")
+}
+
+fn page_reference(page: &Value) -> Result<&str> {
+    page["object"]
+        .as_str()
+        .context("Invalid PDF page reference")
+}
+
+fn page_at(pages: &[Value], index: usize) -> Result<&Value> {
+    pages
+        .get(index)
+        .context("Page-link inventory does not match the page plan")
 }
 
 fn is_reference(text: &str) -> bool {
@@ -201,17 +245,19 @@ impl FormCalculations {
         plan: &PagePlan,
         preserve_catalog: bool,
         cancel: Option<&AtomicBool>,
-    ) -> Result<Self> {
+    ) -> Result<(Self, Layers)> {
         let used: HashSet<_> = plan.pages().iter().map(|page| page.source).collect();
         let mut retained = Self::default();
+        let mut layers = Layers::default();
         for (index, path) in paths.iter().enumerate() {
             let keep_catalog = index == 0 && preserve_catalog;
             if keep_catalog || used.contains(&index) {
                 let metadata = inspect_metadata_cancellable(path, cancel)?;
                 retained.capture(&metadata, plan, index, keep_catalog, cancel)?;
+                layers.capture(&metadata, path, plan, index, keep_catalog, cancel)?;
             }
         }
-        Ok(retained)
+        Ok((retained, layers))
     }
 
     pub(crate) fn is_present(&self) -> bool {

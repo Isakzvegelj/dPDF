@@ -77,11 +77,13 @@ fn prepare(
 ) -> Result<Save> {
     let source = original.path.clone();
     let overlay = |original, placements: &[crate::overlay::Placement]| -> Result<_> {
-        let units = crate::pdf_units::from_metadata(
+        crate::overlay::prepare_with_metadata(
+            pdfium,
+            document,
+            original,
+            placements,
             metadata.context("Missing overlay metadata")?,
-            document.pages().len() as usize,
-        )?;
-        crate::overlay::prepare_with_units(pdfium, document, original, placements, &units)
+        )
     };
     let (review, overlays, destination) = match command {
         Command::ExportMarks {

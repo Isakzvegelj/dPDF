@@ -1,6 +1,6 @@
 //! Physical page-unit preflight, independent of visual marks and review remarks.
 use crate::assembly::{
-    SourceSnapshot, inspect_metadata_cancellable, inspect_snapshot, path_string, qpdf_executable,
+    inspect_metadata_cancellable, inspect_snapshot, path_string, qpdf_executable,
 };
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Map, Value};
@@ -68,15 +68,6 @@ pub fn load(bytes: &[u8]) -> Result<Vec<f64>> {
         .context("Missing PDF page metadata")?
         .len();
     from_metadata(&document, count)
-}
-
-pub fn mark_units(source: &SourceSnapshot, expected_pages: usize) -> Result<Vec<f64>> {
-    let units = load(source.bytes.as_slice())?;
-    ensure!(
-        units.len() == expected_pages,
-        "PDF page metadata differs from the opened document"
-    );
-    Ok(units)
 }
 
 /// Retain a replacement page's coordinate units without regenerating its image streams.
