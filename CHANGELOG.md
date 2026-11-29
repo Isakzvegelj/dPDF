@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Preselect the configured CUPS default in the native Linux print dialog when
+  dPDF has no saved printer choice.
+
 - Keep native print errors visible when desktop libraries write multiline
   warnings.
 

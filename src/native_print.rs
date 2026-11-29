@@ -344,7 +344,8 @@ pub fn run_cli(mut args: impl Iterator<Item = OsString>, diagnostic: bool) -> Re
     if args.next().is_some() {
         bail!("Too many native print arguments");
     }
-    if diagnostic && std::env::var("GTK_PRINT_BACKENDS").as_deref() != Ok("file") {
+    let file_only = std::env::var("GTK_PRINT_BACKENDS").as_deref() == Ok("file");
+    if diagnostic && !file_only {
         bail!("Diagnostic printing requires GTK_PRINT_BACKENDS=file to exclude physical printers");
     }
     let mut bytes = Vec::new();
@@ -379,6 +380,11 @@ pub fn run_cli(mut args: impl Iterator<Item = OsString>, diagnostic: bool) -> Re
         bail!("Invalid print page");
     }
     let ranges = zero_ranges(&range, pdf.pages().len() as usize)?;
+    let printer = if printer.is_empty() && !file_only {
+        crate::platform::default_cups_printer(std::path::Path::new("lpstat")).unwrap_or_default()
+    } else {
+        printer.to_string_lossy().into_owned()
+    };
     let gtk = Gtk::load()?;
     let gobject = Gobject::load()?;
     let glib = Glib::load()?;
@@ -401,7 +407,7 @@ pub fn run_cli(mut args: impl Iterator<Item = OsString>, diagnostic: bool) -> Re
         if (gtk.gtk_init_check)(std::ptr::null_mut(), std::ptr::null_mut()) == 0 {
             bail!("Cannot connect native printing to the desktop display");
         }
-        if std::env::var("GTK_PRINT_BACKENDS").as_deref() == Ok("file") {
+        if file_only {
             // GTK reads this property, not the diagnostic opt-in variable.
             (gtk.gtk_settings_set_string_property)(
                 (gtk.gtk_settings_get_default)(),
@@ -421,7 +427,7 @@ pub fn run_cli(mut args: impl Iterator<Item = OsString>, diagnostic: bool) -> Re
             Ok(())
         };
         if !printer.is_empty() {
-            set("printer", &printer.to_string_lossy())?;
+            set("printer", &printer)?;
         }
         if !ranges.is_empty() {
             set("print-pages", "ranges")?;
@@ -489,7 +495,7 @@ pub fn run_cli(mut args: impl Iterator<Item = OsString>, diagnostic: bool) -> Re
             0,
         );
         let mut error = std::ptr::null_mut();
-        let result = if std::env::var("GTK_PRINT_BACKENDS").as_deref() == Ok("file") {
+        let result = if file_only {
             // Keep GTK's original one-dialog virtual-file path. The no-dialog
             // API excludes virtual printers, even when explicitly selected.
             (gtk.gtk_print_operation_run)(operation, 0, std::ptr::null_mut(), &mut error)

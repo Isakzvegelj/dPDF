@@ -196,6 +196,26 @@ fn discover_cups_printers(executable: &Path, cancel: Option<&AtomicBool>) -> Res
     Ok(names)
 }
 
+#[cfg(target_os = "linux")]
+pub(crate) fn default_cups_printer(executable: &Path) -> Option<String> {
+    let output = cups_output_cancellable(
+        Command::new(executable).arg("-d").env("LC_ALL", "C"),
+        std::time::Duration::from_secs(1),
+        false,
+        None,
+    )
+    .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let destination = std::str::from_utf8(&output.stdout)
+        .ok()?
+        .trim_end()
+        .strip_prefix("system default destination: ")?;
+    (!destination.is_empty() && !destination.contains(['\0', '\r', '\n']))
+        .then(|| destination.to_owned())
+}
+
 #[cfg(all(target_os = "linux", test))]
 fn cups_output(
     command: &mut Command,
@@ -631,6 +651,34 @@ mod tests {
             discover_cups_printers(&mock, None).unwrap(),
             vec!["East", "West"]
         );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn cups_default_uses_the_configured_destination_and_tolerates_unavailability() {
+        use std::os::unix::fs::PermissionsExt;
+        let folder = tempfile::tempdir().unwrap();
+        let mock = folder.path().join("lpstat-mock");
+        for (reply, expected) in [
+            (
+                "printf 'system default destination: CUPS-Desk\\n'",
+                Some("CUPS-Desk"),
+            ),
+            ("printf 'no system default destination\\n'", None),
+            (
+                "printf 'system default destination: CUPS-Desk\\n'; exit 1",
+                None,
+            ),
+        ] {
+            std::fs::write(
+                &mock,
+                format!("#!/bin/sh\n[ \"$1\" = -d ] && [ \"$LC_ALL\" = C ] || exit 2\n{reply}\n"),
+            )
+            .unwrap();
+            std::fs::set_permissions(&mock, std::fs::Permissions::from_mode(0o700)).unwrap();
+            assert_eq!(default_cups_printer(&mock).as_deref(), expected);
+        }
+        assert_eq!(default_cups_printer(&folder.path().join("missing")), None);
     }
 
     #[test]
