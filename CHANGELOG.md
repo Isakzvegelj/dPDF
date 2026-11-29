@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Cancel an older edited-copy confirmation when Mark Studio queues a new
+  placement for the reader.
+
 - Keep edited-copy warnings in the reader window when exporting a password-protected
   or digitally signed PDF.
 
