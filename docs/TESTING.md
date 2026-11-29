@@ -93,6 +93,8 @@ On both Fedora and Windows:
 7. Print current page 7, range `1-3,7`, all pages, and actual size vs fit using a
    controlled test printer/PDF printer. Verify the actual output page count and
    physical scale. Invalid/out-of-bounds ranges must not submit jobs.
+   Use the [physical printer fixtures and receipt](planning/progress/T09-physical-print-2026-11-29.md)
+   for the two-platform paper checks.
 8. Test missing PDFium, nonexistent/corrupt PDFs, encrypted/password PDFs, a
    signed PDF, missing printer/helper, and unwritable save destinations. Errors
    must be clear and leave the source intact.

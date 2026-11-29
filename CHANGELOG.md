@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add generated physical-print qualification fixtures for page ranges, rotation
+  and cropped pages, and 40 mm marks at three PDF user units.
+
 - Record GDI job IDs, submission phases, and the available driver file version
   and hash in the Windows virtual-print benchmark.
 
