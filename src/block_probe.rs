@@ -596,7 +596,7 @@ fn preflight_graph(document: &serde_json::Value) -> Result<()> {
                 "REFUSED: indirect content ownership is unsupported"
             );
             ensure!(
-                owners.insert(reference, owner).is_none(),
+                owners.insert(reference, (owner, "/Contents")).is_none(),
                 "REFUSED: shared page content requires unsupported ownership handling"
             );
         }
@@ -701,6 +701,13 @@ fn preflight_graph(document: &serde_json::Value) -> Result<()> {
     // Copying an untouched page would keep a shared image extractable, even
     // when the replacement page itself has no independent image of that mark.
     let mut xobjects = HashSet::new();
+    let stream_dictionary = |reference: &str| {
+        objects
+            .get(&format!("obj:{reference}"))
+            .and_then(|record| record.get("stream"))
+            .and_then(|stream| stream.get("dict"))
+            .and_then(Value::as_object)
+    };
     for page in pages {
         let Some(table) = effective_resources(&page["object"], objects)?
             .and_then(|resources| resources.get("/XObject"))
@@ -715,11 +722,7 @@ fn preflight_graph(document: &serde_json::Value) -> Result<()> {
                 .as_str()
                 .context("REFUSED: invalid XObject resource reference")?;
             ensure!(
-                objects
-                    .get(&format!("obj:{reference}"))
-                    .and_then(|record| record.get("stream"))
-                    .and_then(Value::as_object)
-                    .is_some(),
+                stream_dictionary(reference).is_some(),
                 "REFUSED: indirect XObject ownership is unsupported"
             );
             ensure!(
@@ -728,10 +731,42 @@ fn preflight_graph(document: &serde_json::Value) -> Result<()> {
             );
         }
     }
+    // An image kept elsewhere can retain the same alpha or explicit image mask
+    // even if its main color stream and resource name are different.
+    for &reference in &xobjects {
+        let dictionary =
+            stream_dictionary(reference).context("REFUSED: unresolved image stream")?;
+        if dictionary.get("/Subtype").and_then(Value::as_str) != Some("/Image") {
+            continue;
+        }
+        for name in ["/SMask", "/Mask"] {
+            let Some(value) = dictionary.get(name) else {
+                continue;
+            };
+            if name == "/Mask" && value.is_array() {
+                continue; // A color-key mask has no separate stream.
+            }
+            let mask = value
+                .as_str()
+                .context("REFUSED: invalid image mask reference")?;
+            ensure!(
+                !xobjects.contains(mask) && owners.insert(mask, (reference, name)).is_none(),
+                "REFUSED: an image mask is shared or cyclic"
+            );
+            let mask_dictionary =
+                stream_dictionary(mask).context("REFUSED: unresolved image mask stream")?;
+            ensure!(
+                mask_dictionary.get("/Subtype").and_then(Value::as_str) == Some("/Image")
+                    && !mask_dictionary.contains_key("/SMask")
+                    && !mask_dictionary.contains_key("/Mask"),
+                "REFUSED: invalid or nested image mask stream"
+            );
+        }
+    }
     fn references(
         value: &Value,
-        permitted: Option<&str>,
-        owners: &HashMap<&str, &str>,
+        permitted: Option<(&str, &str)>,
+        owners: &HashMap<&str, (&str, &str)>,
         budget: &mut usize,
     ) -> Result<()> {
         ensure!(
@@ -742,9 +777,14 @@ fn preflight_graph(document: &serde_json::Value) -> Result<()> {
         if let Some(reference) = value.as_str()
             && let Some(owner) = owners.get(reference)
         {
+            let description = if owner.1 == "/Contents" {
+                "page content"
+            } else {
+                "an image mask"
+            };
             ensure!(
                 permitted == Some(*owner),
-                "REFUSED: page content is retained beyond its owner"
+                "REFUSED: {description} is retained beyond its owner"
             );
         }
         match value {
@@ -772,11 +812,9 @@ fn preflight_graph(document: &serde_json::Value) -> Result<()> {
         };
         if let Some(dictionary) = value.as_object() {
             for (field, value) in dictionary {
-                let permitted = if field == "/Contents" {
-                    key.strip_prefix("obj:")
-                } else {
-                    None
-                };
+                let permitted = key
+                    .strip_prefix("obj:")
+                    .map(|object| (object, field.as_str()));
                 references(value, permitted, &owners, &mut budget)?;
             }
         } else {
@@ -813,6 +851,7 @@ fn fixture(case: &str) -> Result<Vec<u8>> {
                     | "shared-image"
                     | "inherited-shared-image"
                     | "same-page-image-reuse"
+                    | "shared-soft-mask"
                     | "indirect-resources"
             ),
         "Choose a generated case 0..31 or a documented fixture"
@@ -959,6 +998,17 @@ fn fixture(case: &str) -> Result<Vec<u8>> {
             b"BT /F1 16 Tf 30 240 Td (UNTOUCHED second page) Tj ET\nq 70 0 0 20 30 120 cm /SameSignature Do Q",
             "",
         );
+    } else if case == "shared-soft-mask" {
+        // Different RGB streams on different pages retain the same alpha stream.
+        objects[5] = b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 300] /Resources << /Font << /F1 4 0 R >> /XObject << /MaskPeer 14 0 R >> >> /Contents 7 0 R >>".to_vec();
+        objects[6] = stream(
+            b"BT /F1 16 Tf 30 240 Td (UNTOUCHED second page) Tj ET\nq 70 0 0 20 30 120 cm /MaskPeer Do Q",
+            "",
+        );
+        objects.push(stream(
+            &[190u8, 50, 20].repeat(32 * 32),
+            "/Type /XObject /Subtype /Image /Width 32 /Height 32 /ColorSpace /DeviceRGB /BitsPerComponent 8 /SMask 9 0 R",
+        ));
     } else if case == "custom-user-unit" {
         objects[2] = [b"<< /UserUnit 2 ".as_slice(), &objects[2][3..]].concat();
     } else if case == "indirect-resources" {
@@ -1060,6 +1110,28 @@ mod tests {
                 .unwrap_err()
                 .to_string()
                 .contains("beyond its owner")
+        );
+    }
+
+    #[test]
+    fn image_mask_alias_outside_its_owning_stream_is_refused() {
+        let mut metadata = graph_metadata();
+        let objects = metadata["qpdf"][1].as_object_mut().unwrap();
+        objects.get_mut("obj:3 0 R").unwrap()["value"]["/Resources"]["/XObject"] =
+            serde_json::json!({"/Image":"6 0 R"});
+        objects.insert(
+            "obj:6 0 R".into(),
+            serde_json::json!({"stream":{"dict":{"/Subtype":"/Image","/SMask":"7 0 R"}}}),
+        );
+        objects.insert(
+            "obj:7 0 R".into(),
+            serde_json::json!({"stream":{"dict":{"/Subtype":"/Image"}}}),
+        );
+        assert!(preflight_graph(&metadata).is_ok());
+        metadata["qpdf"][1]["obj:5 0 R"]["value"]["/ProbeMaskAlias"] = "7 0 R".into();
+        assert_eq!(
+            preflight_graph(&metadata).unwrap_err().to_string(),
+            "REFUSED: an image mask is retained beyond its owner"
         );
     }
 

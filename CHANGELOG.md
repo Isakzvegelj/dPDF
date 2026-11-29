@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Refuse shared image masks in the generated secure-region probe.
+
 - Refuse an image drawn inside and outside the generated secure-region probe.
 
 - Reject shared signature image resources in the generated secure-region probe.

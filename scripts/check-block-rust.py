@@ -174,6 +174,7 @@ def main():
             'shared-image': shared_image_reason,
             'inherited-shared-image': shared_image_reason,
             'same-page-image-reuse': 'REFUSED: a selected image remains drawn outside the region',
+            'shared-soft-mask': 'REFUSED: an image mask is shared or cyclic',
         }
         for case in ('crossing-path', 'crossing-text', 'marked', 'text-clip', 'path-clip',
                      'annotation', 'form', 'empty', 'catalog-stream', 'catalog-attachment',

@@ -169,6 +169,10 @@ painted bounds, custom units, fractional boxes, graph cycles/limits and review
 preservation. Include sentinel independent images/text and copies of replaced
 payload in retained metadata to demonstrate refusals detect them.
 
+The generated diagnostic covers distinct image streams on two pages that share
+one soft mask. The refusal is based on the mask's owning reference. The
+production policy for masks and transparency still requires reviewer approval.
+
 For accepted cases require: independent parser object/text/image inspection,
 PDFium and Poppler rendering, unchanged outside pixels at documented boundaries,
 exact untouched-page content streams and renders, searchable outside text, one
