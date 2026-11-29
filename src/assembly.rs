@@ -614,16 +614,18 @@ fn export_plan_inner(
         .context("Create output beside destination")?
         .into_temp_path();
     let job_path = scratch.path().join("assembly.json");
-    std::fs::write(
-        &job_path,
-        serde_json::to_vec(&job(
-            &plan,
-            &snapshots,
-            &temporary,
-            preserve_catalog,
-            major,
-        )?)?,
-    )?;
+    let mut assembly = job(&plan, &snapshots, &temporary, preserve_catalog, major)?;
+    if !bookmarks.is_empty()
+        || metadata
+            .as_ref()
+            .is_some_and(|pdf| pdf.has_replacement_links())
+    {
+        // qpdf can leave a JSON update unapplied to an object in an object
+        // stream. Expand those objects in the intermediate file before
+        // capturing its references. Keep the encoded page streams intact.
+        assembly["objectStreams"] = json!("disable");
+    }
+    std::fs::write(&job_path, serde_json::to_vec(&assembly)?)?;
     run_qpdf_cancellable(
         Command::new(&executable).arg(format!("--job-json-file={}", path_string(&job_path)?)),
         "Assemble pages",

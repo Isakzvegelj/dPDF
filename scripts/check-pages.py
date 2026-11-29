@@ -178,9 +178,10 @@ def main():
             assert external['/A']['/URI'] == 'u:https://example.invalid/'
         print('PASS: nested/direct/action/named bookmarks, destination zoom, styling and external actions survive PDF/image/mark page replacement')
 
+        linked_plain = folder / 'linked-contract-plain.pdf'
         linked = folder / 'linked-contract.pdf'
         linked_objects = [
-            b'<< /Type /Catalog /Pages 2 0 R /Names << /Dests << /Kids [13 0 R] >> >> >>',
+            b'<< /Type /Catalog /Pages 2 0 R /Names << /Dests << /Kids [13 0 R] >> >> /Outlines 14 0 R >>',
             b'<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>',
             b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> /Contents 12 0 R /Annots [6 0 R 7 0 R 8 0 R 9 0 R 10 0 R] >>',
             b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >>',
@@ -193,8 +194,13 @@ def main():
             b'<< /S /GoTo /D [5 0 R /FitH null] /Next << /S /Named /N /NextPage >> >>',
             b'<< /Length 3 >>\nstream\nq Q\nendstream',
             b'<< /Limits [(replacement) (unchanged)] /Names [(replacement) << /D [5 0 R /Fit] >> (unchanged) [4 0 R /Fit]] >>',
+            b'<< /Type /Outlines /First 15 0 R /Last 15 0 R /Count 1 >>',
+            b'<< /Title (Replacement bookmark) /A 16 0 R /Parent 14 0 R >>',
+            b'<< /S /GoTo /D [5 0 R /Fit] >>',
         ]
-        linked.write_bytes(sample.write_pdf(linked_objects))
+        linked_plain.write_bytes(sample.write_pdf(linked_objects))
+        run([qpdf, '--object-streams=generate', '--stream-data=preserve', str(linked_plain), str(linked)])
+        assert b'compressed; stream =' in run([qpdf, '--show-xref', str(linked)]).stdout
         originals[linked] = hashlib.sha256(linked.read_bytes()).digest()
         for replacement_source in (signed, scan):
             output = folder / f'linked-contract-{replacement_source.stem}.pdf'
@@ -208,6 +214,7 @@ def main():
                 return value
 
             first, unchanged, replaced = [page['object'] for page in full['pages']]
+            assert [(node['title'], node['destpageposfrom1']) for node in outlines(output)] == [('Replacement bookmark', 3)]
             direct, action, named, retained, external = map(resolve, resolve(resolve(first)['/Annots']))
             assert direct['/Dest'] == [replaced, '/XYZ', None, None, 1.25]
             assert resolve(action['/A']) == {'/S': '/GoTo', '/D': [replaced, '/FitH', None],
@@ -225,7 +232,7 @@ def main():
                                  env=env, capture_output=True, timeout=60)
         assert attempt.returncode and b'outside the output page tree' in attempt.stderr, attempt.stderr
         assert refused.read_bytes() == b'previous destination'
-        print('PASS: retained direct, action and shared named links follow PDF/scan replacement; removing a live target preserves prior output')
+        print('PASS: compressed bookmarks and retained direct, action and shared named links follow PDF/scan replacement; removing a live target preserves prior output')
 
         inserted_image = folder / 'image-inserted.pdf'
         assert len(assemble('insert', primary, inserted_image, '11', '', scan)) == 11

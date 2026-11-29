@@ -506,6 +506,10 @@ fn capture_links(
 }
 
 impl PageMetadata {
+    pub(crate) fn has_replacement_links(&self) -> bool {
+        !self.replacements.is_empty()
+    }
+
     fn visit_replacement_links<'a>(
         &self,
         document: &'a Value,
