@@ -175,6 +175,7 @@ def main():
             'inherited-shared-image': shared_image_reason,
             'same-page-image-reuse': 'REFUSED: a selected image remains drawn outside the region',
             'shared-soft-mask': 'REFUSED: an image mask is shared or cyclic',
+            'untouched-page-nested-image': 'REFUSED: referenced Form XObjects require nested ownership handling',
         }
         for case in ('crossing-path', 'crossing-text', 'marked', 'text-clip', 'path-clip',
                      'annotation', 'form', 'empty', 'catalog-stream', 'catalog-attachment',

@@ -577,6 +577,13 @@ fn preflight_graph(document: &serde_json::Value) -> Result<()> {
     let pages = document["pages"]
         .as_array()
         .context("Missing source pages")?;
+    // A Form on an untouched page can keep a selected page's image reachable.
+    // Direct page-resource ownership is insufficient for referenced Forms.
+    let form_streams: HashSet<_> = objects
+        .iter()
+        .filter(|(_, record)| record["stream"]["dict"]["/Subtype"].as_str() == Some("/Form"))
+        .filter_map(|(key, _)| key.strip_prefix("obj:"))
+        .collect();
     let mut owners = HashMap::new();
     for page in pages {
         let owner = page["object"].as_str().context("Missing source page")?;
@@ -767,6 +774,7 @@ fn preflight_graph(document: &serde_json::Value) -> Result<()> {
         value: &Value,
         permitted: Option<(&str, &str)>,
         owners: &HashMap<&str, (&str, &str)>,
+        form_streams: &HashSet<&str>,
         budget: &mut usize,
     ) -> Result<()> {
         ensure!(
@@ -774,28 +782,32 @@ fn preflight_graph(document: &serde_json::Value) -> Result<()> {
             "REFUSED: reference graph exceeds its metadata budget"
         );
         *budget -= 1;
-        if let Some(reference) = value.as_str()
-            && let Some(owner) = owners.get(reference)
-        {
-            let description = if owner.1 == "/Contents" {
-                "page content"
-            } else {
-                "an image mask"
-            };
+        if let Some(reference) = value.as_str() {
             ensure!(
-                permitted == Some(*owner),
-                "REFUSED: {description} is retained beyond its owner"
+                !form_streams.contains(reference),
+                "REFUSED: referenced Form XObjects require nested ownership handling"
             );
+            if let Some(owner) = owners.get(reference) {
+                let description = if owner.1 == "/Contents" {
+                    "page content"
+                } else {
+                    "an image mask"
+                };
+                ensure!(
+                    permitted == Some(*owner),
+                    "REFUSED: {description} is retained beyond its owner"
+                );
+            }
         }
         match value {
             Value::Array(items) => {
                 for item in items {
-                    references(item, permitted, owners, budget)?;
+                    references(item, permitted, owners, form_streams, budget)?;
                 }
             }
             Value::Object(items) => {
                 for item in items.values() {
-                    references(item, permitted, owners, budget)?;
+                    references(item, permitted, owners, form_streams, budget)?;
                 }
             }
             _ => {}
@@ -815,10 +827,10 @@ fn preflight_graph(document: &serde_json::Value) -> Result<()> {
                 let permitted = key
                     .strip_prefix("obj:")
                     .map(|object| (object, field.as_str()));
-                references(value, permitted, &owners, &mut budget)?;
+                references(value, permitted, &owners, &form_streams, &mut budget)?;
             }
         } else {
-            references(value, None, &owners, &mut budget)?;
+            references(value, None, &owners, &form_streams, &mut budget)?;
         }
     }
     Ok(())
@@ -852,6 +864,7 @@ fn fixture(case: &str) -> Result<Vec<u8>> {
                     | "inherited-shared-image"
                     | "same-page-image-reuse"
                     | "shared-soft-mask"
+                    | "untouched-page-nested-image"
                     | "indirect-resources"
             ),
         "Choose a generated case 0..31 or a documented fixture"
@@ -1008,6 +1021,16 @@ fn fixture(case: &str) -> Result<Vec<u8>> {
         objects.push(stream(
             &[190u8, 50, 20].repeat(32 * 32),
             "/Type /XObject /Subtype /Image /Width 32 /Height 32 /ColorSpace /DeviceRGB /BitsPerComponent 8 /SMask 9 0 R",
+        ));
+    } else if case == "untouched-page-nested-image" {
+        objects[5] = b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 300] /Resources << /Font << /F1 4 0 R >> /XObject << /RetainedForm 14 0 R >> >> /Contents 7 0 R >>".to_vec();
+        objects[6] = stream(
+            b"BT /F1 16 Tf 30 240 Td (UNTOUCHED second page) Tj ET\nq 1 0 0 1 30 120 cm /RetainedForm Do Q",
+            "",
+        );
+        objects.push(stream(
+            b"q 70 0 0 20 0 0 cm /RetainedImage Do Q",
+            "/Type /XObject /Subtype /Form /BBox [0 0 70 20] /Resources << /XObject << /RetainedImage 8 0 R >> >>",
         ));
     } else if case == "custom-user-unit" {
         objects[2] = [b"<< /UserUnit 2 ".as_slice(), &objects[2][3..]].concat();

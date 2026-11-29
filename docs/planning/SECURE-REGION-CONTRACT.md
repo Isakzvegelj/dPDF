@@ -173,6 +173,10 @@ The generated diagnostic covers distinct image streams on two pages that share
 one soft mask. The refusal is based on the mask's owning reference. The
 production policy for masks and transparency still requires reviewer approval.
 
+The generated diagnostic also refuses referenced Form XObjects throughout
+the document. An untouched page can use a Form to retain the same image as
+the selected page, even when their direct image-resource lists are disjoint.
+
 For accepted cases require: independent parser object/text/image inspection,
 PDFium and Poppler rendering, unchanged outside pixels at documented boundaries,
 exact untouched-page content streams and renders, searchable outside text, one
