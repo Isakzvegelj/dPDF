@@ -159,6 +159,10 @@ class PortableTests(unittest.TestCase):
                 portable_fixtures.verify_output(wrong, 'extracted-pages-1-3-7', manifest)
             with self.assertRaisesRegex(ValueError, 'Unchanged copy'):
                 portable_fixtures.verify_output(correct, 'unchanged-copy', manifest)
+            with self.assertRaisesRegex(ValueError, 'requires --inputs'):
+                portable_fixtures.verify_output(source, 'replace-page-10', manifest)
+            with self.assertRaisesRegex(ValueError, 'unexpected geometry on page 10'):
+                portable_fixtures.verify_output(source, 'replace-page-10', manifest, root)
             original = next(item for item in manifest['fixtures'] if item['file'] == source.name)
             self.assertEqual(sha256(source.read_bytes()).hexdigest(), original['sha256'])
 

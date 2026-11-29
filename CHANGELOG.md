@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Verify replaced-page geometry, text, bookmarks and source integrity with the portable PDF fixtures.
+
 - Require the executed check records and logs when qualifying a hosted validation report.
 
 - Provide public dPDF engineering contracts, regression verification and original portable PDF fixtures.

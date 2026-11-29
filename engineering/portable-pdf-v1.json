@@ -89,6 +89,13 @@
         "3": "Review clause 7:"
       },
       "action": "Extract source pages 1, 3 and 7 in that order with no other modifications."
+    },
+    "replace-page-10": {
+      "input": "reader-50.pdf",
+      "target_page": 10,
+      "replacement": "rotated-crop.pdf",
+      "replacement_page": 1,
+      "action": "Replace page 10 with page 1 of rotated-crop.pdf and save to a new file. Keep the other pages and the original bookmark destinations."
     }
   }
 }
