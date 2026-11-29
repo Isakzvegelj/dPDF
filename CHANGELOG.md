@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Preserve calculated PDF fields and their formula order when editing pages.
+  Keep the source and existing output safe when a field dependency cannot be preserved.
+
 - Refuse page edits that would duplicate native review identifiers. Preserve
   unregistered native remarks from older merges when exporting a review copy.
 

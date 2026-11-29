@@ -16,6 +16,7 @@ mod helper_process;
 #[cfg(target_os = "windows")]
 #[path = "helper_process_windows.rs"]
 mod helper_process;
+mod form_calculations;
 mod image_pages;
 mod imaging;
 mod mark_studio;
