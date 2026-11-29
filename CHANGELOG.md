@@ -14,6 +14,8 @@
 
 - Report a cancelled protected page export without presenting it as an error.
 
+- Retry unsaved draft recovery after a storage failure without requiring another edit.
+
 - Support the stable release channel through the existing version, GitHub
   publication, Fedora packaging and delivery checkpoint adapters.
 
