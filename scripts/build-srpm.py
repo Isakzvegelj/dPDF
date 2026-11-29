@@ -3,8 +3,9 @@
 import argparse
 import hashlib
 import io
+import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import shutil
 import subprocess
@@ -29,6 +30,25 @@ def render_spec(template, version, release='1'):
     if not re.fullmatch(r'(?:1|0\.\d+\.git[a-f0-9]{12})', release):
         raise ValueError('Invalid RPM release identity')
     return template.replace('@VERSION@', version).replace('@RELEASE@', release)
+
+
+def verify_pdfium_sources(source, manifest):
+    approved = json.loads(manifest.read_text())
+    excluded = set(approved.get('excluded_precompiled_test_fixtures', []))
+    with tarfile.open(source) as archive:
+        recorded = json.load(archive.extractfile('pdfium-source/SOURCE-MANIFEST.json'))
+        removed = recorded.pop('excluded_test_fixture_receipt', [])
+        for component in recorded['components']:
+            component.pop('archive_sha256', None)
+        if recorded != approved:
+            raise ValueError('PDFium source archive differs from the committed source manifest')
+        paths = [item['path'] for item in removed]
+        if len(paths) != len(set(paths)) or set(paths) - excluded:
+            raise ValueError('PDFium source archive has an invalid fixture exclusion receipt')
+        if excluded:
+            forbidden = {PurePosixPath('pdfium-source', name) for name in excluded}
+            if any(PurePosixPath(member.name) in forbidden for member in archive):
+                raise ValueError('PDFium source archive contains an excluded binary fixture')
 
 
 def main():
@@ -104,14 +124,7 @@ def main():
                         archive_sha256=sha256_file(cached))) + '\n')
         pdfium = sources / 'pdfium-8125-source.tar.gz'
         if args.pdfium_sources:
-            with tarfile.open(args.pdfium_sources) as archive:
-                import json
-                recorded = json.load(archive.extractfile('pdfium-source/SOURCE-MANIFEST.json'))
-                expected = json.loads((tree / 'packaging/fedora/pdfium-sources.json').read_text())
-                for component in recorded['components']:
-                    component.pop('archive_sha256', None)
-                if recorded != expected:
-                    raise ValueError('PDFium source archive differs from the committed source manifest')
+            verify_pdfium_sources(args.pdfium_sources, tree / 'packaging/fedora/pdfium-sources.json')
             shutil.copy2(args.pdfium_sources, pdfium)
         else:
             subprocess.run(['python3', 'scripts/collect-pdfium-source.py', '--output', str(pdfium),

@@ -15,6 +15,9 @@ ROOT = Path(__file__).resolve().parent.parent
 spec = importlib.util.spec_from_file_location('pdfium_source_collector', ROOT / 'scripts/collect-pdfium-source.py')
 collector = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(collector)
+srpm_spec = importlib.util.spec_from_file_location('build_srpm', ROOT / 'scripts/build-srpm.py')
+srpm = importlib.util.module_from_spec(srpm_spec)
+srpm_spec.loader.exec_module(srpm)
 
 
 class ManifestContracts(unittest.TestCase):
@@ -100,6 +103,7 @@ class ManifestContracts(unittest.TestCase):
             path.write_text(json.dumps(manifest))
             with patch.object(collector.urllib.request, 'urlopen', side_effect=AssertionError('Network forbidden')):
                 output = collector.collect(path, root / 'bundle.tgz', cache)
+            srpm.verify_pdfium_sources(output, path)
             with tarfile.open(output) as tar:
                 names = set(tar.getnames())
                 self.assertTrue(all('pdfium-source/' + name not in names for name in golden))
@@ -111,6 +115,15 @@ class ManifestContracts(unittest.TestCase):
                 self.assertEqual({item['path'] for item in retained['excluded_test_fixture_receipt']}, set(golden))
                 for item in retained['excluded_test_fixture_receipt']:
                     self.assertEqual(item['sha256'], hashlib.sha256(entries[item['path']]).hexdigest())
+            altered = root / 'altered.tar'
+            with tarfile.open(output) as original, tarfile.open(altered, 'w') as tar:
+                for member in original:
+                    tar.addfile(member, original.extractfile(member) if member.isfile() else None)
+                member = tarfile.TarInfo('pdfium-source/' + golden[0])
+                member.size = len(entries[golden[0]])
+                tar.addfile(member, io.BytesIO(entries[golden[0]]))
+            with self.assertRaisesRegex(ValueError, 'contains an excluded binary fixture'):
+                srpm.verify_pdfium_sources(altered, path)
 
 
 if __name__ == '__main__':
