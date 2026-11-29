@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Refuse page edits that combine copies of the same review workspace and
+  preserve native remarks left unregistered by older merges.
+
 - Preserve primary catalog associated files and refuse page edits that would
   discard them.
 

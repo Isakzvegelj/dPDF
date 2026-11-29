@@ -2,8 +2,9 @@
 use crate::{
     assembly::{ExportResult, SourceSnapshot, path_string, qpdf_executable},
     document::NormalizedRect,
+    pages::PagePlan,
 };
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
 use pdfium_render::prelude::*;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -12,7 +13,7 @@ use std::{
     io::Read,
     path::{Path, PathBuf},
     process::Command,
-    sync::Arc,
+    sync::{Arc, atomic::AtomicBool},
 };
 
 const MAX_MODEL: usize = 1024 * 1024;
@@ -456,6 +457,40 @@ fn annotations(document: &Value, page: usize) -> Result<Vec<&Value>> {
         .iter()
         .collect())
 }
+
+pub(crate) fn validate_assembled_review(
+    document: &Value,
+    plan: &PagePlan,
+    cancel: Option<&AtomicBool>,
+) -> Result<()> {
+    let Some(model) = stored(document)? else {
+        return Ok(());
+    };
+    let objects = objects(document)?;
+    let prefix = model.prefix();
+    let mut names = HashSet::new();
+    let mut imported_from_same_workspace = false;
+    for (page, source) in plan.pages().iter().enumerate() {
+        crate::background_jobs::check_cancelled(cancel)?;
+        for annotation in annotations(document, page)? {
+            crate::background_jobs::check_cancelled(cancel)?;
+            let value = resolve(objects, annotation)?;
+            if let Some(name) = text(&value["/NM"]).filter(|name| name.starts_with(&prefix)) {
+                ensure!(
+                    names.insert(name),
+                    "Page assembly found duplicate native review identifiers; originals and existing output preserved"
+                );
+                imported_from_same_workspace |= source.source != 0;
+            }
+        }
+    }
+    ensure!(
+        !imported_from_same_workspace,
+        "Page assembly cannot combine annotations from separate copies of the same dPDF review; originals and existing output preserved"
+    );
+    Ok(())
+}
+
 pub(crate) fn from_metadata(document: &Value, pdf: &PdfDocument<'_>) -> Result<Option<Review>> {
     let Some(mut model) = stored(document)? else {
         return Ok(None);
@@ -549,6 +584,14 @@ fn update(
             .collect()
     };
     let prefix = model.prefix();
+    let registered = prior.as_ref().map(|prior| {
+        prior
+            .remarks
+            .iter()
+            .map(|remark| prior.annotation_name(remark.id))
+            .collect::<HashSet<_>>()
+    });
+    let mut native_names = HashSet::new();
     let mut owners: HashMap<String, String> = HashMap::new();
     let mut main = HashMap::new();
     let mut all = vec![];
@@ -556,18 +599,29 @@ fn update(
         for (index, annotation) in annotations(document, page)?.into_iter().enumerate() {
             let value = resolve(objects, annotation)?;
             if let Some(name) = text(&value["/NM"]).filter(|name| name.starts_with(&prefix)) {
-                let reference = annotation.as_str().map(str::to_string);
-                if let Some(reference) = &reference {
-                    owners.insert(reference.clone(), name.into());
-                }
-                if let Some(popup) = value["/Popup"].as_str() {
-                    owners.insert(popup.into(), name.into());
-                }
-                if main
-                    .insert(name.to_string(), (reference, value.clone()))
-                    .is_some()
+                ensure!(
+                    native_names.insert(name),
+                    "Duplicate native remark identifiers; input preserved"
+                );
+                if registered
+                    .as_ref()
+                    .is_some_and(|names| !names.contains(name))
                 {
-                    bail!("Duplicate native remark identifiers; input preserved");
+                    // An older assembly could leave this native annotation
+                    // without a matching entry in the saved review model.
+                    ensure!(
+                        !wanted.contains_key(name),
+                        "New remark identifier collides with an unregistered native annotation; input preserved"
+                    );
+                } else {
+                    let reference = annotation.as_str().map(str::to_string);
+                    if let Some(reference) = &reference {
+                        owners.insert(reference.clone(), name.into());
+                    }
+                    if let Some(popup) = value["/Popup"].as_str() {
+                        owners.insert(popup.into(), name.into());
+                    }
+                    main.insert(name.to_string(), (reference, value.clone()));
                 }
             }
             all.push((page, index, annotation, value));
