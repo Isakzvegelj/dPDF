@@ -733,7 +733,7 @@ fn preflight_graph(document: &serde_json::Value) -> Result<()> {
                 "REFUSED: indirect XObject ownership is unsupported"
             );
             ensure!(
-                xobjects.insert(reference, false).is_none(),
+                xobjects.insert(reference, 0).is_none(),
                 "REFUSED: an XObject is shared across page resource entries"
             );
         }
@@ -775,7 +775,7 @@ fn preflight_graph(document: &serde_json::Value) -> Result<()> {
         permitted: Option<(&str, &str)>,
         owners: &HashMap<&str, (&str, &str)>,
         form_streams: &HashSet<&str>,
-        xobjects: &mut HashMap<&str, bool>,
+        xobjects: &mut HashMap<&str, usize>,
         budget: &mut usize,
     ) -> Result<()> {
         ensure!(
@@ -788,14 +788,8 @@ fn preflight_graph(document: &serde_json::Value) -> Result<()> {
                 !form_streams.contains(reference),
                 "REFUSED: referenced Form XObjects require nested ownership handling"
             );
-            // Each XObject above already has one effective resource entry.
-            // A second reference, such as an image alternate, can retain it.
-            if let Some(seen) = xobjects.get_mut(reference) {
-                ensure!(
-                    !*seen,
-                    "REFUSED: an XObject is retained beyond its page resource entry"
-                );
-                *seen = true;
+            if let Some(count) = xobjects.get_mut(reference) {
+                *count += 1;
             }
             if let Some(owner) = owners.get(reference) {
                 let description = if owner.1 == "/Contents" {
@@ -857,6 +851,13 @@ fn preflight_graph(document: &serde_json::Value) -> Result<()> {
             )?;
         }
     }
+    // The walk first reports unsupported Forms and invalid stream owners.
+    // Each remaining XObject has one resource entry. A second reference,
+    // such as an image alternate, can retain it.
+    ensure!(
+        xobjects.values().all(|&count| count <= 1),
+        "REFUSED: an XObject is retained beyond its page resource entry"
+    );
     Ok(())
 }
 
