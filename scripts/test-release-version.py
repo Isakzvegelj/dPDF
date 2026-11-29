@@ -72,6 +72,20 @@ class ReleaseVersionTests(unittest.TestCase):
         self.assertNotIn('no qualified installer is attached', notes)
         self.assertIn('MadeWithSlint-logo-whitebg.png', notes)
 
+    def test_authority_uses_installed_project_policy(self):
+        if INTEGRATION_POLICY is not None:
+            self.skipTest('Policy routing is checked by the public unit suite')
+        policy = self.root / '.agents/release-policy.yaml'
+        policy.parent.mkdir()
+        policy.write_text('schema_version: 1\n')
+        release.prepare()
+        self.preflight.assert_called_once_with(
+            [str(self.root / 'release.sh'), 'preflight', 'patch', '0.1.0',
+             str(policy), str(self.root)], text=True)
+        self.validate.assert_called_once_with(
+            [str(self.root / 'release.sh'), 'validate-result', 'patch', '0.1.0',
+             'v0.1.1', str(policy)], check=True)
+
     def test_mismatched_versions_and_tags_fail_closed(self):
         release.prepare()
         with self.assertRaises(ValueError):
