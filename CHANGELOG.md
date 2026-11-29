@@ -116,6 +116,7 @@
 
 - Refresh cached sidebar thumbnails after loading review so hidden remarks
   leave no stale highlights. Record native GTK review print-to-file checks.
+- Remove private environment references from qualification records.
 
 ## 0.1.54 - 2026-11-08 - Development preview
 
