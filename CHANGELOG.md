@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Route new qualified Fedora releases to the shared apps COPR project while preserving historical build identities.
+
 - Use the installed project policy on the registered release authority so its
   0rig compatibility controller can prepare the next patch.
 

@@ -3,6 +3,7 @@
   "private_compilation": "controlled-local-adapters",
   "untrusted_pull_requests": "no-privileged-worker-dispatch",
   "copr_publication": "local-operator",
+  "copr_project": "zvegelj/apps",
   "windows_acceptance": "controlled-native-harness",
   "artifact_reuse": "exact-commit-toolchain-flags-and-binary-hash"
 }
