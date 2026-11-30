@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Refuse benchmark report destinations that identify an input fixture, executable, engine or measurement receipt.
+
 - Keep measurements exactly at the reviewed performance tolerance eligible.
 
 - Verify replaced-page geometry, text, bookmarks and source integrity with the portable PDF fixtures.

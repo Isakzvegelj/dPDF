@@ -126,6 +126,31 @@ class EngineeringTests(unittest.TestCase):
 
 
 class PerformanceTests(unittest.TestCase):
+    def test_report_destination_preserves_capture_and_comparison_inputs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            inputs = {name: folder / name for name in ('binary', 'fixture', 'pdfium', 'reference', 'candidate')}
+            for name, path in inputs.items():
+                path.write_bytes(name.encode())
+            modes = {'capture': ('binary', 'fixture', 'pdfium'), 'compare': ('reference', 'candidate')}
+            for mode, names in modes.items():
+                command = [sys.executable, performance_contract.__file__, mode]
+                for name in names:
+                    command.extend(['--' + name, str(inputs[name])])
+                if mode == 'capture':
+                    command.extend(['--source', SOURCE, '--machine', 'fixture', '--compiler', 'test'])
+                for name in names:
+                    with self.subTest(mode=mode, input=name):
+                        alias = folder / 'output-alias'
+                        alias.hardlink_to(inputs[name])
+                        for output in (inputs[name], alias):
+                            result = subprocess.run([*command, '--output', output],
+                                                    capture_output=True, text=True, timeout=10)
+                            self.assertNotEqual(result.returncode, 0)
+                            self.assertIn('separate from the benchmark inputs', result.stderr)
+                            self.assertEqual(inputs[name].read_bytes(), name.encode())
+                        alias.unlink()
+
     def test_repeated_slowdown_and_incompatible_environment(self):
         policy = {'minimum_samples': 5, 'metrics': {'reader_process_ms': 0.1}}
         old = {'schema': 1, 'source': SOURCE, 'environment': {'machine': 'fixture'},

@@ -96,6 +96,10 @@ def main():
     args = parser.parse_args()
     policy = json.loads(POLICY.read_text())['performance']
     try:
+        inputs = (args.binary, args.fixture, args.pdfium) if args.mode == 'capture' else (
+            args.reference, args.candidate)
+        if args.output.exists() and any(args.output.samefile(path) for path in inputs):
+            raise ValueError('Choose a report output separate from the benchmark inputs')
         data = capture(args, policy) if args.mode == 'capture' else compare(
             json.loads(args.reference.read_text()), json.loads(args.candidate.read_text()), policy
         )
