@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.55 - 2026-11-30 - Development preview
+
 - Route new qualified Fedora releases to the shared apps COPR project while preserving historical build identities.
 
 - Queue page renders immediately when jumping with a page number, bookmark or navigation control.
