@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Check that reader search reports a complete result at exactly 10,000 occurrences.
+
 - Route new qualified Fedora releases to the shared apps COPR project while preserving historical build identities.
 
 - Use the installed project policy on the registered release authority so its
