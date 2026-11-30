@@ -4,6 +4,21 @@
 
 - Route new qualified Fedora releases to the shared apps COPR project while preserving historical build identities.
 
+- Queue page renders immediately when jumping with a page number, bookmark or navigation control.
+
+- Give the reader one toolbar with compact action icons and group secondary controls under View and the tools menu.
+
+- Exclude NASM preassembled regression golden files from the paired PDFium source
+  candidate; retain assembly inputs/notices and record removed-file hashes.
+
+- Accept the verified PDFium exclusion receipt when reusing the Fedora source
+  archive and refuse any archive containing the excluded binary fixtures.
+
+- Configure the Fedora PDFium source build with the packaged Python interpreter
+  and the bundled libpng checkout declared by PDFium 8125.
+
+- Update the bundled PDFium to 8125 with upstream security fixes and pair it with the matching Rust binding.
+
 - Use the installed project policy on the registered release authority so its
   0rig compatibility controller can prepare the next patch.
 

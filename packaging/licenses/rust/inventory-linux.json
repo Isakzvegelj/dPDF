@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "target": "x86_64-unknown-linux-gnu",
-  "config_fingerprint": "6340cdac1f8bf1ca3966afa0de2b69b15d8d4e1ee732e2b31abc4f4d4eead8da",
-  "lock_fingerprint": "c2de38fd27af7b0e6282b23d5b044674584e6603ec31be921c39899760549470",
+  "config_fingerprint": "9e351aadc587c5a53820bb2b95818f2e6a5da10e4d6189c3d164926b62134cae",
+  "lock_fingerprint": "e924d8573e30c7d82ea89e479d02cd296185fc317d6a57522a643391e6129835",
   "scope": "Cargo target tree: normal/build/proc-macro dependencies",
   "audit_status": "inventory_only",
   "qualified_for_binary_distribution": false,
-  "dependency_fingerprint": "af5e634539b2a6f18a4900f10267fcf928041f21a61ce71d5fc51364b5d2c718",
+  "dependency_fingerprint": "72c7964efb31c7f2ebf2684288b977d2fc56ec7858193c12ad53c6ad42a7439b",
   "components": [
     {
       "name": "ab_glyph",
@@ -4362,14 +4362,14 @@
     },
     {
       "name": "pdfium-render",
-      "version": "0.9.4",
+      "version": "0.9.5",
       "license_declaration": "MIT OR Apache-2.0",
       "repository": "https://github.com/ajrcarey/pdfium-render",
-      "registry_checksum": "8948a803616a9e936b15a6637af2cd48c5fb8ae0fcdeb3c32eac3a540e255a19",
+      "registry_checksum": "296b1146652b486ea6eea0d316e85ab6837ff69e8d2b1568e6fa7bc38bd4c00e",
       "resolved_features": [
         "image_025",
         "image_api",
-        "pdfium_7881",
+        "pdfium_8125",
         "thread_safe"
       ],
       "notices": [

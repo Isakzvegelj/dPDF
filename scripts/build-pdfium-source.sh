@@ -19,6 +19,7 @@ p.write_text(text.replace('#if defined(COMPONENT_BUILD)', '#if 1  // Export the 
 Path('build/config/gclient_args.gni').write_text('''android_ndk_version = ""
 build_with_chromium = false
 checkout_android = false
+checkout_libpng = true
 checkout_skia = false
 ''')
 # Chromium's bundled-toolchain defaults use a different LLVM version/triple.
@@ -90,7 +91,8 @@ use_siso = false
 treat_warnings_as_errors = false
 EOF
 cat dpdf-toolchain.gni >> out/dpdf/args.gn
-"$gn" gen out/dpdf
+# The source-only archive has no Chromium-provisioned Python executable.
+"$gn" gen out/dpdf --script-executable="$(command -v python3)"
 # Configuration-only checks run in a disposable Fedora root before COPR upload.
 if [[ "${2:-}" == "--configure-only" ]]; then exit 0; fi
 ninja -C out/dpdf -j 1 pdfium

@@ -53,6 +53,7 @@ def main():
                     result.stdout.count('viewport: zoom case=') != 12 or
                     'numeric zoom entry rejects an invalid value' not in result.stdout or
                     'uncommitted numeric zoom restores on Escape and focus loss' not in result.stdout or
+                    'explicit page jumps queue their target render immediately' not in result.stdout or
                     'preserve page-relative reading position in all cases' not in result.stdout):
                 raise RuntimeError('Viewport diagnostic did not complete all twelve cases')
             if fixture.read_bytes() != original:

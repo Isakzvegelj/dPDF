@@ -87,6 +87,20 @@ Applied the validated focused fix without discarding async/T02/T12/T19 work;
 unrelated file identities were checked unchanged. No release/tag/version changes.
 
 
+## Independent T19 engine update candidate (14 November local)
+
+Prepared paired PDFium 8125 / pdfium-render 0.9.5 from main e7bec79 in isolated
+/tmp/dpdf-engine-upgrade. This source does not include the unmerged T03 lifecycle
+drafts. See T19-engine-8125-2026-11-14.md and its exact provenance receipt for
+verified crates/archive/source/license identities, coupled pin/source changes and
+actual source checks. Hosted Linux/Windows and 63 generated paired comparisons,
+three actual-window scales and four JPEG display cases passed on c89d8f86. The
+source-bundle audit found NASM golden binaries; 200 exact exclusions retain the
+assembly inputs, and the corrective source candidate needs fresh hosted gates.
+Fedora source build, package/operator and experienced engine review are PENDING.
+No new platform
+or security clearance, version/tag/release or production baking.
+
 Documentation publication candidate: draft PR #15, head
 1b25e39cf1fc38d6288a7073a2f243e339e6d308, tree
 38945204174c310353222e0cd3b35537c96c9def, on main 1adea6f. All 71 source/evidence
