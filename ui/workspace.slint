@@ -10,14 +10,21 @@ export struct DocumentTab { name: string, selected: bool }
 export struct ReviewTile {px:float,py:float,pw:float,ph:float,kind:int,turn:int,outline:string}
 export struct MarkTile { index:int, px:float, py:float, pw:float, ph:float, bitmap:image, opacity:float, selected:bool }
 
+component ToolbarButton inherits Button {
+    in property <string> description;
+    accessible-label: self.description;
+    min-width: 34px;
+    preferred-width: 34px;
+    icon-size: 17px;
+    colorize-icon: true;
+    Tooltip { text: root.description; }
+}
+
 export component Workspace inherits Window {
     icon: @image-url("assets/dpdf.svg");
     title: root.has-document ? root.document-title + " — dPDF" : "dPDF — " + (root.preview-release ? "Reader preview" : "Reader");
     preferred-width: 1180px; preferred-height: 800px;
     min-width: 900px; min-height: 540px;
-    property <bool> compact-toolbar: false;
-    changed width => { root.compact-toolbar = root.width < 1120px; }
-    changed compact-toolbar => { if !root.compact-toolbar { overflow-menu.close(); } }
     default-font-size: 13px;
     in-out property <bool> dark: false;
     in-out property <bool> sidebar-visible: true;
@@ -294,7 +301,7 @@ export component Workspace inherits Window {
             if (event.text == Key.F9) { root.sidebar-visible = !root.sidebar-visible; return accept; }
             if (event.text == Key.F1) { root.show-about(); return accept; }
             if (event.text == Key.F3) { root.search-visible = true; root.next-result(event.modifiers.shift ? -1 : 1); return accept; }
-            if (event.text == Key.Escape) { root.zoom-entry = root.zoom-label; keys.focus(); root.review-tool=0; root.clear-selection(); root.search-visible = false; root.share-visible = false; root.privacy-visible = false; root.print-visible = false; root.page-ops-visible = false; return accept; }
+            if (event.text == Key.Escape) { view-menu.close(); overflow-menu.close(); root.zoom-entry = root.zoom-label; keys.focus(); root.review-tool=0; root.clear-selection(); root.search-visible = false; root.share-visible = false; root.privacy-visible = false; root.print-visible = false; root.page-ops-visible = false; return accept; }
             return reject;
         }
         key-pressed(event) => {
@@ -336,100 +343,117 @@ export component Workspace inherits Window {
         VerticalLayout {
             spacing: 0px; padding: 0px;
             Rectangle {
-                height: 44px; background: Palette.alternate-background;
-                // Responsive toolbar contents must not determine the window width.
+                height: 42px;
+                background: Palette.alternate-background;
                 min-width: 0px; preferred-width: 0px;
                 HorizontalLayout {
-                    padding: 6px; spacing: 5px;
-                    Text { text: "dPDF"; font-size: 19px; font-weight: 700; color: Palette.accent-background; vertical-alignment: center; width: root.compact-toolbar ? 44px : 66px; }
+                    padding: 5px; spacing: 4px;
+                    ToolbarButton {
+                        description: root.sidebar-visible ? "Hide sidebar (F9)" : "Show sidebar (F9)";
+                        icon: @image-url("assets/toolbar-sidebar.png");
+                        clicked => { root.sidebar-visible = !root.sidebar-visible; }
+                    }
                     Button { text: "Open"; clicked => { root.open(); } }
-                    Button { text: "Save as…"; enabled: root.has-document; clicked => { root.save-copy(); } }
-                    if !root.compact-toolbar: Button { text: "Share…"; enabled: root.has-document; clicked => { root.share-visible = !root.share-visible; } }
-                    if !root.compact-toolbar: Button { text: "Pages…"; enabled: root.has-document && !root.export-busy; clicked => { root.operation-pages = "" + (root.current-page + 1); root.page-ops-visible = !root.page-ops-visible; } }
-                    Button { text: "Print"; enabled: root.has-document; clicked => { root.request-print(); } }
-                    Button { text: "Find"; enabled: root.has-document; clicked => { root.search-visible = !root.search-visible; search-input.focus(); } }
-                    Button { text: "Copy"; enabled: root.text-selected; clicked => { root.copy-text(); } }
-                    if !root.compact-toolbar: Button { text: "Marks…"; clicked => { root.open-mark-studio(); } }
-                    Rectangle { width: root.compact-toolbar ? 2px : 10px; }
-                    Button { text: "‹"; enabled: root.has-document; clicked => { root.navigate(-1); } }
+                    ToolbarButton {
+                        description: "Save a copy (Ctrl+S)";
+                        icon: @image-url("assets/toolbar-save.png");
+                        enabled: root.has-document;
+                        clicked => { root.save-copy(); }
+                    }
+                    ToolbarButton {
+                        description: "Print (Ctrl+P)";
+                        icon: @image-url("assets/toolbar-print.png");
+                        enabled: root.has-document;
+                        clicked => { root.request-print(); }
+                    }
+                    ToolbarButton {
+                        description: "Find (Ctrl+F)";
+                        icon: @image-url("assets/toolbar-find.png");
+                        enabled: root.has-document;
+                        clicked => { root.search-visible = !root.search-visible; search-input.focus(); }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    ToolbarButton { description: "Previous page"; text: "‹"; enabled: root.has-document; clicked => { root.navigate(-1); } }
                     page-input := LineEdit {
+                        accessible-label: "Page number";
                         changed has-focus => { root.jump-editing = self.has-focus; if !self.has-focus { root.jump-text = root.has-document ? "" + (root.current-page + 1) : ""; } }
                         text <=> root.jump-text; width: 56px; placeholder-text: "Page"; enabled: root.has-document;
                         accepted => { root.jump(self.text); keys.focus(); }
                     }
-                    Text { text: root.page-label; vertical-alignment: center; min-width: root.compact-toolbar ? 45px : 70px; color: Palette.foreground; }
-                    Button { text: "›"; enabled: root.has-document; clicked => { root.navigate(1); } }
+                    Text { text: root.page-label; vertical-alignment: center; min-width: 45px; color: Palette.foreground; }
+                    ToolbarButton { description: "Next page"; text: "›"; enabled: root.has-document; clicked => { root.navigate(1); } }
                     Rectangle { horizontal-stretch: 1; }
-                    Button { text: root.dark ? "Light" : "Dark"; clicked => { root.dark = !root.dark; } }
-                    if !root.compact-toolbar: Button { text: "Privacy…"; clicked => { root.confirm-clear-recovery = false; root.show-privacy(); root.privacy-visible = !root.privacy-visible; } }
-                    if !root.compact-toolbar: Button { text: "About"; clicked => { root.show-about(); } }
-                    if root.compact-toolbar: Button {
-                        text: "More…";
-                        clicked => { overflow-menu.show(); }
+                    ToolbarButton { description: "Zoom out (Ctrl+−)"; text: "−"; enabled: root.has-document; clicked => { root.zoom(1 / 1.2); } }
+                    zoom-input := LineEdit {
+                        accessible-label: "Zoom percentage";
+                        changed has-focus => { root.zoom-editing = self.has-focus; if !self.has-focus { root.zoom-entry = root.zoom-label; } }
+                        text <=> root.zoom-entry; placeholder-text: "Zoom %"; width: 68px; enabled: root.has-document;
+                        accepted => { root.set-zoom(self.text); keys.focus(); }
+                    }
+                    ToolbarButton { description: "Zoom in (Ctrl++)"; text: "+"; enabled: root.has-document; clicked => { root.zoom(1.2); } }
+                    Button { text: "View"; clicked => { overflow-menu.close(); view-menu.show(); } }
+                    ToolbarButton {
+                        description: "Document tools and settings";
+                        icon: @image-url("assets/toolbar-more.png");
+                        clicked => { view-menu.close(); overflow-menu.show(); }
                     }
                 }
-                overflow-menu := PopupWindow {
-                    x: parent.width - self.width - 6px;
+                view-menu := PopupWindow {
+                    x: parent.width - self.width - 42px;
                     y: parent.height;
-                    width: 220px; height: 320px;
+                    width: 186px; height: 182px;
                     close-policy: PopupClosePolicy.close-on-click-outside;
                     Rectangle {
                         background: Palette.background;
                         border-width: 1px; border-color: Palette.foreground;
                         VerticalLayout {
                             padding: 8px; spacing: 4px;
+                            Button { text: "Fit width"; enabled: root.has-document; clicked => { view-menu.close(); root.fit(1); } }
+                            Button { text: "Fit page"; enabled: root.has-document; clicked => { view-menu.close(); root.fit(2); } }
+                            Button { text: "Actual size (100%)"; enabled: root.has-document; clicked => { view-menu.close(); root.fit(0); } }
+                            Button { text: "Rotate clockwise"; enabled: root.has-document; clicked => { view-menu.close(); root.rotate(); } }
+                            ComboBox {
+                                accessible-label: "Page layout";
+                                model: ["Single page", "Continuous", "Two pages"];
+                                current-index <=> root.view-mode;
+                                selected => { root.change-view(self.current-index); view-menu.close(); keys.focus(); }
+                            }
+                        }
+                    }
+                }
+                overflow-menu := PopupWindow {
+                    x: parent.width - self.width - 5px;
+                    y: parent.height;
+                    width: 235px; height: 386px;
+                    close-policy: PopupClosePolicy.close-on-click-outside;
+                    Rectangle {
+                        background: Palette.background;
+                        border-width: 1px; border-color: Palette.foreground;
+                        VerticalLayout {
+                            padding: 8px; spacing: 4px;
+                            Button { text: "Copy selected text"; enabled: root.text-selected; clicked => { overflow-menu.close(); root.copy-text(); } }
                             Button { text: "Share…"; enabled: root.has-document; clicked => { overflow-menu.close(); root.share-visible = !root.share-visible; } }
-                            Button { text: "Pages…"; enabled: root.has-document && !root.export-busy; clicked => { overflow-menu.close(); root.operation-pages = "" + (root.current-page + 1); root.page-ops-visible = !root.page-ops-visible; } }
+                            Button { text: "Edit pages…"; enabled: root.has-document && !root.export-busy; clicked => { overflow-menu.close(); root.operation-pages = "" + (root.current-page + 1); root.page-ops-visible = !root.page-ops-visible; } }
                             Button { text: "Marks…"; clicked => { overflow-menu.close(); root.open-mark-studio(); } }
                             Button { text: "Review…"; enabled: root.has-document; clicked => { overflow-menu.close(); root.review-visible = !root.review-visible; } }
-                            CheckBox { text: "Remarks"; checked <=> root.remarks-on; enabled: root.review-ready; toggled => { root.filter-reviews(root.review-filter); } }
+                            CheckBox { text: "Show remarks"; checked <=> root.remarks-on; enabled: root.review-ready; toggled => { root.filter-reviews(root.review-filter); } }
                             ComboBox {
+                                accessible-label: "Active review revision";
                                 model: root.revision-labels;
                                 current-index <=> root.revision-index;
                                 enabled: root.has-document && root.review-ready;
                                 selected => { root.choose-revision(self.current-index); overflow-menu.close(); keys.focus(); }
                             }
+                            if root.native-printing: Button { text: "Print options…"; enabled: root.has-document; clicked => { overflow-menu.close(); root.print-visible = true; } }
+                            Button { text: root.dark ? "Light theme" : "Dark theme"; clicked => { overflow-menu.close(); root.dark = !root.dark; } }
                             Button { text: "Privacy…"; clicked => { overflow-menu.close(); root.confirm-clear-recovery = false; root.show-privacy(); root.privacy-visible = !root.privacy-visible; } }
-                            Button { text: "About"; clicked => { overflow-menu.close(); root.show-about(); } }
+                            Button {
+                                text: "About dPDF";
+                                Tooltip { text: "dPDF " + root.app-version; }
+                                clicked => { overflow-menu.close(); root.show-about(); }
+                            }
                         }
                     }
-                }
-            }
-            Rectangle {
-                height: 38px;
-                min-width: 0px; preferred-width: 0px;
-                HorizontalLayout {
-                    padding-left: 7px; padding-right: 7px; spacing: 5px;
-                    Button { text: "Sidebar"; clicked => { root.sidebar-visible = !root.sidebar-visible; } }
-                    Button { text: "−"; enabled: root.has-document; clicked => { root.zoom(1 / 1.2); } }
-                    zoom-input := LineEdit {
-                        changed has-focus => { root.zoom-editing = self.has-focus; if !self.has-focus { root.zoom-entry = root.zoom-label; } }
-                        text <=> root.zoom-entry; placeholder-text: "Zoom %"; width: 68px; enabled: root.has-document;
-                        accepted => { root.set-zoom(self.text); keys.focus(); }
-                    }
-                    Button { text: "+"; enabled: root.has-document; clicked => { root.zoom(1.2); } }
-                    Button { text: "Fit width"; enabled: root.has-document; clicked => { root.fit(1); } }
-                    Button { text: "Fit page"; enabled: root.has-document; clicked => { root.fit(2); } }
-                    Button { text: "100%"; enabled: root.has-document; clicked => { root.fit(0); } }
-                    ComboBox {
-                        model: ["Single page", "Continuous", "Two pages"];
-                        current-index <=> root.view-mode; width: 150px;
-                        selected(value) => { root.change-view(self.current-index); }
-                    }
-                    Button { text: "Rotate ↻"; enabled: root.has-document; clicked => { root.rotate(); } }
-                    if !root.compact-toolbar: Button {text:"Review…";enabled:root.has-document;clicked=>{root.review-visible=!root.review-visible;}}
-                    if !root.compact-toolbar: CheckBox {text:"Remarks";checked <=> root.remarks-on;enabled:root.review-ready; toggled=>{root.filter-reviews(root.review-filter);}}
-                    if !root.compact-toolbar: ComboBox {
-                        model: root.revision-labels;
-                        current-index <=> root.revision-index;
-                        width: 140px;
-                        enabled: root.has-document && root.review-ready;
-                        selected => { root.choose-revision(self.current-index); keys.focus(); }
-                    }
-
-                    if root.native-printing: Button { text: root.compact-toolbar ? "Print…" : "Print options…"; enabled: root.has-document; clicked => { root.print-visible = true; } }
-                    Rectangle { horizontal-stretch: 1; }
-                    if !root.compact-toolbar: Text { text: (root.preview-release ? "Reader preview" : "Reader") + " · v" + root.app-version; min-width: 0px; overflow: elide; vertical-alignment: center; color: Palette.foreground; }
                 }
             }
             tab-strip := ScrollView {

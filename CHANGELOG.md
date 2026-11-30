@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Give the reader one toolbar with compact action icons and group secondary controls under View and the tools menu.
+
 - Keep deleted review replies out of new notes added before exporting a copy.
 
 - Preserve custom PDF highlight and underline appearances when editing comments or changing review visibility.
