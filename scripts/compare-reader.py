@@ -81,9 +81,12 @@ def main():
                     values['process_peak_kib'] = statistics.median(x['process_peak_kib'] for x in data)
                 return values
             medians = {role: metrics(data) for role, data in runs.items()}
-            delta = {key: (medians['candidate'][key] / value - 1) * 100
+            delta = {key: (medians['candidate'][key] - value) * 100 / value
                      for key, value in medians['baseline'].items() if value > 0}
-            flagged = [key for key, value in delta.items() if value > 10]
+            flagged = [key for key, value in delta.items() if value > report['threshold_percent']]
+            # A positive reading from a zero baseline has no finite percentage.
+            flagged.extend(key for key, value in medians['baseline'].items()
+                           if value == 0 and medians['candidate'][key] > 0)
             report['cases'].append(dict(name=name, input_sha256=digest(fixture), runs=runs,
                                         median=medians, change_percent=delta, investigate=flagged))
             args.output.write_text(json.dumps(report, indent=2) + '\n')
