@@ -2,6 +2,7 @@
 """Interleaved same-machine ordinary-path measurements; flags need investigation, not acceptance."""
 import argparse
 from datetime import datetime, timezone
+from decimal import Decimal
 import hashlib
 import importlib.util
 import json
@@ -83,10 +84,11 @@ def main():
             medians = {role: metrics(data) for role, data in runs.items()}
             delta = {key: (medians['candidate'][key] - value) * 100 / value
                      for key, value in medians['baseline'].items() if value > 0}
-            flagged = [key for key, value in delta.items() if value > report['threshold_percent']]
-            # A positive reading from a zero baseline has no finite percentage.
-            flagged.extend(key for key, value in medians['baseline'].items()
-                           if value == 0 and medians['candidate'][key] > 0)
+            # Compare the reported medians directly. Division can round an exact
+            # threshold crossing upward, and zero baselines have no percentage.
+            flagged = [key for key, value in medians['baseline'].items()
+                       if Decimal(str(medians['candidate'][key])) * 100 >
+                       Decimal(str(value)) * (100 + report['threshold_percent'])]
             report['cases'].append(dict(name=name, input_sha256=digest(fixture), runs=runs,
                                         median=medians, change_percent=delta, investigate=flagged))
             args.output.write_text(json.dumps(report, indent=2) + '\n')
