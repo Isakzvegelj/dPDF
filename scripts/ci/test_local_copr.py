@@ -10,11 +10,12 @@ import local_copr
 
 
 class Publication(unittest.TestCase):
-    def test_only_existing_preview_tag_shape_is_accepted(self):
-        for value in ['v0.2.0', 'main', '../v0.1.46', 'v0.1.100', 'v0.1.46;true']:
+    def test_only_supported_release_tag_shapes_are_sorted(self):
+        for value in ['v0.3.0', 'main', '../v0.1.46', 'v0.1.100', 'v0.1.46;true']:
             with self.subTest(value=value), self.assertRaises(ValueError):
-                local_copr.tag_number(value)
-        self.assertEqual(local_copr.tag_number('v0.1.46'), 46)
+                local_copr.tag_version(value)
+        self.assertLess(local_copr.tag_version('v0.1.99'), local_copr.tag_version('v0.2.0'))
+        self.assertLess(local_copr.tag_version('v0.2.0'), local_copr.tag_version('v0.2.1'))
 
     def test_clean_checkout_identity_and_main_ancestry(self):
         with tempfile.TemporaryDirectory() as directory:

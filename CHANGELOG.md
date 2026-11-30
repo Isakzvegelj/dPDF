@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Support stable GitHub and Fedora releases through the existing publication adapters.
+
 ## 0.1.55 - 2026-11-30 - Development preview
 
 - Route new qualified Fedora releases to the shared apps COPR project while preserving historical build identities.

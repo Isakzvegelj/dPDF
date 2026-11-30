@@ -37,7 +37,7 @@ class Publication(unittest.TestCase):
         source = Path(__file__).resolve().parent
         files = (
             'publish-copr.py', 'file_digest.py', 'ci/copr_target.py', 'ci/local_copr.py',
-            'ci/release_page.py', 'ci/check_pr_policy.py', 'ci/delivery_checkpoint.py',
+            'ci/release_channel.py', 'ci/release_page.py', 'ci/check_pr_policy.py', 'ci/delivery_checkpoint.py',
         )
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -49,6 +49,8 @@ class Publication(unittest.TestCase):
                     result = subprocess.run([sys.executable, str(root / name), '--help'], cwd=root,
                                             env=env, text=True, capture_output=True, timeout=15)
                     self.assertEqual(result.returncode, 0, result.stderr)
+                    if name == 'publish-copr.py':
+                        self.assertIn('--attach-only', result.stdout)
 
     def test_ambiguous_submission_is_not_silently_repeated(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -212,7 +214,8 @@ class Publication(unittest.TestCase):
 
     def test_release_version_is_read_never_invented(self):
         self.assertEqual(srpm.version_from_manifest('[package]\nversion="0.1.45"\n'), '0.1.45')
-        for version in ('0.2.0', '0.1.100', '0.1.4\n%post bad'):
+        self.assertEqual(srpm.version_from_manifest('[package]\nversion="0.2.0"\n'), '0.2.0')
+        for version in ('0.3.0', '0.1.100', '0.1.4\n%post bad'):
             with self.assertRaises(ValueError):
                 srpm.version_from_manifest('[package]\nversion="' + version + '"\n')
         self.assertEqual(srpm.render_spec('Version: @VERSION@', '0.1.45'), 'Version: 0.1.45')
@@ -251,13 +254,15 @@ class AssetAPI:
         self.uploads = []
         self.ambiguous = False
         self.bad_digest = False
+        self.prerelease = True
 
     def __call__(self, endpoint):
         if '/git/ref/tags/' in endpoint:
             return {'object': {'type': 'commit', 'sha': self.commit}}
         if '/releases/tags/' in endpoint:
-            return dict(id=12, tag_name='v0.1.49', draft=False, prerelease=True,
-                        html_url='https://github.com/w3fans/dPDF/releases/tag/v0.1.49')
+            tag = endpoint.rsplit('/', 1)[1]
+            return dict(id=12, tag_name=tag, draft=False, prerelease=self.prerelease,
+                        html_url='https://github.com/w3fans/dPDF/releases/tag/' + tag)
         if '/releases/12/assets?' in endpoint:
             return copy.deepcopy(self.items)
         raise AssertionError(endpoint)
@@ -285,6 +290,15 @@ class ReleaseAssets(unittest.TestCase):
     def publish(self):
         return publisher.attach_verified_assets('v0.1.49', 'a' * 40, self.paths,
                                                  self.api, self.api.upload)
+
+    def test_stable_page_must_be_verified_before_upload(self):
+        with self.assertRaisesRegex(ValueError, 'matching channel'):
+            publisher.attach_verified_assets('v0.2.0', self.api.commit, self.paths, self.api, self.api.upload)
+        self.assertEqual(self.api.uploads, [])
+        self.api.prerelease = False
+        result = publisher.attach_verified_assets('v0.2.0', self.api.commit, self.paths, self.api, self.api.upload)
+        self.assertEqual(result['status'], 'VERIFIED')
+        self.assertEqual(result['tag'], 'v0.2.0')
 
     def test_verified_retry_never_uploads_twice(self):
         result = self.publish()
@@ -386,7 +400,7 @@ class ReleaseAssets(unittest.TestCase):
         copr_v3.Client = types.SimpleNamespace(create_from_config_file=lambda: client)
         with patch.dict(sys.modules, {'copr': copr, 'copr.v3': copr_v3}), \
                 patch.dict(publisher.os.environ, {'COPR_LOGIN': '', 'COPR_TOKEN': ''}), \
-                patch.object(sys, 'argv', ['publish-copr.py', '--tag', 'v0.1.55',
+                patch.object(sys, 'argv', ['publish-copr.py', '--tag', 'v0.2.0',
                                            '--output', str(self.root), '--build-id', '77']), \
                 patch.object(publisher, 'release_identity', return_value='a' * 40), \
                 patch.object(publisher, 'release_copr_project', return_value='zvegelj/apps'), \
@@ -400,7 +414,7 @@ class ReleaseAssets(unittest.TestCase):
     def test_new_apps_submission_records_the_exact_target_before_polling(self):
         srpms = self.root / 'srpms'
         srpms.mkdir()
-        source = srpms / 'dpdf-0.1.55-1.fc45.src.rpm'
+        source = srpms / 'dpdf-0.2.0-1.fc45.src.rpm'
         source.write_bytes(b'generated source package fixture')
         client = Mock()
         client.build_proxy.create_from_file.return_value = types.SimpleNamespace(id=77)
@@ -413,7 +427,7 @@ class ReleaseAssets(unittest.TestCase):
         copr_v3.Client = types.SimpleNamespace(create_from_config_file=lambda: client)
         with patch.dict(sys.modules, {'copr': copr, 'copr.v3': copr_v3}), \
                 patch.dict(publisher.os.environ, {'COPR_LOGIN': '', 'COPR_TOKEN': ''}), \
-                patch.object(sys, 'argv', ['publish-copr.py', '--tag', 'v0.1.55',
+                patch.object(sys, 'argv', ['publish-copr.py', '--tag', 'v0.2.0',
                                            '--output', str(self.root)]), \
                 patch.object(publisher, 'release_identity', return_value='a' * 40), \
                 patch.object(publisher, 'release_copr_project', return_value='zvegelj/apps'), \

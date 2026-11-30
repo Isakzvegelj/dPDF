@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       release_ref:
-        description: 'Existing v0.1.x tag to build and publish to COPR'
+        description: 'Existing qualified release tag to build and publish to COPR'
         required: true
 
 permissions:

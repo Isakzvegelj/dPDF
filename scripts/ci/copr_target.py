@@ -8,6 +8,15 @@ DEFAULT_COPR_PROJECT = 'zvegelj/dpdf'
 COPR_PROJECTS = (DEFAULT_COPR_PROJECT, 'zvegelj/apps')
 
 
+def configured_copr_project(policy):
+    if not isinstance(policy, dict):
+        raise ValueError('Invalid dPDF build-routing policy')
+    project = policy.get('copr_project', DEFAULT_COPR_PROJECT)
+    if project not in COPR_PROJECTS:
+        raise ValueError('Unexpected dPDF COPR project in the release source')
+    return project
+
+
 def release_copr_project(repository, commit):
     """Resolve the publication destination from the immutable dPDF source."""
     if not re.fullmatch(r'[a-f0-9]{40}', commit):
@@ -18,9 +27,4 @@ def release_copr_project(repository, commit):
                                    text=True).strip():
         return DEFAULT_COPR_PROJECT
     policy = json.loads(subprocess.check_output([*command, 'show', f'{commit}:{path}'], text=True))
-    if not isinstance(policy, dict):
-        raise ValueError('Invalid dPDF build-routing policy')
-    project = policy.get('copr_project', DEFAULT_COPR_PROJECT)
-    if project not in COPR_PROJECTS:
-        raise ValueError('Unexpected dPDF COPR project in the release source')
-    return project
+    return configured_copr_project(policy)
