@@ -228,8 +228,8 @@ class Publication(unittest.TestCase):
                 publisher.check_rpm_identity(identity, '0.1.45')
 
     def test_private_patterns_are_supplied_outside_the_product_tree(self):
-        patterns = [re.compile(r'private-machine'), re.compile(r'/home/private-user/')]
-        self.assertEqual(privacy.matches('generic instructions\nprivate-machine\n/home/private-user/file', patterns),
+        patterns = [re.compile(r'private-machine'), re.compile(r'/example/users/test-account/')]
+        self.assertEqual(privacy.matches('generic instructions\nprivate-machine\n/example/users/test-account/file', patterns),
                          [(2, 1), (3, 2)])
         self.assertEqual(privacy.matches('Generic workstation; no personal identity.', patterns), [])
 

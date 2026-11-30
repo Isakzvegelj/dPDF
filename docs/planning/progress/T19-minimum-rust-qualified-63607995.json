@@ -37,7 +37,7 @@
             "status": "PASS",
             "exit_code": 0,
             "command": [
-              "/home/runner/.cargo/bin/rustup",
+              "rustup",
               "toolchain",
               "install",
               "1.92.0",
@@ -51,7 +51,7 @@
             "status": "PASS",
             "exit_code": 0,
             "command": [
-              "/home/runner/.cargo/bin/rustc",
+              "rustc",
               "+1.92.0",
               "-vV"
             ]
@@ -61,7 +61,7 @@
             "status": "PASS",
             "exit_code": 0,
             "command": [
-              "/home/runner/.cargo/bin/cargo",
+              "cargo",
               "+1.92.0",
               "check",
               "--locked",
@@ -73,7 +73,7 @@
             "status": "PASS",
             "exit_code": 0,
             "command": [
-              "/home/runner/.cargo/bin/cargo",
+              "cargo",
               "+1.92.0",
               "check",
               "--locked",
