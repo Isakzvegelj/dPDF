@@ -17,7 +17,7 @@ component ToolbarButton inherits Button {
     preferred-width: 34px;
     icon-size: 17px;
     colorize-icon: true;
-    Tooltip { text: root.description; }
+    Tooltip { text: @markdown("\{root.description}"); }
 }
 
 export component Workspace inherits Window {
@@ -417,7 +417,7 @@ export component Workspace inherits Window {
                             Button { text: "Privacy…"; clicked => { overflow-menu.close(); root.confirm-clear-recovery = false; root.show-privacy(); root.privacy-visible = !root.privacy-visible; } }
                             Button {
                                 text: "About dPDF";
-                                Tooltip { text: "dPDF " + root.app-version; }
+                                Tooltip { text: @markdown("dPDF \{root.app-version}"); }
                                 clicked => { overflow-menu.close(); root.show-about(); }
                             }
                         }
