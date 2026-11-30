@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Give the reader one toolbar with compact action icons and group secondary controls under View and the tools menu.
+
 - Exclude NASM preassembled regression golden files from the paired PDFium source
   candidate; retain assembly inputs/notices and record removed-file hashes.
 
