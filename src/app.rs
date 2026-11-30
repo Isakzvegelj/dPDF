@@ -387,7 +387,7 @@ impl Application {
             .and_then(|t| t.review.as_mut())
         {
             let label = if ui.get_revision_name().trim().is_empty() {
-                format!("Revision {}", review.model.revisions.len() + 1)
+                review.model.default_revision_label()
             } else {
                 ui.get_revision_name().to_string()
             };

@@ -179,6 +179,17 @@ impl Review {
         }
         Ok(())
     }
+    pub fn default_revision_label(&self) -> String {
+        let mut number = self.revisions.len() + 1;
+        loop {
+            let label = format!("Revision {number}");
+            if !self.revisions.iter().any(|revision| revision.label == label) {
+                return label;
+            }
+            number += 1;
+        }
+    }
+
     pub fn new_revision(&mut self, label: &str) -> Result<u32> {
         let label = label.trim();
         if self.revisions.len() >= 64
@@ -1070,6 +1081,18 @@ mod tests {
         assert!(review.validate(1).is_err());
         review.schema_version = 2;
         review.validate(1).unwrap();
+    }
+    #[test]
+    fn default_revision_labels_skip_names_already_chosen_by_the_user() {
+        let mut review = Review::default();
+        assert_eq!(review.default_revision_label(), "Revision 2");
+        review.new_revision("Revision 4").unwrap();
+        review.new_revision("Revision 5").unwrap();
+        let label = review.default_revision_label();
+        assert_eq!(label, "Revision 6");
+        let id = review.new_revision(&label).unwrap();
+        assert_eq!(review.current, id);
+        assert!(review.new_revision("Revision 5").is_err());
     }
     #[test]
     fn selected_revision_positions_map_stable_ids_and_reject_invalid_entries() {
