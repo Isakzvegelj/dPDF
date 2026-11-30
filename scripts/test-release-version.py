@@ -140,7 +140,7 @@ class ReleaseVersionTests(unittest.TestCase):
 
     def test_beta_uses_numbered_controller_result_and_resumes(self):
         if INTEGRATION_POLICY is not None:
-            self.skipTest('Numbered beta result is the AVF controller contract')
+            self.skipTest('Numbered beta result is checked by the installed controller contract')
         self.preflight.return_value = 'v0.3.0-beta.1\n'
         prepared = release.prepare('beta')
         self.assertEqual(prepared['channel'], 'beta')
