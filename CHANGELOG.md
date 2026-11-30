@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Preserve the stacking order of existing PDF annotations when saving review comments.
+
 - Preserve opening views, retained links and page labels when exporting visual marks.
 
 - Carry a PDF's opening view to the replacement page and preserve its zoom and position.

@@ -200,6 +200,38 @@ def main():
             assert external.read_bytes() == external_before
         print('PASS: grouped native highlight and underline geometry survives text edits; moved marks get new geometry')
 
+        data = pdf_json(visible)
+        objects = data['qpdf'][1]
+        page_ref = data['pages'][0]['object']
+        page = objects['obj:' + page_ref]['value']
+        highlight = objects['obj:' + page['/Annots'][1]]['value']
+        square_ref = f"{data['qpdf'][0]['maxobjectid'] + 1} 0 R"
+        square = {'/Type': '/Annot', '/Subtype': '/Square', '/NM': 'u:foreign-square',
+                  '/P': page_ref, '/Rect': highlight['/Rect'], '/F': 4,
+                  '/C': [0, .15, .85], '/IC': [0, .15, .85], '/BS': {'/W': 2}}
+        page['/Annots'].append(square_ref)
+        patch = folder / 'overlapping-annotations.json'
+        patch.write_text(json.dumps({'qpdf': [{'jsonversion': 2},
+                                              {'obj:' + page_ref: {'value': page},
+                                               'obj:' + square_ref: {'value': square}}]}))
+        layered = folder / 'overlapping-annotations.pdf'
+        run([qpdf, str(visible), '--update-from-json=' + str(patch), str(layered)])
+        before_layered = layered.read_bytes()
+        before_annotations = native(layered)[0]
+        draft = read(layered)
+        draft['remarks'][1]['text'] = 'Edited the highlight comment'
+        edited, _ = export(layered, 'overlapping-edited.pdf', draft)
+        after_annotations = native(edited)[0]
+        assert [a['/NM'] for a in after_annotations] == [a['/NM'] for a in before_annotations], (
+            'Editing a comment changed the stacking order of existing annotations'
+        )
+        assert after_annotations[1]['/Contents'] == 'u:Edited the highlight comment'
+        for key in ('/Rect', '/C', '/IC', '/BS'):
+            assert after_annotations[2][key] == before_annotations[2][key]
+        assert raster(edited) == raster(layered)
+        assert layered.read_bytes() == before_layered
+        print('PASS: editing a comment preserves the stacking order of overlapping native annotations')
+
         # Retained comment object IDs keep external replies/popups. Clean retires the entire owned thread.
         data = pdf_json(visible)
         objects = data['qpdf'][1]

@@ -834,9 +834,14 @@ fn update(
         }
     }
     let mut arrays = vec![vec![]; pages.len()];
+    let mut retained_slots = HashMap::new();
     for &(page, _, annotation, value) in &all {
-        // Managed annotations are emitted from the review model below.
-        if text(&value["/NM"]).is_some_and(|name| main.contains_key(name)) {
+        if let Some(name) = text(&value["/NM"]).filter(|name| main.contains_key(*name)) {
+            if wanted.get(name).is_some_and(|remark| remark.page == page) {
+                // Fill this slot when writing the managed annotation so overlapping marks keep their order.
+                retained_slots.insert(name, arrays[page].len());
+                arrays[page].push(Value::Null);
+            }
             continue;
         }
         let owner = annotation.as_str().and_then(|r| owners.get(r)).or_else(|| {
@@ -915,9 +920,19 @@ fn update(
                 annotation["/QuadPoints"] = json!(g.quad);
             }
             changes.insert(format!("obj:{reference}"), json!({"value":annotation}));
-            arrays[remark.page].push(json!(reference));
+            let annotations = &mut arrays[remark.page];
+            let reference = json!(reference);
+            if let Some(slot) = retained_slots.remove(name.as_str()) {
+                annotations[slot] = reference;
+            } else {
+                annotations.push(reference);
+            }
         }
     }
+    ensure!(
+        retained_slots.is_empty(),
+        "Missing retained review annotations"
+    );
     let mut catalog = catalog.clone();
     if matches!(mode, ExportMode::Clean) {
         catalog.as_object_mut().unwrap().remove("/dPDFReview");
