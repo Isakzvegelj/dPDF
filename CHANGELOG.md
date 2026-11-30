@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep deleted review replies out of new notes added before exporting a copy.
+
 - Preserve custom PDF highlight and underline appearances when editing comments or changing review visibility.
 
 - Preserve the stacking order of existing PDF annotations when saving review comments.

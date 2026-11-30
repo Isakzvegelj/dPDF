@@ -622,6 +622,31 @@ impl SmokeCheck {
                     .tabs
                     .get(app.active)
                     .is_some_and(|t| t.review_ready && t.review.is_some());
+            if mode == "replace-note" {
+                match self.stage {
+                    0 if ready => {
+                        let before = &app.tabs[app.active].review.as_ref().unwrap().model;
+                        anyhow::ensure!(before.remarks.len() == 1, "Expected one saved note");
+                        app.select_remark(ui, 0, true);
+                        ui.set_review_tool(1);
+                        ui.set_review_text("Fresh unrelated note after deletion".into());
+                        app.add_remark(ui, 0, (0.55, 0.50), (0.55, 0.50));
+                        let path = PathBuf::from(
+                            std::env::var_os("DPDF_SMOKE_REVIEW_OUTPUT")
+                                .ok_or_else(|| anyhow::anyhow!("Missing review output path"))?,
+                        );
+                        app.save_workspace_to(ui, path, crate::review::ExportMode::Current);
+                        self.stage = 1;
+                    }
+                    1 if ready && !app.export_pending && app.tabs.len() == 2 => {
+                        println!("review: deleted a saved note and exported its replacement");
+                        let _ = slint::quit_event_loop();
+                        self.stage = 2;
+                    }
+                    _ => {}
+                }
+                return Ok(());
+            }
             let point = |app: &Application, x: f32, y: f32| {
                 let page = &app.layout.as_ref().unwrap().pages[0];
                 slint::LogicalPosition::new(

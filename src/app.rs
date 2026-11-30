@@ -2397,6 +2397,7 @@ impl Application {
                                 if let Some(review) = &mut tab.review
                                     && review.dirty
                                 {
+                                    review.model.reserve_source_remark_ids(&model);
                                     review.baseline = model;
                                     review.present = present;
                                 } else {
