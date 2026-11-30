@@ -166,9 +166,13 @@ impl Check {
                     ui.get_zoom_field_window_x() + 20.0,
                     ui.get_zoom_field_window_y() + 10.0,
                 );
+                let toolbar_height = ui.get_reader_toolbar_height();
                 anyhow::ensure!(
-                    p.x > 80.0 && p.y >= 44.0 && p.y < 82.0,
-                    "Zoom input coordinates are outside the zoom toolbar: {p:?}"
+                    toolbar_height <= 44.0
+                        && p.x > 80.0
+                        && p.x < ui.get_tab_strip_width()
+                        && (0.0..toolbar_height).contains(&p.y),
+                    "Zoom input is outside the single reader toolbar ({toolbar_height}px): {p:?}"
                 );
                 self.pending_selection = Some((p, p));
                 self.phase += 1;
@@ -228,7 +232,8 @@ impl Check {
                     println!(
                         "viewport: uncommitted numeric zoom restores on Escape and focus loss"
                     );
-                    return Ok(true);
+                    self.phase = 24;
+                    return Ok(false);
                 }
                 let p = slint::LogicalPosition::new(
                     ui.get_zoom_field_window_x() + 20.0,
@@ -236,6 +241,21 @@ impl Check {
                 );
                 self.pending_selection = Some((p, p));
                 self.phase = 22;
+            }
+            24 if app.worker.render_requests_in_flight() == 0 => {
+                let target = 37;
+                app.go_to(ui, target);
+                anyhow::ensure!(
+                    app.pending
+                        .iter()
+                        .any(|key| key.page == target && !key.thumbnail),
+                    "An explicit page jump left its first render request until the next UI tick"
+                );
+                self.phase = 25;
+            }
+            25 if app.pages.iter().any(|tile| tile.page == 37 && tile.ready) => {
+                println!("viewport: explicit page jumps queue their target render immediately");
+                return Ok(true);
             }
             _ => {}
         }
