@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Queue page renders immediately when jumping with a page number, bookmark or navigation control.
+
 - Give the reader one toolbar with compact action icons and group secondary controls under View and the tools menu.
 
 - Exclude NASM preassembled regression golden files from the paired PDFium source
