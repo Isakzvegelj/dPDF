@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Queue page renders immediately when jumping with a page number, bookmark or navigation control.
+
 - Give the reader one toolbar with compact action icons and group secondary controls under View and the tools menu.
 
 - Keep deleted review replies out of new notes added before exporting a copy.
