@@ -206,9 +206,16 @@ def main():
         run([qpdf, '--object-streams=generate', '--stream-data=preserve', str(linked_plain), str(linked)])
         assert b'compressed; stream =' in run([qpdf, '--show-xref', str(linked)]).stdout
         originals[linked] = hashlib.sha256(linked.read_bytes()).digest()
-        for replacement_source in (signed, scan):
-            output = folder / f'linked-contract-{replacement_source.stem}.pdf'
-            assert assemble('replace', linked, output, '3', '1', replacement_source)[:2] == streams(linked)[:2]
+        mark_recipe = folder / 'navigation-mark.json'
+        mark_recipe.write_text(json.dumps([dict(page=3, image=scan.name,
+            geometry=dict(x_mm=10, y_mm=10, width_mm=20, height_mm=10))]))
+        for mode, replacement_source in (('pdf', signed), ('scan', scan), ('mark', None)):
+            output = folder / f'linked-contract-{mode}.pdf'
+            if replacement_source is None:
+                run([binary, '--overlay', str(linked), str(output), str(mark_recipe)])
+            else:
+                assemble('replace', linked, output, '3', '1', replacement_source)
+            assert streams(output)[:2] == streams(linked)[:2]
             full = json.loads(run([qpdf, '--json', '--json-stream-data=none', str(output)]).stdout)
             objects_by_ref = full['qpdf'][1]
 
@@ -242,7 +249,7 @@ def main():
                                  env=env, capture_output=True, timeout=60)
         assert attempt.returncode and b'outside the output page tree' in attempt.stderr, attempt.stderr
         assert refused.read_bytes() == b'previous destination'
-        print('PASS: compressed bookmarks, retained links and original labels survive PDF/scan replacement; removing a live target preserves prior output')
+        print('PASS: compressed bookmarks, retained links and labels survive PDF, scan and visual-mark edits')
 
         opening_view_pages = [
             b'<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>',
@@ -262,25 +269,28 @@ def main():
             ]))
             opening_hash = hashlib.sha256(opening.read_bytes()).digest()
             assemble('replace', opening, output, '3', '1', replacement_source)
-            document = json.loads(run([qpdf, '--json', '--json-stream-data=none', str(output)]).stdout)
-            objects_by_ref = document['qpdf'][1]
-            _, unchanged, replacement = [page['object'] for page in document['pages']]
-            catalog = resolve(objects_by_ref['trailer']['value']['/Root'])
-            action = resolve(catalog['/OpenAction'])
-            if kind == 'array':
-                assert action == [replacement, '/XYZ', None, 610, 1.25], action
-            else:
-                assert action == {'/S': '/GoTo', '/D': 'u:start', '/Next': [
-                    {'/S': '/Named', '/N': '/NextPage'}, {'/S': '/GoTo', '/D': [unchanged, '/Fit']},
-                ]}, action
-                assert catalog['/Names']['/Dests']['/Names'] == ['u:start', [replacement, '/FitH', None]]
+            marked = folder / f'opening-{kind}-mark.pdf'
+            run([binary, '--overlay', str(opening), str(marked), str(mark_recipe)])
+            for exported in (output, marked):
+                document = json.loads(run([qpdf, '--json', '--json-stream-data=none', str(exported)]).stdout)
+                objects_by_ref = document['qpdf'][1]
+                _, unchanged, replacement = [page['object'] for page in document['pages']]
+                catalog = resolve(objects_by_ref['trailer']['value']['/Root'])
+                action = resolve(catalog['/OpenAction'])
+                if kind == 'array':
+                    assert action == [replacement, '/XYZ', None, 610, 1.25], (exported, action)
+                else:
+                    assert action == {'/S': '/GoTo', '/D': 'u:start', '/Next': [
+                        {'/S': '/Named', '/N': '/NextPage'}, {'/S': '/GoTo', '/D': [unchanged, '/Fit']},
+                    ]}, (exported, action)
+                    assert catalog['/Names']['/Dests']['/Names'] == ['u:start', [replacement, '/FitH', None]]
             output_hash = hashlib.sha256(output.read_bytes()).digest()
             attempt = subprocess.run([binary, '--assemble', 'remove', str(opening), str(output), '3', ''],
                                      env=env, capture_output=True, timeout=60)
             assert attempt.returncode and b'cannot preserve the pdf opening view' in attempt.stderr.lower(), attempt.stderr
             assert hashlib.sha256(output.read_bytes()).digest() == output_hash
             assert hashlib.sha256(opening.read_bytes()).digest() == opening_hash
-        print('PASS: opening view follows the replacement page and keeps its zoom, coordinates and action chain')
+        print('PASS: replacement pages and visual marks retain the opening view, zoom and action chain')
 
         inserted_image = folder / 'image-inserted.pdf'
         assert len(assemble('insert', primary, inserted_image, '11', '', scan)) == 11

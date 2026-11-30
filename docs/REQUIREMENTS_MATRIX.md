@@ -143,7 +143,7 @@ The normal GNOME and Windows operator checks remain open.
 | R-SIG-4 sizing mm/aspect/opacity/default | Automated tests passed | `src/placement_ui.rs`, `src/marks.rs` | smoke placement, Undo/Redo | ✓ [55 mm signature and 40 mm stamp measured in the PDF](planning/progress/T10-native-combined-marks-2026-11-29.md) | ✓ | – | – | Printed-ruler check |
 | R-SIG-5 physical size, not pixels | Automated tests passed | `src/overlay.rs`, `src/pdf_units.rs` | `check-overlays.py` (192 cases incl. UserUnit 1/2/0.5) | ✓ | ✓ | – | – | — |
 | R-SIG-6 preview + simple overlay export | Automated and generated native checks passed | `src/overlay.rs`, `src/app/ui_smoke.rs` | `check-overlays.py` (including PDF layer visibility), smoke export | ✓ [combined Fedora overlay](planning/progress/T10-native-combined-marks-2026-11-29.md) | ✓ | ✓ v0.1.14 | – | **Gate:** packaged Windows and operator Scenario C |
-| R-SIG-7 works in common viewers | External-viewer evidence for generated combined marks | — | qpdf masks and Poppler rendered pixel comparison | ✓ [Papers 51.1 and Firefox 161.0 PDF printing](planning/progress/T10-native-combined-marks-2026-11-29.md#pdf-printing-in-firefox-and-papers) | – | – | – | Windows external-viewer qualification |
+| R-SIG-7 works in common viewers | External-viewer evidence for generated combined marks | `src/overlay.rs`, `src/page_compatibility.rs` | qpdf masks, Poppler rendered pixels and visual-mark navigation in `check-pages.py` | ✓ [Papers 51.1 and Firefox 161.0 PDF printing](planning/progress/T10-native-combined-marks-2026-11-29.md#pdf-printing-in-firefox-and-papers) | – | – | – | Windows external-viewer qualification |
 
 ## Secure Signature Block (v0.6.0)
 

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Preserve opening views, retained links and page labels when exporting visual marks.
+
 - Carry a PDF's opening view to the replacement page and preserve its zoom and position.
 
 - Refresh the configured Windows printer list from Print Options.

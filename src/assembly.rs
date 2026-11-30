@@ -527,8 +527,8 @@ pub(crate) fn export_plan_cancellable(
     create_plan: impl FnOnce(Vec<usize>) -> Result<PagePlan>,
     cancel: Option<&std::sync::atomic::AtomicBool>,
 ) -> Result<ExportResult> {
-    // Rendered overlay/print preparation has its own metadata semantics. Keep
-    // the page-operation guard scoped to explicit assembly entry points.
+    // The visual-mark path restores navigation without applying the guards for
+    // importing unrelated pages or replacing page content.
     export_plan_inner(
         sources,
         destination,
@@ -603,8 +603,21 @@ fn export_plan_inner(
     } else {
         None
     };
-    let bookmarks = if preserve_catalog {
-        crate::page_bookmarks::capture(&snapshots[0], &plan, cancel)?
+    let bookmarks = if preserve_catalog
+        && plan.pages().iter().any(|page| {
+            page.primary_origin
+                .is_some_and(|origin| page.source != 0 || origin != page.page)
+        }) {
+        let primary = inspect_metadata_cancellable(&snapshots[0], cancel)?;
+        if !check_page_metadata {
+            let navigation = crate::page_compatibility::PageMetadata::capture_overlay_navigation(
+                &primary, &plan, cancel,
+            )?;
+            if navigation.needs_metadata_restore() {
+                metadata = Some(navigation);
+            }
+        }
+        crate::page_bookmarks::capture(&primary, &plan, cancel)?
     } else {
         Vec::new()
     };
@@ -648,13 +661,17 @@ fn export_plan_inner(
     }
     if let Some(metadata) = metadata {
         let assembled = inspect_metadata_cancellable(&temporary, cancel)?;
-        metadata.validate(
-            &assembled,
-            &plan,
-            preserve_catalog,
-            expected_labels.as_deref(),
-            cancel,
-        )?;
+        if check_page_metadata {
+            metadata.validate(
+                &assembled,
+                &plan,
+                preserve_catalog,
+                expected_labels.as_deref(),
+                cancel,
+            )?;
+        } else {
+            metadata.validate_navigation(&assembled, expected_labels.as_deref(), cancel)?;
+        }
     }
     // Flush with write access (required by Windows), then close before atomic rename.
     std::fs::OpenOptions::new()

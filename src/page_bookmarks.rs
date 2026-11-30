@@ -56,7 +56,7 @@ fn visit<'a>(
 }
 
 pub(crate) fn capture(
-    path: &Path,
+    document: &Value,
     plan: &PagePlan,
     cancel: Option<&std::sync::atomic::AtomicBool>,
 ) -> Result<Vec<Target>> {
@@ -72,7 +72,6 @@ pub(crate) fn capture(
     if replacements.is_empty() {
         return Ok(Vec::new());
     }
-    let document = inspect_metadata_cancellable(path, cancel)?;
     let mut outlines = Vec::new();
     visit(&document["outlines"], &mut Vec::new(), &mut outlines)?;
     let mut targets = Vec::new();

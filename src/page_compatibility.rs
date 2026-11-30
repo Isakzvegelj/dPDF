@@ -114,17 +114,7 @@ pub(crate) fn inspect_sources(
         );
         if index == 0 && preserve_catalog {
             retained.attachments = attachments;
-            retained.navigation = capture_navigation(&document, plan, cancel)?;
-            let pages = page_inventory(&document)?;
-            let mut graph = Graph::new(&document, cancel)?;
-            for (output, page) in plan.pages().iter().enumerate() {
-                if let Some(origin) = page.primary_origin
-                    && (page.source != 0 || origin != page.page)
-                {
-                    let label = graph.page_label(page_at(pages, origin)?, output)?;
-                    retained.replacement_labels.push((output, label));
-                }
-            }
+            retained.capture_primary_navigation(&document, plan, cancel)?;
         }
     }
     if !has_labels {
@@ -680,6 +670,39 @@ fn capture_navigation(
 }
 
 impl PageMetadata {
+    fn capture_primary_navigation(
+        &mut self,
+        document: &Value,
+        plan: &PagePlan,
+        cancel: Option<&AtomicBool>,
+    ) -> Result<()> {
+        self.navigation = capture_navigation(document, plan, cancel)?;
+        let pages = page_inventory(document)?;
+        let mut graph = Graph::new(document, cancel)?;
+        for (output, page) in plan.pages().iter().enumerate() {
+            if let Some(origin) = page.primary_origin
+                && (page.source != 0 || origin != page.page)
+            {
+                let label = graph.page_label(page_at(pages, origin)?, output)?;
+                self.replacement_labels.push((output, label));
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn capture_overlay_navigation(
+        document: &Value,
+        plan: &PagePlan,
+        cancel: Option<&AtomicBool>,
+    ) -> Result<Self> {
+        let mut metadata = Self::default();
+        metadata.capture_primary_navigation(document, plan, cancel)?;
+        if catalog(document)?["/PageLabels"].is_null() {
+            metadata.replacement_labels.clear();
+        }
+        Ok(metadata)
+    }
+
     pub(crate) fn needs_metadata_restore(&self) -> bool {
         !self.navigation.is_empty()
             || !self.replacement_labels.is_empty()
@@ -883,6 +906,15 @@ impl PageMetadata {
         validate(document, &self.attachments, plan, preserve_catalog, cancel)?;
         self.calculations.validate(document, cancel)?;
         self.layers.validate(document, cancel)?;
+        self.validate_navigation(document, expected_labels, cancel)
+    }
+
+    pub(crate) fn validate_navigation(
+        &self,
+        document: &Value,
+        expected_labels: Option<&[PageLabel]>,
+        cancel: Option<&AtomicBool>,
+    ) -> Result<()> {
         if let Some(expected) = expected_labels {
             ensure!(
                 page_labels(document, cancel)? == expected,
