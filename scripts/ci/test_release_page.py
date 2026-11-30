@@ -99,6 +99,17 @@ class Recovery(unittest.TestCase):
                 source_commit='a' * 40, status='VERIFIED', input_stamp=stamps)))
             self.assertEqual(page.recover_copr_assets(self.item(), root, root, root / 'publisher'),
                              'VERIFIED_RECEIPT_RETAINED')
+            shared_release = dict(self.item(), copr_project='zvegelj/apps')
+            with self.assertRaisesRegex(ValueError, 'reviewed release source'):
+                page.recover_copr_assets(shared_release, root, root, root / 'publisher')
+            data = json.loads(receipt.read_text())
+            data['project'] = 'zvegelj/apps'
+            receipt.write_text(json.dumps(data))
+            stamps['copr_receipt'] = page.hashlib.sha256(receipt.read_bytes()).hexdigest()
+            (output / 'github-assets.json').write_text(json.dumps(dict(tag='v0.1.48',
+                source_commit='a' * 40, status='VERIFIED', input_stamp=stamps)))
+            self.assertEqual(page.recover_copr_assets(shared_release, root, root, root / 'publisher'),
+                             'VERIFIED_RECEIPT_RETAINED')
             run.assert_not_called()
 
     def test_missing_auth_apply_reports_failure_but_dry_run_succeeds(self):
@@ -196,9 +207,11 @@ class Recovery(unittest.TestCase):
     def test_status_missing_windows_and_packages_never_claims_complete(self):
         with tempfile.TemporaryDirectory() as directory, \
                 patch.object(page, 'git', side_effect=['v0.1.48', 'a' * 40]), \
+                patch.object(page, 'release_copr_project', return_value='zvegelj/dpdf'), \
                 patch.object(page.shutil, 'which', return_value=None):
             result = page.operator_status(Path('/fixture'), Path(directory))
         self.assertEqual(result['tag'], 'v0.1.48')
+        self.assertEqual(result['copr_project'], 'zvegelj/dpdf')
         self.assertEqual(result['status'], 'PENDING')
         for state in ('PENDING_API_AUTH', 'PENDING_WINDOWS_ARTIFACTS', 'PENDING_COPR'):
             self.assertIn(state, result['blockers'])

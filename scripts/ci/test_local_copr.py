@@ -50,6 +50,30 @@ class Publication(unittest.TestCase):
             (root / 'copr-release.json').write_text(json.dumps({'status': 'changed'}))
             self.assertNotEqual(before, local_copr.receipt_stamp(root))
 
+    def test_copr_destination_is_bound_to_the_exact_committed_source(self):
+        with tempfile.TemporaryDirectory() as directory:
+            repo = Path(directory)
+            def git(*args):
+                return subprocess.check_output(['git', '-C', str(repo), '-c', 'user.name=Fixture',
+                    '-c', 'user.email=fixture@example.invalid', *args], text=True, stderr=subprocess.DEVNULL).strip()
+            git('init', '-b', 'main')
+            git('commit', '--allow-empty', '-m', 'Historical release fixture')
+            old = git('rev-parse', 'HEAD')
+            self.assertEqual(local_copr.release_copr_project(repo, old), 'zvegelj/dpdf')
+            policy = repo / 'ops/build-routing.json'
+            policy.parent.mkdir()
+            policy.write_text(json.dumps({'schema': 1, 'copr_project': 'zvegelj/apps'}))
+            git('add', 'ops/build-routing.json')
+            git('commit', '-m', 'Approved destination fixture')
+            new = git('rev-parse', 'HEAD')
+            policy.write_text(json.dumps({'schema': 1, 'copr_project': 'other/unknown'}))
+            self.assertEqual(local_copr.release_copr_project(repo, old), 'zvegelj/dpdf')
+            self.assertEqual(local_copr.release_copr_project(repo, new), 'zvegelj/apps')
+            git('add', 'ops/build-routing.json')
+            git('commit', '-m', 'Invalid target fixture')
+            with self.assertRaisesRegex(ValueError, 'Unexpected dPDF COPR project'):
+                local_copr.release_copr_project(repo, git('rev-parse', 'HEAD'))
+
 
 if __name__ == '__main__':
     unittest.main()

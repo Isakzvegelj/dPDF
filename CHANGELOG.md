@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Route new qualified Fedora releases to the shared apps COPR project while preserving historical build identities.
+
 - Support the stable release channel through the existing version, GitHub
   publication, Fedora packaging and delivery checkpoint adapters.
 

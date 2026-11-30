@@ -151,6 +151,14 @@ from `scripts/ci` alongside `publish-copr.py` and `file_digest.py` from
 operator directory. The workers continue to verify the exact immutable tag,
 source identity and publication receipts.
 
+The release tag's committed `ops/build-routing.json` can select the
+`zvegelj/apps` COPR project with `"copr_project": "zvegelj/apps"`. Tags
+without this setting use `zvegelj/dpdf`. The source RPM, both Fedora
+targets, build ID and attachment receipts must correspond to the selected
+project. The publisher checks that the destination serves the required
+chroots before assembling a source RPM. Deploy the matching publisher,
+local worker and release-page tools together before staging a new destination.
+
 The hosted COPR relay is disabled for private repositories. Public use requires
 explicit `DPDF_HOSTED_COPR=true`; retire the local submitter before enabling it.
 There must be one submitter per tag. Ordinary source/release publication continues
