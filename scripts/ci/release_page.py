@@ -12,6 +12,7 @@ import tomllib
 
 from check_pr_policy import redaction_only
 import delivery_checkpoint
+from copr_target import DEFAULT_COPR_PROJECT, release_copr_project
 
 REPOSITORY = 'w3fans/dPDF'
 ENDPOINT = 'repos/' + REPOSITORY
@@ -49,7 +50,7 @@ def plan(repository, tag, patterns):
         raise ValueError('Release note title does not identify the exact preview')
     if any(pattern.search(notes) for pattern in patterns):
         raise ValueError('Release notes fail the private-reference check')
-    return dict(tag=tag, source_commit=commit, notes=notes,
+    return dict(tag=tag, source_commit=commit, notes=notes, copr_project=release_copr_project(repository, commit),
                 notes_sha256=hashlib.sha256(notes.encode()).hexdigest())
 
 
@@ -147,7 +148,7 @@ def recover_copr_assets(item, publication_root, worktrees, publisher, recheck=Fa
         return 'PENDING_VERIFIED_COPR_ARTIFACTS'
     copr = json.loads(path.read_text())
     if copr.get('tag') != item['tag'] or copr.get('source_commit') != item['source_commit'] \
-            or copr.get('project') != 'zvegelj/dpdf':
+            or copr.get('project') != item.get('copr_project', DEFAULT_COPR_PROJECT):
         raise ValueError('COPR receipt differs from reviewed release source')
     if copr.get('status') != 'succeeded' \
             or set(copr.get('verified_chroots', [])) != {'fedora-44-x86_64', 'fedora-45-x86_64'}:
@@ -202,10 +203,12 @@ def operator_status(repository, outputs, tag=None):
     tag = tag or tags[-1]
     preview_number(tag)
     commit = git(repository, 'rev-parse', tag + '^{commit}')
+    project = release_copr_project(repository, commit)
     page = delivery_checkpoint.page_receipt(outputs / 'github-release-pages', tag, commit)
     copr = delivery_checkpoint.read(outputs / tag / 'copr/copr-release.json')
     assets = delivery_checkpoint.read(outputs / tag / 'copr/github-assets.json')
     qualified = bool(copr and copr.get('tag') == tag and copr.get('source_commit') == commit
+                     and copr.get('project') == project
                      and copr.get('status') == 'succeeded'
                      and set(copr.get('verified_chroots', [])) == {'fedora-44-x86_64', 'fedora-45-x86_64'})
     attached = bool(qualified and assets and assets.get('tag') == tag
@@ -241,7 +244,7 @@ def operator_status(repository, outputs, tag=None):
                                  and entry.get('size', 0) > 0 for entry in files))
     if not windows_ready:
         blockers.append('PENDING_WINDOWS_ARTIFACTS')
-    return dict(tag=tag, source_commit=commit,
+    return dict(tag=tag, source_commit=commit, copr_project=project,
                 github_page='GITHUB_RELEASE_PUBLISHED' if page else 'PENDING',
                 url=page['url'] if page else None,
                 fedora_44='BUILT_VERIFIED' if qualified else 'PENDING_COPR',

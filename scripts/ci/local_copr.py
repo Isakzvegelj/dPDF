@@ -12,6 +12,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+from copr_target import release_copr_project
 
 
 def git(root, *args):
@@ -59,14 +60,15 @@ def verify_completed(source, tag, commit, output):
     if not receipt_path.exists():
         return False
     receipt = json.loads(receipt_path.read_text())
-    if receipt['tag'] != tag or receipt['source_commit'] != commit or receipt['project'] != 'zvegelj/dpdf':
+    destination = release_copr_project(source, commit)
+    if receipt['tag'] != tag or receipt['source_commit'] != commit or receipt['project'] != destination:
         raise ValueError('Existing receipt belongs to a different release')
     if receipt['status'] != 'succeeded':
         return False
     from copr.v3 import Client
     client = Client.create_from_config_file()
     build = client.build_proxy.get(receipt['build_id'])
-    if build.ownername != 'zvegelj' or build.projectname != 'dpdf' or build.state != 'succeeded':
+    if f'{build.ownername}/{build.projectname}' != destination or build.state != 'succeeded':
         raise ValueError('COPR readback does not confirm the existing release')
     module = publisher_module(source)
     for target in module.CHROOTS:
