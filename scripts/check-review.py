@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Native PDF review revisions, visibility, clean copy and untouched-content checks."""
 import argparse
+from base64 import b64encode
 import copy
 import hashlib
 import importlib.util
@@ -162,11 +163,21 @@ def main():
             [mark_ref] = first_page['/Annots']
             annotation = objects['obj:' + mark_ref]['value']
             changes = {'obj:' + mark_ref: {'value': annotation}}
+            first = data['qpdf'][0]['maxobjectid'] + 1
+            appearance_ref = f'{first} 0 R'
+            appearance = b'q 0.16 0.75 0.28 rg 0.625 24 187.625 15.25 re f 0 0 90.25 15 re f Q\n'
             annotation['/Rect'] = group_rect
             annotation['/QuadPoints'] = grouped_quads
+            annotation['/AP'] = {'/N': appearance_ref}
+            annotation['/C'] = [.16, .75, .28]
+            annotation['/CA'] = .8
+            changes['obj:' + appearance_ref] = {'stream': {
+                'dict': {'/Type': '/XObject', '/Subtype': '/Form',
+                         '/BBox': [0, 0, 188.25, 39.25], '/Resources': {}},
+                'data': b64encode(appearance).decode('ascii'),
+            }}
             if indirect:
-                first = data['qpdf'][0]['maxobjectid'] + 1
-                for number, key in enumerate(('/Rect', '/QuadPoints'), first):
+                for number, key in enumerate(('/Rect', '/QuadPoints'), first + 1):
                     reference = f'{number} 0 R'
                     changes['obj:' + reference] = {'value': annotation[key]}
                     annotation[key] = reference
@@ -184,21 +195,34 @@ def main():
                 value = preserved[key]
                 assert isinstance(value, str) == indirect
                 assert (saved_objects['obj:' + value]['value'] if indirect else value) == expected
+            assert '/AP' in preserved, 'Editing only comment text discarded existing markup appearance'
+            assert preserved['/C'] == annotation['/C'] and preserved['/CA'] == annotation['/CA']
+            form = preserved['/AP']['/N']
+            assert run([qpdf, '--show-object=' + ','.join(form.split()[:2]), '--filtered-stream-data',
+                        str(retained)]).stdout == appearance
             assert read(retained)['remarks'][0]['text'] == draft['remarks'][0]['text']
             assert raster(retained) == raster(external)
             assert raw_streams(retained) == raw_streams(external)
+            hidden_draft = copy.deepcopy(draft)
+            hidden_draft['visible'] = False
+            hidden, _ = export(external, f'{kind}-custom-hidden.pdf', hidden_draft)
+            assert native(hidden)[0][0]['/AP'] and raster(hidden) == raster(source)
 
             draft['remarks'][0].update(bounds=rect(.3, .4, .15, .06))
             relocated, _ = export(external, f'{kind}-relocated.pdf', draft, 'visible')
             [new_mark] = native(relocated)[0]
             assert len(new_mark['/QuadPoints']) == 8 and new_mark['/Rect'] != group_rect
+            assert '/AP' not in new_mark and new_mark['/C'] == annotation['/C']
+            assert new_mark['/CA'] == annotation['/CA']
             moved_draft = read(external)
             moved_draft['remarks'][0]['page'] = 1
             moved, _ = export(external, f'{kind}-moved.pdf', moved_draft, 'visible')
             vacant_page, moved_page = native(moved)
             assert not vacant_page and len(moved_page[0]['/QuadPoints']) == 8
+            assert '/AP' not in moved_page[0] and moved_page[0]['/C'] == annotation['/C']
             assert external.read_bytes() == external_before
         print('PASS: grouped native highlight and underline geometry survives text edits; moved marks get new geometry')
+        print('PASS: markup comment edits and visibility changes retain custom appearance; moving discards stale appearance')
 
         data = pdf_json(visible)
         objects = data['qpdf'][1]

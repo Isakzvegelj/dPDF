@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Preserve custom PDF highlight and underline appearances when editing comments or changing review visibility.
+
 - Preserve the stacking order of existing PDF annotations when saving review comments.
 
 - Preserve opening views, retained links and page labels when exporting visual marks.

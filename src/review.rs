@@ -889,30 +889,44 @@ fn update(
                 .iter()
                 .find(|r| r.id == remark.revision)
                 .unwrap();
-            let retained_rect = existing
+            let existing_markup = existing
+                .filter(|(_, _, value)| remark.kind != Kind::Note && value["/Subtype"] == subtype);
+            let retained_rect = existing_markup
                 .filter(|(page, _, value)| {
-                    remark.kind != Kind::Note
-                        && *page == remark.page
-                        && value["/Subtype"] == subtype
-                        && native_markup_geometry_matches(objects, value, g)
+                    *page == remark.page && native_markup_geometry_matches(objects, value, g)
                 })
                 .map(|(_, _, value)| value["/Rect"].clone());
             let preserve_markup = retained_rect.is_some();
             let rect = retained_rect.unwrap_or_else(|| json!(g.rect));
             let managed = json!({"/Type":"/Annot","/Subtype":subtype,"/P":pages[remark.page]["object"],"/Rect":rect,
-                "/Contents":format!("u:{}",remark.text),"/NM":format!("u:{name}"),"/Subj":format!("u:{}",revision.label),
-                "/C":if remark.kind==Kind::Underline {json!([0.15,0.35,0.85])}else{json!([1.0,0.8,0.0])},"/CA":if remark.kind==Kind::Highlight {0.35}else{1.0}});
+                "/Contents":format!("u:{}",remark.text),"/NM":format!("u:{name}"),"/Subj":format!("u:{}",revision.label)});
             let mut annotation = existing
                 .map(|(_, _, value)| (**value).clone())
                 .unwrap_or_else(|| json!({"/T":"u:dPDF"}));
             let dictionary = annotation
                 .as_object_mut()
                 .context("Invalid native review dictionary")?;
-            dictionary.remove("/AP");
             if !preserve_markup {
+                // Appearance streams are tied to the native geometry and annotation type.
+                dictionary.remove("/AP");
+                dictionary.remove("/AS");
                 dictionary.remove("/QuadPoints");
             }
             dictionary.extend(managed.as_object().unwrap().clone());
+            if existing_markup.is_none() {
+                let color = if remark.kind == Kind::Underline {
+                    [0.15, 0.35, 0.85]
+                } else {
+                    [1.0, 0.8, 0.0]
+                };
+                let opacity = if remark.kind == Kind::Highlight {
+                    0.35
+                } else {
+                    1.0
+                };
+                annotation["/C"] = json!(color);
+                annotation["/CA"] = json!(opacity);
+            }
             annotation["/F"] = json!(annotation_flags(&annotation, saved.is_visible(remark)));
             if remark.kind == Kind::Note {
                 annotation["/Name"] = json!("/Comment");
