@@ -166,9 +166,13 @@ impl Check {
                     ui.get_zoom_field_window_x() + 20.0,
                     ui.get_zoom_field_window_y() + 10.0,
                 );
+                let toolbar_height = ui.get_reader_toolbar_height();
                 anyhow::ensure!(
-                    p.x > 80.0 && p.y >= 44.0 && p.y < 82.0,
-                    "Zoom input coordinates are outside the zoom toolbar: {p:?}"
+                    toolbar_height <= 44.0
+                        && p.x > 80.0
+                        && p.x < ui.get_tab_strip_width()
+                        && (0.0..toolbar_height).contains(&p.y),
+                    "Zoom input is outside the single reader toolbar ({toolbar_height}px): {p:?}"
                 );
                 self.pending_selection = Some((p, p));
                 self.phase += 1;

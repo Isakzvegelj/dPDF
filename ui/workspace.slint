@@ -184,6 +184,7 @@ export component Workspace inherits Window {
     in-out property <length> scroll-x;
     out property <float> viewport-window-x: canvas.absolute-position.x / 1px;
     out property <float> viewport-window-y: canvas.absolute-position.y / 1px;
+    out property <float> reader-toolbar-height: reader-toolbar.height / 1px;
     out property <float> viewport-width: canvas.visible-width / 1px;
     out property <float> viewport-height: canvas.visible-height / 1px;
     out property <float> sidebar-offset: -sidebar.content-y / 1px;
@@ -310,7 +311,7 @@ export component Workspace inherits Window {
         }
         VerticalLayout {
             spacing: 0px; padding: 0px;
-            Rectangle {
+            reader-toolbar := Rectangle {
                 height: 42px;
                 background: Palette.alternate-background;
                 min-width: 0px; preferred-width: 0px;
