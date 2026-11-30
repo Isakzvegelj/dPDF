@@ -308,3 +308,29 @@ metadata and page-count tests now reuse the encrypted-helper fixture writer,
 which writes and closes scripts in a short-lived child. The deadline assertion
 also retains the actual error. No production code path or limit changed. The
 updated head requires a complete hosted run.
+
+## PDFium patch decision, 30 November 2026
+
+Accept the paired PDFium 8125 source and runtime and `pdfium-render` 0.9.5
+for the next development preview. The [Chromium November advisories](https://chromereleases.googleblog.com/2026/11/)
+and the upstream review records establish the scope of this decision.
+
+| Advisory | Evidence at PDFium 8125 |
+| --- | --- |
+| CVE-2026-121113 | The JPEG decoder uses an owned repair buffer. The original source includes the [upstream JPEG fix](https://pdfium-review.googlesource.com/c/pdfium/+/159210). |
+| CVE-2026-121179 | The paired source includes the [upstream form-field lifetime fix](https://pdfium-review.googlesource.com/c/pdfium/+/159451). |
+| CVE-2026-121166 | The paired source contains the [upstream V8 enumeration fix](https://pdfium-review.googlesource.com/c/pdfium/+/158890). V8 is disabled in the standalone builds. |
+| CVE-2026-130976 | The source snapshot includes the [upstream XFA FormCalc fix](https://pdfium-review.googlesource.com/c/pdfium/+/161150). XFA is disabled in the standalone builds. |
+| CVE-2026-118345 | The paired source contains the [upstream OpenJPEG allocation handling fix](https://pdfium-review.googlesource.com/c/pdfium/+/161130). |
+
+The paired source bundle matches the upstream `chromium/8125` revision
+`43d55e429cf72c21e9a1e60475b50feefa16fda9` at the reviewed paths.
+The [distributed Linux and Windows archive digests](https://github.com/bblanchon/pdfium-binaries/releases/tag/chromium%2F8125)
+match the pinned values. Source and binding stay paired and retain the existing
+engine ownership and licensing terms. The [reader patch run](https://github.com/w3fans/dPDF/actions/runs/46512637911)
+passed the hosted Linux and Windows regression suites with this pair. Fedora
+44 and 45 built PDFium from the verified source bundle during pre-release testing.
+
+The dependency decision covers the mapped fixes and this source/runtime pair.
+Release installation, native desktop and physical print checks retain their
+separate criteria and evidence.

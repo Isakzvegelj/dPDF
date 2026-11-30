@@ -17,7 +17,7 @@
 - Configure the Fedora PDFium source build with the packaged Python interpreter
   and the bundled libpng checkout declared by PDFium 8125.
 
-- Select matching PDFium 8125 and pdfium-render 0.9.5 for engine-update qualification, retaining source-only Fedora packaging and existing license choices.
+- Update the bundled PDFium to 8125 with upstream security fixes and pair it with the matching Rust binding.
 
 - Use the installed project policy on the registered release authority so its
   0rig compatibility controller can prepare the next patch.
