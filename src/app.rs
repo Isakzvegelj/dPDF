@@ -103,6 +103,7 @@ struct Tab {
     recovery: RecoveryState,
     marks: crate::placement_ui::Drafts,
     info: DocumentInfo,
+    saved_copy: Option<PathBuf>,
     raw_sizes: Vec<PageSize>,
     units_ready: bool,
     units_error: Option<String>,
@@ -1301,6 +1302,7 @@ impl Application {
         self.active = index;
         let tab = &self.tabs[index];
         ui.set_document_title(tab.info.path.to_string_lossy().as_ref().into());
+        ui.set_share_use_copy(tab.saved_copy.is_some());
         ui.set_query(tab.query.as_str().into());
         ui.set_search_label(
             if tab.hits.is_empty() {
@@ -1887,9 +1889,13 @@ impl Application {
     }
 
     fn share_controls(&self, ui: &Workspace) {
-        ui.set_share_ready(
-            self.pending_mark.is_none()
-                && self.tabs.get(self.active).is_some_and(|tab| !tab.unsaved()),
+        let tab = self.tabs.get(self.active);
+        ui.set_share_ready(self.pending_mark.is_none() && tab.is_some_and(|tab| !tab.unsaved()));
+        ui.set_share_copy_path(
+            tab.and_then(|tab| tab.saved_copy.as_deref())
+                .map_or_else(Default::default, |path| {
+                    path.to_string_lossy().as_ref().into()
+                }),
         );
     }
 
@@ -1906,9 +1912,18 @@ impl Application {
             );
             return;
         }
+        let path = if ui.get_share_use_copy() {
+            let Some(copy) = &tab.saved_copy else {
+                ui.set_status("Save a copy before sharing it".into());
+                return;
+            };
+            copy
+        } else {
+            &tab.info.path
+        };
         if action == 1 {
             let result = (|| -> anyhow::Result<()> {
-                let path = platform::saved_file_path(&tab.info.path)?;
+                let path = platform::saved_file_path(path)?;
                 if self.clipboard.is_none() {
                     self.clipboard = Some(arboard::Clipboard::new()?);
                 }
@@ -1920,7 +1935,7 @@ impl Application {
                 Err(error) => format!("Cannot copy saved file path: {error:#}").into(),
             });
         } else if action == 0 {
-            let path = tab.info.path.clone();
+            let path = path.clone();
             let weak = ui.as_weak();
             ui.set_share_busy(true);
             std::thread::spawn(move || {
@@ -2484,6 +2499,7 @@ impl Application {
                         review_error: None,
                         recovery: recovery_state,
                         marks,
+                        saved_copy: None,
                         raw_sizes,
                         units_ready,
                         units_error: None,
@@ -2659,6 +2675,19 @@ impl Application {
                         }
                     }
                 }
+                Event::CopySaved(id, result) => match result {
+                    Ok(path) => {
+                        ui.set_status(format!("Saved unchanged PDF to {}", path.display()).into());
+                        if let Some(index) = self.tabs.iter().position(|tab| tab.info.id == id) {
+                            self.tabs[index].saved_copy = Some(path);
+                            if index == self.active {
+                                ui.set_share_use_copy(true);
+                                self.share_controls(ui);
+                            }
+                        }
+                    }
+                    Err(error) => ui.set_status(format!("Save failed: {error}").into()),
+                },
                 Event::ExportFinished(result) => {
                     let mark_export = self.mark_export.take();
                     self.export_pending = false;

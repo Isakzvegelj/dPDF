@@ -161,6 +161,7 @@ pub enum Event {
         token: u64,
         text: Result<String, String>,
     },
+    CopySaved(DocumentId, Result<PathBuf, String>),
     ExportFinished(Result<crate::assembly::ExportResult, String>),
     PrintFinished(Result<crate::platform::PrintOutcome, String>),
     Notice(String),
@@ -1105,9 +1106,13 @@ pub fn start() -> Worker {
                     }
                 }
                 Some(Command::SaveCopy(id, path)) => {
-                    let result = documents.get(&id).context("Document was closed").and_then(|d| save_original(&d.original, &d.path, &path));
-                    let message = match result { Ok(()) => format!("Saved unchanged PDF to {}", path.display()), Err(e) => format!("Save failed: {e:#}") };
-                    if responses.send(Event::Notice(message)).is_err() { break; }
+                    let result = documents
+                        .get(&id)
+                        .context("Document was closed")
+                        .and_then(|d| save_original(&d.original, &d.path, &path))
+                        .map(|()| path)
+                        .map_err(|error| format!("{error:#}"));
+                    if responses.send(Event::CopySaved(id, result)).is_err() { break; }
                 }
                 None => {
                     if let Some(job) = &mut search {

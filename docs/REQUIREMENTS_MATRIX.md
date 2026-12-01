@@ -177,7 +177,7 @@ Production baking is **disabled**. No row below may be read as production-ready.
 | ID | Status | Main files | Automated tests | Linux | Hosted Win | Windows test machine | User | Remaining / blocker |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | R-SHR-1 email with attachment | Not started | — | — | – | – | – | – | Deliberately deferred: no reliable cross-platform attach |
-| R-SHR-2 reveal / copy path | Automated tests passed | `src/app.rs`, `src/platform.rs` | smoke share panel, unsaved refusal | ✓ | ✓ | – | – | — |
+| R-SHR-2 reveal / copy path | Automated tests passed | `src/app.rs`, `src/platform.rs` | smoke share panel, unsaved refusal, successful and failed Save As | ✓ | ✓ | – | – | Share can select the open PDF or its last successful Save As copy in the current tab |
 | R-PERF-1, R-PERF-2 launch, zoom, scroll | Automated tests passed | `src/pdf.rs`, `src/cache.rs`, `src/document.rs` | `benchmark-reader.py`, viewport virtualisation | ✓ | – | – | – | Representative office-PDF and long-document benchmarks |
 | R-PERF-3 bounded memory | Automated tests passed | `src/cache.rs` | `benchmark-buffers.py` (shared reader) | ✓ | – | – | – | — |
 | R-PERF-4 preserve untouched pages | Automated tests passed for assembly/overlay; secure baking is prototype | `src/assembly.rs`, `src/overlay.rs`, `src/block_probe.rs` | exact untouched streams/pixels; see R-INT-1 and R-SSB-3 | ✓ historical | ✓ historical | ✓ v0.1.14 assembly | – | Retain assembly fidelity (T07); production baking proof remains T13/T14 |

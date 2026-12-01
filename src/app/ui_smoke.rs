@@ -2073,8 +2073,10 @@ impl SmokeCheck {
             85 if ui.get_status().starts_with("Saved unchanged PDF to")
                 || ui.get_status().starts_with("Save failed") =>
             {
+                let id = tab.info.id;
                 let folder = self.save_folder.as_ref().unwrap().path().to_path_buf();
-                let saved = std::fs::read(folder.join("saved copy Ω.pdf")).unwrap_or_default();
+                let destination = folder.join("saved copy Ω.pdf");
+                let saved = std::fs::read(&destination).unwrap_or_default();
                 if ui.get_status().starts_with("Save failed") || saved != self.save_source {
                     self.failure = Some(format!(
                         "Save As after zoom/rotation/navigation did not write identical bytes: {}",
@@ -2084,6 +2086,29 @@ impl SmokeCheck {
                     return;
                 }
                 println!("smoke: Save As after view changes wrote byte-identical PDF");
+                if !ui.get_share_use_copy()
+                    || ui.get_share_copy_path().as_str() != destination.to_string_lossy().as_ref()
+                {
+                    self.failure = Some("Share did not select the successful Save As copy".into());
+                    let _ = slint::quit_event_loop();
+                    return;
+                }
+                if std::env::var_os("DPDF_SMOKE_CLIPBOARD").is_some() {
+                    app.share_file(ui, 1);
+                    let copied =
+                        arboard::Clipboard::new().and_then(|mut clipboard| clipboard.get_text());
+                    if !copied
+                        .ok()
+                        .zip(platform::saved_file_path(&destination).ok())
+                        .is_some_and(|(copied, expected)| copied == expected)
+                    {
+                        self.failure =
+                            Some("Share copied a path other than the Save As copy".into());
+                        let _ = slint::quit_event_loop();
+                        return;
+                    }
+                    println!("smoke: Share copied the successful Save As path");
+                }
                 let directory_target = folder.join("existing folder.pdf");
                 if let Err(error) = std::fs::create_dir(&directory_target) {
                     self.failure = Some(format!("Save As refusal fixture failed: {error}"));
@@ -2093,7 +2118,7 @@ impl SmokeCheck {
                 ui.set_status("".into());
                 app.command(
                     ui,
-                    Command::SaveCopy(tab.info.id, folder.join("missing folder").join("out.pdf")),
+                    Command::SaveCopy(id, folder.join("missing folder").join("out.pdf")),
                 );
                 self.stage = 86;
             }
@@ -2116,12 +2141,14 @@ impl SmokeCheck {
             }
             87 if !ui.get_status().is_empty() => {
                 let folder = self.save_folder.as_ref().unwrap().path().to_path_buf();
+                let saved_copy = folder.join("saved copy Ω.pdf");
                 let intact = std::fs::read(&tab.info.path)
                     .is_ok_and(|bytes| bytes == self.save_source)
-                    && std::fs::read(folder.join("saved copy Ω.pdf"))
-                        .is_ok_and(|bytes| bytes == self.save_source)
+                    && std::fs::read(&saved_copy).is_ok_and(|bytes| bytes == self.save_source)
                     && folder.join("existing folder.pdf").is_dir()
-                    && !folder.join("missing folder").exists();
+                    && !folder.join("missing folder").exists()
+                    && ui.get_share_use_copy()
+                    && ui.get_share_copy_path().as_str() == saved_copy.to_string_lossy().as_ref();
                 if !ui.get_status().starts_with("Save failed") || !intact {
                     self.failure = Some(format!(
                         "Unwritable Save As destinations were not refused safely: {}",
