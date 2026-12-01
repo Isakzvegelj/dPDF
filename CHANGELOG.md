@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.57 - 2026-12-01 - Development preview
+
 - Open page editing directly from the Pages sidebar. Choose a saved signature or
   stamp from the reader toolbar and place it at its saved millimetre size.
 
