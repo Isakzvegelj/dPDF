@@ -195,12 +195,14 @@ def main():
         digests = [hashlib.sha256(path.read_bytes()).digest() for path in paths]
         env = private.fixture_environment(root)
         env.update(DPDF_PDFIUM_LIBRARY=str(args.pdfium.resolve()), SLINT_SCALE_FACTOR=str(args.scale))
+        version = subprocess.check_output([args.binary.resolve(), '--version'], env=env, text=True, timeout=5)
+        empty_title = 'dPDF — Reader preview' if 'development preview' in version else 'dPDF — Reader'
         with (root/'reader.log').open('wb') as log:
             reader = subprocess.Popen([str(args.binary.resolve())], env=env, stdout=log, stderr=log)
             sources = []
             try:
                 window = wait_for(lambda: desktop.find(reader.pid))
-                wait_for(lambda: desktop.title(window) == 'dPDF — Reader preview')
+                wait_for(lambda: desktop.title(window) == empty_title)
                 rect = desktop.rect(window)
                 screen_right = desktop.user.GetSystemMetrics(76)+desktop.user.GetSystemMetrics(78)
                 screen_bottom = desktop.user.GetSystemMetrics(77)+desktop.user.GetSystemMetrics(79)
@@ -249,7 +251,7 @@ def main():
                         raise RuntimeError((folder/'source.log').read_text(errors='replace'))
                     if cancel:
                         time.sleep(.2)
-                        if desktop.title(window) != 'dPDF — Reader preview':
+                        if desktop.title(window) != empty_title:
                             raise RuntimeError('Cancelled native hover opened a document')
                         print('PASS: native OLE hover/cancel left the reader empty', flush=True)
                 wait_for(lambda: desktop.title(window).endswith(paths[1].name+' — dPDF'))

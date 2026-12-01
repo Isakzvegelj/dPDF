@@ -12,7 +12,7 @@
   <Package Name="dPDF" Manufacturer="dPDF" Version="$(var.Version)"
            UpgradeCode="c580773f-8d86-4f2a-851d-39ded0c5168d"
            Scope="perUserOrMachine" Compressed="yes" Language="1033">
-    <SummaryInformation Description="dPDF $(var.Version) development preview" />
+    <SummaryInformation Description="dPDF $(var.Version)" />
     <MajorUpgrade AllowSameVersionUpgrades="yes"
                   DowngradeErrorMessage="A newer version of dPDF is already installed." />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />

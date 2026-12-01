@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       release_ref:
-        description: 'main, vMAJOR.MINOR.PATCH tag, or full commit SHA'
+        description: 'main, a numbered release tag, or a full commit SHA'
         default: main
         required: true
       lane:

@@ -30,6 +30,7 @@ struct RecoveryState {
     snapshot_pending: bool,
     supersedes: Option<PathBuf>,
     saved_generation: Option<u64>,
+    failure: Option<(u64, String)>,
 }
 struct ReviewState {
     model: crate::review::Review,
@@ -695,6 +696,7 @@ impl Application {
         self.recovery_candidates.clear();
         for tab in &mut self.tabs {
             tab.recovery.saved_generation = None;
+            tab.recovery.failure = None;
             tab.recovery.supersedes = None;
             tab.recovery.due = None;
             tab.recovery.observed = tab.draft_generation();
@@ -807,6 +809,12 @@ impl Application {
                 Reply::Saved(id, generation, old) => {
                     if let Some(tab) = self.tabs.iter_mut().find(|t| t.info.id == id) {
                         tab.recovery.saved_generation = Some(generation);
+                        if tab.draft_generation() == generation
+                            && let Some((_, message)) = tab.recovery.failure.take()
+                            && ui.get_status().as_str() == message.as_str()
+                        {
+                            ui.set_status("Local recovery saved".into());
+                        }
                         if tab.recovery.supersedes == old {
                             tab.recovery.supersedes = None;
                         }
@@ -816,9 +824,29 @@ impl Application {
                         self.recovery_controls(ui);
                     }
                 }
+                Reply::SaveFailed(id, generation, message) => {
+                    if let Some(tab) = self.tabs.iter_mut().find(|t| t.info.id == id)
+                        && tab.unsaved()
+                        && tab.draft_generation() == generation
+                    {
+                        if tab
+                            .recovery
+                            .failure
+                            .as_ref()
+                            .is_none_or(|(failed, reason)| {
+                                *failed != generation || reason != &message
+                            })
+                        {
+                            ui.set_status(message.as_str().into());
+                            tab.recovery.failure = Some((generation, message));
+                        }
+                        tab.recovery.due = Some(Instant::now() + Duration::from_secs(5));
+                    }
+                }
                 Reply::Removed(id, old) => {
                     if let Some(tab) = self.tabs.iter_mut().find(|t| t.info.id == id) {
                         tab.recovery.saved_generation = None;
+                        tab.recovery.failure = None;
                     }
                     if let Some(old) = old {
                         self.recovery_candidates.retain(|c| c.path != old);
@@ -860,12 +888,18 @@ impl Application {
                 }
             }
         }
+        let active = self.tabs.get(self.active);
         ui.set_recovery_note(
             if self.recovery.is_none() {
                 "Recovery off"
-            } else if self
-                .tabs
-                .get(self.active)
+            } else if active.is_some_and(|t| {
+                t.recovery
+                    .failure
+                    .as_ref()
+                    .is_some_and(|(failed, _)| *failed == t.draft_generation())
+            }) {
+                "Recovery retrying"
+            } else if active
                 .is_some_and(|t| t.recovery.saved_generation == Some(t.draft_generation()))
             {
                 "Recovery saved"
@@ -880,9 +914,9 @@ impl Application {
         for tab in &mut self.tabs {
             if tab.recovery.observed != tab.draft_generation() {
                 tab.recovery.observed = tab.draft_generation();
-                tab.recovery.due = Some(Instant::now());
+                tab.recovery.due = Some(Instant::now() + Duration::from_secs(1));
             }
-            let Some(since) = tab.recovery.due else {
+            let Some(due) = tab.recovery.due else {
                 continue;
             };
             if !tab.unsaved() {
@@ -899,7 +933,10 @@ impl Application {
                 }
                 continue;
             }
-            if tab.marks.is_dragging() || since.elapsed() < Duration::from_secs(1) {
+            if tab.marks.is_dragging() || Instant::now() < due {
+                continue;
+            }
+            if ui.get_recovery_busy() && tab.recovery.failure.is_some() {
                 continue;
             }
             let Some(original) = &tab.recovery.original else {
@@ -1616,6 +1653,8 @@ impl Application {
         };
         tab.view.page = page.min(tab.info.pages.len().saturating_sub(1));
         self.relayout(ui, true);
+        // Explicit navigation can submit the new viewport before the next UI tick.
+        self.request_visible(ui);
     }
 
     fn jump(&mut self, ui: &Workspace, value: &str) {
@@ -2457,7 +2496,7 @@ impl Application {
                     ui.set_busy(!self.opening.is_empty());
                     ui.set_status(
                         if recovered {
-                            "Recovered unsaved marks from a local snapshot — source file unchanged"
+                            "Recovered unsaved edits from a local snapshot"
                         } else if protected {
                             "Opened protected PDF — Save As preserves encryption; edited copies are unencrypted"
                         } else if signed {
@@ -2646,7 +2685,17 @@ impl Application {
                     ui.set_print_busy(false);
                     ui.set_status(
                         match result {
-                            Ok(message) => message,
+                            Ok(outcome) => {
+                                // Print Options remains available while the native dialog owns the job.
+                                if let Some(choice) = outcome.printer
+                                    && ui.get_printer_name().as_str() == choice.requested
+                                    && choice.requested != choice.submitted
+                                {
+                                    ui.set_printer_name(choice.submitted.into());
+                                    self.printer_choices(ui);
+                                }
+                                outcome.message
+                            }
                             Err(message) => format!("Print failed: {message}"),
                         }
                         .into(),
@@ -3320,6 +3369,7 @@ fn run_window(paths: Vec<PathBuf>, smoke: bool) -> Result<(), slint::PlatformErr
     slint::set_xdg_app_id("net.dpdf.dPDF")?;
     ui.set_native_printing(cfg!(any(target_os = "linux", target_os = "windows")) && !smoke);
     ui.set_app_version(env!("CARGO_PKG_VERSION").into());
+    ui.set_preview_release(crate::is_development_preview());
     let smoke_preferences = std::env::var_os("DPDF_SMOKE_PREFERENCES").is_some();
     if smoke
         && std::env::var_os("DPDF_SMOKE_HELPER").is_some()

@@ -518,6 +518,9 @@ pub fn run_cli(mut args: impl Iterator<Item = OsString>, diagnostic: bool) -> Re
     job.finish()?;
     let end_doc_return = started.map(|start| start.elapsed().as_micros());
     let mut result = serde_json::json!({"status":"submitted","pages_drawn":selected,"metrics":metrics,"printer":device});
+    if output.is_none() {
+        result["remember_printer"] = device.into();
+    }
     if diagnostic {
         result["gdi_submission"] = serde_json::json!({
             "job_id": job_id,

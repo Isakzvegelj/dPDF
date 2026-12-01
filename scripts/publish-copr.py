@@ -14,7 +14,15 @@ import urllib.request
 from urllib.parse import urlsplit
 from file_digest import sha256_file
 
-OWNER, PROJECT = 'zvegelj', 'dpdf'
+try:
+    from ci.copr_target import DEFAULT_COPR_PROJECT, release_copr_project
+    from ci.release_channel import rpm_version, tag_channel
+except ModuleNotFoundError as error:
+    if error.name not in ('ci', 'ci.copr_target', 'ci.release_channel'):
+        raise
+    from copr_target import DEFAULT_COPR_PROJECT, release_copr_project
+    from release_channel import rpm_version, tag_channel
+
 CHROOTS = ('fedora-44-x86_64', 'fedora-45-x86_64')
 REPOSITORY = 'https://github.com/w3fans/dPDF.git'
 ROOT = Path(__file__).resolve().parent.parent
@@ -32,9 +40,10 @@ def save_receipt(path, value):
         Path(stream.name).unlink(missing_ok=True)
 
 
-def begin_submission(output, tag, commit, source, chroots):
+def begin_submission(output, tag, commit, source, chroots, project):
     path = output / 'submission-intent.json'
-    record = dict(tag=tag, source_commit=commit, srpm_sha256=sha256_file(source), chroots=chroots)
+    record = dict(tag=tag, source_commit=commit, srpm_sha256=sha256_file(source),
+                  chroots=chroots, project=project)
     try:
         with path.open('x') as stream:
             json.dump(record, stream, indent=2)
@@ -45,9 +54,33 @@ def begin_submission(output, tag, commit, source, chroots):
         raise ValueError('Previous submission has no durable build receipt; identify its original COPR build and resume with --build-id, never blindly submit again') from error
 
 
+def check_submission_project(output, tag, commit, chroots, project):
+    path = output / 'submission-intent.json'
+    if path.exists():
+        intent = json.loads(path.read_text())
+        if intent.get('tag') != tag or intent.get('source_commit') != commit \
+                or intent.get('project', DEFAULT_COPR_PROJECT) != project \
+                or sorted(intent.get('chroots', [])) != sorted(chroots):
+            raise ValueError('Existing submission belongs to a different release, platform or COPR project')
+
+
+def require_build_identity(build, owner, project, chroots):
+    if build.ownername != owner or build.projectname != project \
+            or not all(chroot in build.chroots for chroot in chroots):
+        raise ValueError('COPR build belongs to a different project or platform')
+
+
+def require_project_chroots(client, owner, project, chroots):
+    current = client.project_proxy.get(owner, project)
+    if (current.ownername, current.name) != (owner, project):
+        raise ValueError('COPR project readback differs from the release destination')
+    missing = sorted(set(chroots) - current.chroot_repos.keys())
+    if missing:
+        raise ValueError(f'COPR project {owner}/{project} is missing required chroots: ' + ', '.join(missing))
+
+
 def release_identity(tag):
-    if not re.fullmatch(r'v0\.1\.\d{1,2}', tag):
-        raise ValueError('Publish 0.1.x preview tags only; stable milestones need acceptance')
+    tag_channel(tag)
     commit = subprocess.check_output(['git', 'rev-parse', '--verify', tag + '^{commit}'],
                                      cwd=ROOT, text=True).strip()
     head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
@@ -154,6 +187,7 @@ def source_package_url(build):
 
 
 def verified_packages(root, version, commit, chroots):
+    version = rpm_version(version)
     if not chroots or len(set(chroots)) != len(chroots) or any(chroot not in CHROOTS for chroot in chroots):
         raise ValueError('Choose distinct supported Fedora release targets')
     packages = sorted(root.rglob('*.rpm'))
@@ -217,8 +251,9 @@ def attach_verified_assets(tag, commit, paths, api=None, upload=None):
     """Upload once, preserve conflicts, and require server hash/size readback."""
     api = api or github_api
     upload = upload or github_upload
-    if not re.fullmatch(r'v0\.1\.\d{1,2}', tag) or not re.fullmatch(r'[a-f0-9]{40}', commit):
-        raise ValueError('Exact preview tag/source required for attachment')
+    prerelease = tag_channel(tag) != 'stable'
+    if not re.fullmatch(r'[a-f0-9]{40}', commit):
+        raise ValueError('Exact tag and source required for attachment')
     expected = {}
     for path in map(Path, paths):
         if path.is_symlink() or not path.is_file() or path.name in expected:
@@ -231,10 +266,10 @@ def attach_verified_assets(tag, commit, paths, api=None, upload=None):
         raise ValueError('Remote release tag differs from verified source')
     release = api(f'repos/w3fans/dPDF/releases/tags/{tag}')
     if release.get('tag_name') != tag or release.get('draft') is not False \
-            or release.get('prerelease') is not True \
+            or release.get('prerelease') is not prerelease \
             or release.get('html_url') != 'https://github.com/w3fans/dPDF/releases/tag/' + tag \
             or type(release.get('id')) is not int or release['id'] <= 0:
-        raise ValueError('A published development preview page is required')
+        raise ValueError('A published release page with the matching channel is required')
 
     def assets():
         found = {}
@@ -312,13 +347,15 @@ def main():
         ROOT = args.source.resolve()
     chroots = list(dict.fromkeys(args.chroot or CHROOTS))
     commit = release_identity(args.tag)
+    destination = release_copr_project(ROOT, commit)
+    owner, project = destination.split('/', 1)
     from copr.v3 import Client
     login, token = os.environ.get('COPR_LOGIN'), os.environ.get('COPR_TOKEN')
     if login or token:
         if not login or not token:
             raise ValueError('Both COPR_LOGIN and COPR_TOKEN are required')
         client = Client(dict(copr_url='https://copr.fedorainfracloud.org',
-                             username=OWNER, login=login, token=token))
+                             username=owner, login=login, token=token))
     else:
         client = Client.create_from_config_file()
     output = args.output.resolve()
@@ -332,13 +369,14 @@ def main():
             raise ValueError('Exact attachment source checkout must be clean')
         previous = json.loads(receipt_path.read_text())
         if previous.get('tag') != args.tag or previous.get('source_commit') != commit \
-                or previous.get('project') != f'{OWNER}/{PROJECT}' \
+                or previous.get('project') != destination \
                 or previous.get('status') != 'succeeded' \
                 or sorted(previous.get('verified_chroots', [])) != sorted(chroots) \
                 or (args.build_id is not None and args.build_id != previous.get('build_id')):
             raise ValueError('A verified existing build receipt for the exact source/targets is required')
         build = client.build_proxy.get(previous['build_id'])
-        if build.state != 'succeeded' or build.ownername != OWNER or build.projectname != PROJECT:
+        require_build_identity(build, owner, project, chroots)
+        if build.state != 'succeeded':
             raise ValueError('Existing COPR build identity/state differs')
         for chroot in chroots:
             if client.build_chroot_proxy.get(build.id, chroot).state != 'succeeded':
@@ -361,8 +399,9 @@ def main():
         save_receipt(output / 'github-assets.json', record)
         print(json.dumps(record), flush=True)
         return
-    receipt = dict(tag=args.tag, source_commit=commit, project=f'{OWNER}/{PROJECT}',
+    receipt = dict(tag=args.tag, source_commit=commit, project=destination,
                    chroots=chroots, status='pending')
+    check_submission_project(output, args.tag, commit, chroots, destination)
     build_id = args.build_id
     if receipt_path.exists():
         previous = json.loads(receipt_path.read_text())
@@ -376,6 +415,7 @@ def main():
     if build_id is None:
         if (output / 'submission-intent.json').exists():
             raise ValueError('Previous submission has no durable build receipt; resume the original build with --build-id before assembling another SRPM')
+        require_project_chroots(client, owner, project, chroots)
         # The repository may remain private. Upload only the committed, reviewed
         # source export; never give COPR a GitHub token or the private Git history.
         srpms = output / 'srpms'
@@ -388,19 +428,20 @@ def main():
         sources = list(srpms.glob('*.src.rpm'))
         if len(sources) != 1:
             raise ValueError('Expected one exact source RPM')
-        begin_submission(output, args.tag, commit, sources[0], chroots)
-        build = client.build_proxy.create_from_file(OWNER, PROJECT, str(sources[0]),
+        begin_submission(output, args.tag, commit, sources[0], chroots, destination)
+        build = client.build_proxy.create_from_file(owner, project, str(sources[0]),
                     buildopts=dict(chroots=chroots, enable_net=False))
         build_id = build.id
+    else:
+        require_build_identity(client.build_proxy.get(build_id), owner, project, chroots)
     receipt.update(build_id=build_id,
-                   build_url=f'https://copr.fedorainfracloud.org/coprs/{OWNER}/{PROJECT}/build/{build_id}/')
+                   build_url=f'https://copr.fedorainfracloud.org/coprs/{destination}/build/{build_id}/')
     save_receipt(receipt_path, receipt)
     print(receipt['build_url'], flush=True)
     deadline = time.monotonic() + 170 * 60
     while time.monotonic() < deadline:
         build = client.build_proxy.get(build_id)
-        if build.ownername != OWNER or build.projectname != PROJECT or not all(chroot in build.chroots for chroot in chroots):
-            raise ValueError('COPR build belongs to a different project or platform')
+        require_build_identity(build, owner, project, chroots)
         receipt['status'] = build.state
         save_receipt(receipt_path, receipt)
         if build.state == 'succeeded':
