@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Retry unsaved draft recovery after a storage failure without requiring another edit.
+
+- Clarify that draft recovery restores unsaved edits from a local snapshot.
+
 - Remember the printer used for a successful native print job. Keep the saved
   printer when a job is cancelled or printed to a file.
 
