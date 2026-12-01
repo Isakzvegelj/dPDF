@@ -165,7 +165,7 @@ Production baking is **disabled**. No row below may be read as production-ready.
 
 | ID | Status | Main files | Automated tests | Linux | Hosted Win | Windows test machine | User | Remaining / blocker |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| R-REM-1 note/highlight/underline | Automated tests passed | `src/review.rs`, `src/app.rs` | `check-review.py`, `check-review-ui.py` (incl. remark Undo/Redo) | ✓ X11 + Wayland diag | ✓ | ✓ v0.1.14 (backend) | – | Optional callouts deferred (T22). Remark Undo/Redo (separate history, Review-panel focus rule) added after v0.1.44 |
+| R-REM-1 note/highlight/underline | Automated tests passed | `src/review.rs`, `src/app.rs` | `check-review.py`, `check-review-ui.py` (remark Undo/Redo and deleted-reply isolation) | ✓ X11 + Wayland diag | ✓ | ✓ v0.1.14 (backend) | – | Optional callouts deferred (T22). Remark Undo/Redo (separate history, Review-panel focus rule) added after v0.1.44 |
 | R-REM-2 global on/off | Automated tests passed | `src/review.rs`, `src/app.rs` | `check-review-ui.py`, including loaded review thumbnail refresh | ✓ [native GTK review print-to-file](planning/progress/T11-review-interop-2026-11-29.md#verified-native-review-printing) | ✓ | – | – | Native Windows review printing and owner Scenario E |
 | R-REM-3 revision sets + filters | Automated tests passed | `src/review.rs` | `check-review.py` | ✓ | ✓ | ✓ v0.1.14 | – | — |
 | R-REM-4 annotations + metadata | Automated tests passed | `src/review.rs` | native annotations, catalog metadata, foreign/thread preservation | ✓ | ✓ | – | – | [Papers and Firefox round trips](planning/progress/T11-review-interop-2026-11-29.md) on generated Fedora fixtures. Full Scenario E and Windows remain open |

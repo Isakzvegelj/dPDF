@@ -39,15 +39,15 @@ def main():
                 env = dict(display_env, SLINT_BACKEND='winit-software',
                            DPDF_PDFIUM_LIBRARY=str(args.pdfium.resolve()), DPDF_QPDF_BINARY=qpdf,
                            DPDF_DATA_DIR=str(case / 'data'), DPDF_SMOKE_RECOVERY='review',
-                           DPDF_SMOKE_REVIEW_OUTPUT=str(output),
                            DPDF_SMOKE_PLACEMENT_IMAGE=str(Path(__file__).with_name('fixtures').joinpath('page-photo.jpg').resolve()))
                 if args.scale is not None:
                     env['SLINT_SCALE_FACTOR'] = str(args.scale)
                 for key in ('DPDF_SMOKE_PASSWORD', 'DPDF_SMOKE_CLIPBOARD', 'DPDF_SMOKE_PREFERENCES', 'DPDF_SMOKE_ASSEMBLY_SOURCE'):
                     env.pop(key, None)
 
-                def run(mode, fixture=source):
+                def run(mode, fixture=source, destination=output):
                     env['DPDF_SMOKE_REVIEW'] = mode
+                    env['DPDF_SMOKE_REVIEW_OUTPUT'] = str(destination)
                     result = subprocess.run([binary, '--smoke-ui', str(fixture)], env=env,
                                             capture_output=True, text=True, timeout=60)
                     if result.returncode:
@@ -86,6 +86,45 @@ def main():
                     assert 'cleaned thumbnail refresh preserves the page marker' in run('thumbnails', annotated)
                     assert hashlib.sha256(annotated.read_bytes()).digest() == reviewed_hash
                     print('PASS: loaded review replaces the original annotated thumbnail', flush=True)
+
+                    note_model = json.loads(model.read_text())
+                    note_model['remarks'][0].update(kind='note', text='Old managed conversation')
+                    model.write_text(json.dumps(note_model))
+                    with_note = case / 'source-with-note.pdf'
+                    subprocess.run([binary, '--review', 'export', str(original), str(with_note),
+                                    str(model), 'current'], env=env, capture_output=True,
+                                   check=True, timeout=30)
+                    data = json.loads(subprocess.check_output(
+                        [qpdf, '--json', '--json-stream-data=none', str(with_note)], timeout=20))
+                    page_ref = data['pages'][0]['object']
+                    page = data['qpdf'][1]['obj:' + page_ref]['value']
+                    [old_note] = page['/Annots']
+                    reply_ref = f"{data['qpdf'][0]['maxobjectid'] + 1} 0 R"
+                    page['/Annots'].append(reply_ref)
+                    reply_text = 'Generated reply for the deleted note'
+                    reply = {'/Type': '/Annot', '/Subtype': '/Text', '/IRT': old_note,
+                             '/Rect': [336, 382, 354, 402], '/Contents': 'u:' + reply_text}
+                    thread_patch = case / 'external-reply.json'
+                    changes = {'obj:' + page_ref: {'value': page}, 'obj:' + reply_ref: {'value': reply}}
+                    thread_patch.write_text(json.dumps({'qpdf': [{'jsonversion': 2}, changes]}))
+                    threaded = case / 'source-with-external-reply.pdf'
+                    subprocess.run([qpdf, str(with_note), '--update-from-json=' + str(thread_patch), str(threaded)],
+                                   capture_output=True, check=True, timeout=20)
+                    thread_hash = hashlib.sha256(threaded.read_bytes()).digest()
+                    replaced = case / 'replacement-note.pdf'
+                    assert 'exported its replacement' in run('replace-note', threaded, replaced)
+                    subprocess.run([qpdf, '--check', str(replaced)], capture_output=True, check=True, timeout=20)
+                    saved = json.loads(subprocess.check_output(
+                        [qpdf, '--json', '--json-stream-data=none', str(replaced)], timeout=20))
+                    objects = saved['qpdf'][1]
+                    page = objects['obj:' + saved['pages'][0]['object']]['value']
+                    assert reply_text not in json.dumps(saved), 'A deleted note reply leaked into the replacement PDF'
+                    [new_ref] = page['/Annots']
+                    new_note = objects['obj:' + new_ref]['value']
+                    assert new_note['/NM'].endswith(':2') and '/IRT' not in new_note
+                    assert new_note['/Contents'] == 'u:Fresh unrelated note after deletion'
+                    assert hashlib.sha256(threaded.read_bytes()).digest() == thread_hash
+                    print('PASS: deleting a saved note and adding a new one does not carry the old reply', flush=True)
                 before = hashlib.sha256(source.read_bytes()).digest()
                 report = run('edit' if case_name == 'edit' else 'read-notes' if case_name == 'notes-restart' else 'read')
                 assert 'clean copy, failed retry, older-export guard, mixed save/reopen' in report

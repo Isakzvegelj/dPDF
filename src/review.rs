@@ -17,6 +17,7 @@ use std::{
 
 const MAX_MODEL: usize = 1024 * 1024;
 const MAX_REMARKS: usize = 1000;
+const MAX_REMARK_ID: u32 = 1_000_000;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -58,6 +59,8 @@ pub struct Review {
     pub visible: bool,
     pub filter: Filter,
     pub remarks: Vec<Remark>,
+    #[serde(skip)]
+    source_remark_ids: Arc<HashSet<u32>>,
 }
 impl Default for Review {
     fn default() -> Self {
@@ -72,6 +75,7 @@ impl Default for Review {
             visible: true,
             filter: Filter::All,
             remarks: vec![],
+            source_remark_ids: Arc::default(),
         }
     }
 }
@@ -91,6 +95,7 @@ impl Review {
     pub fn restored_from(snapshot: &Review, present: &Review) -> Review {
         let exists = |id: u32| snapshot.revisions.iter().any(|r| r.id == id);
         let mut restored = snapshot.clone();
+        restored.reserve_source_remark_ids(present);
         restored.visible = present.visible;
         restored.schema_version = snapshot.schema_version.max(present.schema_version);
         // A step that adds/removes revisions also restores which one is active.
@@ -113,6 +118,11 @@ impl Review {
     /// True when revisions or remarks differ (view state is not document content).
     pub fn content_differs(&self, other: &Review) -> bool {
         self.revisions != other.revisions || self.remarks != other.remarks
+    }
+    pub(crate) fn reserve_source_remark_ids(&mut self, source: &Review) {
+        if self.workspace == source.workspace {
+            self.source_remark_ids = source.source_remark_ids.clone();
+        }
     }
     pub fn validate(&self, pages: usize) -> Result<()> {
         if !matches!(self.schema_version, 1 | 2)
@@ -154,7 +164,7 @@ impl Review {
         let mut remarks = HashSet::new();
         for mark in &self.remarks {
             if mark.id == 0
-                || mark.id > 1_000_000
+                || mark.id > MAX_REMARK_ID
                 || !remarks.insert(mark.id)
                 || mark.page >= pages
                 || !revisions.contains(&mark.revision)
@@ -200,7 +210,10 @@ impl Review {
         if kind == Kind::Note && text.trim().is_empty() {
             bail!("Enter a note");
         }
-        let id = self.remarks.iter().map(|r| r.id).max().unwrap_or(0) + 1;
+        let next = self.remarks.iter().map(|r| r.id).max().unwrap_or(0) + 1;
+        let id = (next..=MAX_REMARK_ID)
+            .find(|id| !self.source_remark_ids.contains(id))
+            .context("Remark identifier limit reached")?;
         let remark = Remark {
             id,
             page,
@@ -473,6 +486,17 @@ pub(crate) fn from_metadata(document: &Value, pdf: &PdfDocument<'_>) -> Result<O
             }
         }
     }
+    // Deleted and unregistered notes still occupy their native identities in the input.
+    model.source_remark_ids = Arc::new(
+        native
+            .keys()
+            .filter_map(|name| {
+                let suffix = name.strip_prefix(&prefix)?;
+                let id: u32 = suffix.parse().ok()?;
+                (id > 0 && id <= MAX_REMARK_ID && id.to_string() == suffix).then_some(id)
+            })
+            .collect(),
+    );
     model.remarks.retain_mut(|remark| {
         let Some((page, value)) = native.get(&format!("{prefix}{}", remark.id)) else {
             return false;
@@ -1002,6 +1026,26 @@ mod tests {
             width: 0.3,
             height: 0.05,
         }
+    }
+    #[test]
+    fn recovered_draft_reserves_deleted_and_unregistered_source_remarks() {
+        let mut source = Review::default();
+        assert_eq!(
+            source.add(0, bounds(), Kind::Note, "Original", 1).unwrap(),
+            1
+        );
+        source.source_remark_ids = Arc::new(HashSet::from([1, 3]));
+        let mut draft = source.clone();
+        draft.remarks.clear();
+        let json = serde_json::to_value(draft).unwrap();
+        assert!(json.get("source_remark_ids").is_none());
+        let mut recovered: Review = serde_json::from_value(json).unwrap();
+        recovered.reserve_source_remark_ids(&source);
+        assert_eq!(recovered.add(0, bounds(), Kind::Note, "New", 1).unwrap(), 2);
+        assert_eq!(
+            recovered.add(0, bounds(), Kind::Note, "Later", 1).unwrap(),
+            4
+        );
     }
     #[test]
     fn current_filter_tracks_active_revision_while_selected_sets_remain_fixed() {

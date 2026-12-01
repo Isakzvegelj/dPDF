@@ -976,7 +976,7 @@ impl Application {
                 .try_send(Request::Save {
                     id: tab.info.id,
                     generation: tab.draft_generation(),
-                    draft,
+                    draft: Box::new(draft),
                     supersedes: tab.recovery.supersedes.clone(),
                 })
                 .is_ok()
@@ -2349,6 +2349,7 @@ impl Application {
                                 if let Some(review) = &mut tab.review
                                     && review.dirty
                                 {
+                                    review.model.reserve_source_remark_ids(&model);
                                     review.baseline = model;
                                     review.present = present;
                                 } else {
