@@ -87,10 +87,13 @@ def main():
         print('PASS: malformed, empty and out-of-page selection rectangles rejected')
 
         many = folder / "many-matches.pdf"
-        many.write_bytes(sample.make_pdf(1000))
+        # Ten visible markers per page put the final occurrence exactly at the cap.
+        many.write_bytes(sample.make_pdf(1000, title=" ".join(["Q"] * 10)))
+        exact = search(many, "Q")
+        assert exact["matches"] == 10000 and not exact["truncated"], exact
         limited = search(many, "e")
         assert limited["matches"] == 10000 and limited["truncated"], limited
-        print("PASS: occurrence limit is explicit and bounded at 10,000")
+        print("PASS: 10,000 occurrences are complete; excess occurrences report truncation")
 
         invalid = folder / "invalid.pdf"
         invalid.write_bytes(b"not a PDF")

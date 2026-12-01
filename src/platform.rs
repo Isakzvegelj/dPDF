@@ -228,7 +228,7 @@ fn cups_output_cancellable(
                 "CUPS did not confirm submission: {error}. The job may already be queued; check the print queue before submitting again"
             )
         } else {
-            anyhow::anyhow!("Discover system printers with lpstat: {error}")
+            anyhow::anyhow!("Discover system printers with lpstat: {error:#}")
         }
     })
 }
@@ -579,19 +579,28 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn cups_discovery_filters_blank_and_duplicate_names() {
-        use std::os::unix::fs::PermissionsExt;
+        use crate::test_fixtures::write_executable_fixture;
         let folder = tempfile::tempdir().unwrap();
         let mock = folder.path().join("lpstat-mock");
-        std::fs::write(
+        write_executable_fixture(
             &mock,
             "#!/bin/sh\n[ \"$1\" = -e ] || exit 2\nprintf 'West\\nEast\\nWest\\n\\n'\n",
-        )
-        .unwrap();
-        std::fs::set_permissions(&mock, std::fs::Permissions::from_mode(0o700)).unwrap();
+        );
         assert_eq!(
             discover_cups_printers(&mock, None).unwrap(),
             vec!["East", "West"]
         );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn cups_discovery_reports_the_helper_launch_cause() {
+        let folder = tempfile::tempdir().unwrap();
+        let error = discover_cups_printers(&folder.path().join("missing-lpstat"), None)
+            .unwrap_err()
+            .to_string();
+        let cause = std::io::Error::from_raw_os_error(2).to_string();
+        assert!(error.contains(&cause), "{error}");
     }
 
     #[test]
