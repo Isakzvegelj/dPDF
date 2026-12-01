@@ -1,9 +1,12 @@
 import { Button, LineEdit, ComboBox, Slider, CheckBox, Palette } from "std-widgets.slint";
 
 export component MarkStudioWindow inherits Window {
-    title: "dPDF — Signatures & stamps";
-    preferred-width: 1000px; preferred-height: 720px;
-    min-width: 840px; min-height: 620px;
+    title: root.quick-pick ? "dPDF — Place a saved mark" : "dPDF — Signatures & stamps";
+    preferred-width: root.quick-pick ? 430px : 1000px;
+    preferred-height: root.quick-pick ? 126px : 720px;
+    min-width: root.quick-pick ? 340px : 840px;
+    min-height: root.quick-pick ? 112px : 620px;
+    in property <bool> quick-pick;
     default-font-size: 13px;
     in-out property <bool> dark: false;
     in property <bool> busy;
@@ -44,6 +47,8 @@ export component MarkStudioWindow inherits Window {
     callback import-image();
     callback paste-image();
     callback choose-asset(int);
+    callback place-saved(int);
+    callback open-editor();
     callback refresh-library();
     callback reset-crop();
     callback crop(float, float, float, float);
@@ -54,7 +59,26 @@ export component MarkStudioWindow inherits Window {
     changed dark => { Palette.color-scheme = root.dark ? ColorScheme.dark : ColorScheme.light; }
     background: Palette.background;
 
-    VerticalLayout {
+    if root.quick-pick: VerticalLayout {
+        padding: 12px; spacing: 8px;
+        ComboBox {
+            accessible-label: "Saved signature or stamp";
+            model: root.assets;
+            current-index <=> root.selected-asset;
+            enabled: !root.busy && root.can-place && root.assets.length > 1;
+            selected(value) => { root.place-saved(self.current-index); }
+        }
+        Text { text: root.status; color: Palette.foreground; overflow: elide; }
+        HorizontalLayout {
+            spacing: 6px;
+            Rectangle { horizontal-stretch: 1; }
+            Button { text: "Open mark studio…"; enabled: !root.busy; clicked => { root.open-editor(); } }
+            Button { text: "Cancel"; clicked => { root.close-studio(); } }
+        }
+    }
+    Rectangle {
+      visible: !root.quick-pick;
+      VerticalLayout {
         padding: 8px; spacing: 7px;
         HorizontalLayout {
             spacing: 6px;
@@ -157,5 +181,6 @@ export component MarkStudioWindow inherits Window {
             Button { text: "Place on PDF"; enabled: root.can-place && root.can-save && !root.busy; clicked => { root.place-mark(); } }
             Button { text: "Close"; clicked => { root.close-studio(); } }
         }
+      }
     }
 }
