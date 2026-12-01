@@ -155,7 +155,8 @@ pub(super) fn completed(
                     state.request.claim_publication(&completion.ticket),
                     "Export cancelled before publication"
                 );
-                Ok(Some(staged.publish()?))
+                let open_sources: Vec<_> = documents.values().map(|d| d.path.as_path()).collect();
+                Ok(Some(staged.publish(&open_sources)?))
             }
             Err(message) => bail!(message),
             _ => bail!("Unexpected page preparation result"),

@@ -1894,6 +1894,28 @@ impl SmokeCheck {
                 self.stage = 9;
             }
             9 if app.tabs.len() == 2 && app.active == 1 && ready => {
+                let source = app.tabs[0].info.id;
+                let destination = app.tabs[1].info.path.clone();
+                ui.set_status("".into());
+                if !app.command(ui, Command::SaveCopy(source, destination)) {
+                    self.failure = Some("Cannot start the two-tab Save As regression".into());
+                    let _ = slint::quit_event_loop();
+                    return;
+                }
+                self.stage = 89;
+            }
+            89 if ui.get_status().starts_with("Save failed:")
+                || ui.get_status().starts_with("Saved unchanged PDF to") =>
+            {
+                if !ui.get_status().contains("Choose a separate output file") {
+                    self.failure = Some(format!(
+                        "Save As did not protect the other open PDF: {}",
+                        ui.get_status()
+                    ));
+                    let _ = slint::quit_event_loop();
+                    return;
+                }
+                println!("smoke: Save As refused the path of another open PDF");
                 app.tabs[1].view.mode = ViewMode::Continuous;
                 ui.set_view_mode(1);
                 app.go_to(ui, 6);

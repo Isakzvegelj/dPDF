@@ -106,9 +106,14 @@ impl StagedExport {
         self.pages = pages;
         self
     }
-    pub fn publish(self) -> Result<ExportResult> {
+    pub fn publish(self, open_sources: &[&Path]) -> Result<ExportResult> {
         ensure!(self.pages > 0, "Prepared export has no pages");
-        let inputs: Vec<_> = self.protected.iter().map(PathBuf::as_path).collect();
+        let inputs: Vec<_> = self
+            .protected
+            .iter()
+            .map(PathBuf::as_path)
+            .chain(open_sources.iter().copied())
+            .collect();
         crate::storage::ensure_separate_output(&self.destination, &inputs)?;
         self.temporary
             .persist(&self.destination)
@@ -641,7 +646,7 @@ mod tests {
         std::fs::write(&scratch, b"prepared bytes").unwrap();
         std::fs::remove_file(&destination).unwrap();
         std::fs::hard_link(&source, &destination).unwrap();
-        assert!(staged.with_pages(1).publish().is_err());
+        assert!(staged.with_pages(1).publish(&[]).is_err());
         assert_eq!(
             std::fs::read(&source).unwrap(),
             b"immutable generated source"
@@ -651,13 +656,30 @@ mod tests {
         std::fs::remove_file(&destination).unwrap();
         let staged = StagedExport::new(&destination, vec![source]).unwrap();
         std::fs::write(staged.path(), b"validated prepared bytes").unwrap();
-        let result = staged.with_pages(2).publish().unwrap();
+        let result = staged.with_pages(2).publish(&[]).unwrap();
         assert_eq!(result.pages, 2);
         assert_eq!(
             std::fs::read(result.path).unwrap(),
             b"validated prepared bytes"
         );
     }
+
+    #[test]
+    fn staged_export_preserves_a_destination_opened_during_preparation() {
+        let folder = tempfile::tempdir().unwrap();
+        let source = folder.path().join("source.pdf");
+        let destination = folder.path().join("other-tab.pdf");
+        std::fs::write(&source, b"source bytes").unwrap();
+        std::fs::write(&destination, b"other tab bytes").unwrap();
+        let staged = StagedExport::new(&destination, vec![source]).unwrap();
+        let scratch = staged.path().to_owned();
+        std::fs::write(&scratch, b"prepared bytes").unwrap();
+
+        assert!(staged.with_pages(1).publish(&[&destination]).is_err());
+        assert_eq!(std::fs::read(&destination).unwrap(), b"other tab bytes");
+        assert!(!scratch.exists());
+    }
+
     #[test]
     fn helper_paths_normalize_drive_and_unc_without_changing_rust_paths() {
         for (input, expected) in [
