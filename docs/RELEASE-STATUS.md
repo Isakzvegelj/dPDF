@@ -1,5 +1,23 @@
 # Development preview delivery status
 
+## v0.1.55 — published and verified
+
+Source `dc01fd103b4e14bef07f6df716d267aac6c629ee`.
+
+| Component | Evidence |
+| --- | --- |
+| Published packages and checksums | [GitHub release](https://github.com/w3fans/dPDF/releases/tag/v0.1.55) |
+| Signed Fedora 44 and 45 packages and corresponding source RPMs | [Shared COPR build 11411868](https://copr.fedorainfracloud.org/coprs/zvegelj/apps/build/11411868/) |
+| Hosted Windows application checks | [Native Windows validation](https://github.com/w3fans/dPDF/actions/runs/46532396358) |
+| Hosted MSI installation and portable package checks | [Windows package workflow](https://github.com/w3fans/dPDF/actions/runs/46532396361) |
+
+The Fedora 44 RPM passed an isolated upgrade from v0.1.54 and removal with
+preferences and the existing PDF default preserved. The Fedora 45 RPM passed
+an isolated desktop launch and document integrity check. Its packaged reader
+also passed native Wayland file chooser, Unicode tab, rotation, and
+byte-identical Save As checks. Stable acceptance still requires native Windows
+desktop and physical printer results.
+
 ## v0.1.54 — published and verified
 
 Product versioning continued from 0.1.53 through the existing standard patch

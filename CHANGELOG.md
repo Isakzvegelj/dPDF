@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Use each release's own verified Windows downloads when reporting delivery status.
+
 - Retry unsaved draft recovery after a storage failure without requiring another edit.
 
 - Clarify that draft recovery restores unsaved edits from a local snapshot.
