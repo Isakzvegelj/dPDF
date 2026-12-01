@@ -232,6 +232,11 @@ class Recovery(unittest.TestCase):
                                             ('b' * 40, assets, 'PENDING_WINDOWS_ARTIFACTS'),
                                             (commit, assets[:1], 'PENDING_WINDOWS_ARTIFACTS'),
                                             (commit, [*assets, assets[0]], 'PENDING_WINDOWS_ARTIFACTS'),
+                                            (commit, {}, 'PENDING_WINDOWS_ARTIFACTS'),
+                                            (commit, [assets[0], None], 'PENDING_WINDOWS_ARTIFACTS'),
+                                            (commit, [assets[0], dict(assets[1], sha256=None)], 'PENDING_WINDOWS_ARTIFACTS'),
+                                            (commit, [assets[0], dict(assets[1], size=True)], 'PENDING_WINDOWS_ARTIFACTS'),
+                                            (commit, [assets[0], dict(assets[1], size='1')], 'PENDING_WINDOWS_ARTIFACTS'),
                                             (commit, [assets[0], dict(assets[1], url='https://example.invalid')],
                                              'PENDING_WINDOWS_ARTIFACTS')):
                 with self.subTest(source=source, files=len(files)), \

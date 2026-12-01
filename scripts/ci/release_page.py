@@ -237,16 +237,21 @@ def operator_status(repository, outputs, tag=None):
                 and windows.get('status') == 'PASS' and windows.get('source_commit') == commit \
                 and windows.get('receipt'):
             published = delivery_checkpoint.read(Path(windows['receipt']))
-    published = published or {}
-    files = published.get('assets', [])
-    names = {entry.get('name') for entry in files}
+    if not isinstance(published, dict):
+        published = {}
+    files = published.get('assets')
     required = {f'dPDF-{tag[1:]}-windows-x64.msi', f'dPDF-{tag[1:]}-windows-x64-portable.zip'}
     download = f'https://github.com/{REPOSITORY}/releases/download/{tag}/'
-    windows_ready = (published.get('status') == 'VERIFIED' and published.get('tag') == tag
-                     and published.get('source_commit') == commit and required <= names and len(names) == len(files)
-                     and all(re.fullmatch(r'[a-f0-9]{64}', entry.get('sha256', '')) and entry.get('size', 0) > 0
-                             and entry.get('url') == download + entry['name']
-                             for entry in files))
+    windows_ready = False
+    if (published.get('status') == 'VERIFIED' and published.get('tag') == tag
+            and published.get('source_commit') == commit and isinstance(files, list)
+            and all(isinstance(entry, dict)
+                    and isinstance(entry.get('name'), str) and entry['name']
+                    and isinstance(entry.get('sha256'), str) and re.fullmatch(r'[a-f0-9]{64}', entry['sha256'])
+                    and type(entry.get('size')) is int and entry['size'] > 0
+                    and entry.get('url') == download + entry['name'] for entry in files)):
+        names = {entry['name'] for entry in files}
+        windows_ready = required <= names and len(names) == len(files)
     if not windows_ready:
         blockers.append('PENDING_WINDOWS_ARTIFACTS')
     return dict(tag=tag, source_commit=commit, copr_project=project,
