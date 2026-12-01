@@ -4,6 +4,8 @@ import json
 from pathlib import Path, PurePosixPath
 import shutil
 import tarfile
+import time
+import urllib.error
 import urllib.request
 import zipfile
 
@@ -22,13 +24,24 @@ def safe_member(name):
     return path
 
 
+def open_asset(url):
+    try:
+        return urllib.request.urlopen(url, timeout=90)
+    except urllib.error.HTTPError as error:
+        if error.code != 618 or str(error.reason).casefold() != 'jwt:expired':
+            raise
+        error.close()
+    # Restart at the pinned release URL to get a new signed redirect.
+    return urllib.request.urlopen(f'{url}?dpdf-download-retry={time.time_ns()}', timeout=90)
+
+
 def prepare(root):
     root = Path(root)
     root.mkdir(parents=True, exist_ok=False)
     paths = {}
     for name, (url, digest, executable) in RUNTIMES.items():
         archive = root / (name + ('.zip' if url.endswith('.zip') else '.tgz'))
-        with urllib.request.urlopen(url, timeout=90) as source, archive.open('wb') as output:
+        with open_asset(url) as source, archive.open('wb') as output:
             shutil.copyfileobj(source, output)
         if hashlib.sha256(archive.read_bytes()).hexdigest() != digest:
             raise ValueError(f'{name} archive checksum mismatch')

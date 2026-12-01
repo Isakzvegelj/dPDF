@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Retry a Windows test-runtime download once when its signed redirect expires.
+
 - Show a selection prompt when the mark library opens with no loaded mark.
 
 - Keep status messages readable when the active review revision has a long name.

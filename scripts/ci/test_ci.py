@@ -1,4 +1,5 @@
 """Source-safe CI contract checks plus native Windows process-tree qualification."""
+import hashlib
 import importlib.util
 import io
 import json
@@ -10,6 +11,8 @@ import sys
 import tempfile
 import time
 import unittest
+import urllib.error
+import zipfile
 from contextlib import redirect_stdout
 from unittest.mock import patch
 
@@ -47,6 +50,51 @@ def check_ci_step_keys(content):
 
 
 class Contracts(unittest.TestCase):
+    def test_runtime_download_refreshes_expired_asset_redirect(self):
+        url = 'https://github.com/example/example/releases/download/v1/runtime.zip'
+        fixture = io.BytesIO()
+        with zipfile.ZipFile(fixture, 'w') as archive:
+            archive.writestr('bin/tool.exe', b'fixture executable')
+        original = fixture.getvalue()
+        pinned = hashlib.sha256(original).hexdigest()
+        with tempfile.TemporaryDirectory() as directory:
+            for valid in (True, False):
+                path = Path(directory) / str(valid)
+                content = original if valid else b'different archive bytes'
+                expired = urllib.error.HTTPError(
+                    'https://release-assets.githubusercontent.com/expired', 618, 'jwt:expired', {}, io.BytesIO(),
+                )
+                with self.subTest(valid=valid), \
+                        patch.object(runtime, 'RUNTIMES', {'tool': (url, pinned, 'tool.exe')}), \
+                        patch.object(runtime.urllib.request, 'urlopen',
+                                     side_effect=[expired, io.BytesIO(content)]) as open_url:
+                    if valid:
+                        result = runtime.prepare(path)
+                        self.assertEqual(Path(result['tool']).read_bytes(), b'fixture executable')
+                        self.assertEqual(result['tool_archive_sha256'], pinned)
+                    else:
+                        with self.assertRaisesRegex(ValueError, 'checksum mismatch'):
+                            runtime.prepare(path)
+                        self.assertFalse((path / 'runtimes.json').exists())
+                    self.assertEqual(open_url.call_count, 2)
+                    plain, renewed = [call.args[0] for call in open_url.call_args_list]
+                    self.assertEqual(plain, url)
+                    self.assertTrue(renewed.startswith(url + '?'))
+
+    def test_runtime_download_retries_only_expired_redirect_and_only_once(self):
+        url = 'https://github.com/example/example/releases/download/v1/runtime.zip'
+        for code, reason, calls in ((403, 'Forbidden', 1), (618, 'jwt:expired', 2)):
+            errors = [urllib.error.HTTPError(url, code, reason, {}, io.BytesIO()) for _ in range(calls)]
+            with self.subTest(code=code), tempfile.TemporaryDirectory() as directory, \
+                    patch.object(runtime, 'RUNTIMES', {'tool': (url, '0' * 64, 'tool.exe')}), \
+                    patch.object(runtime.urllib.request, 'urlopen', side_effect=errors) as open_url:
+                root = Path(directory) / 'runtime'
+                with self.assertRaises(urllib.error.HTTPError) as failure:
+                    runtime.prepare(root)
+                failure.exception.close()
+                self.assertEqual(open_url.call_count, calls)
+                self.assertFalse((root / 'runtimes.json').exists())
+
     def registration_checker(self):
         path = Path(__file__).resolve().parents[1] / 'check-windows-registration.py'
         spec = importlib.util.spec_from_file_location('registration_check', path)
