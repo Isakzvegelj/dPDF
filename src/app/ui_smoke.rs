@@ -1956,6 +1956,25 @@ impl SmokeCheck {
                     let _ = slint::quit_event_loop();
                     return;
                 }
+                let review_loaded = ui.get_review_loaded();
+                let review_status = ui.get_review_status();
+                ui.set_review_loaded(true);
+                ui.set_review_status(concat!(
+                    "Remarks on · Contract revision for production approval with supplementary ",
+                    "working notes and a separate print-colour review",
+                ).into());
+                let _ = ui.window().take_snapshot();
+                let message_width = ui.get_status_message_width();
+                ui.set_review_loaded(review_loaded);
+                ui.set_review_status(review_status);
+                // The normal minimum window width is 900 logical pixels.
+                if message_width < 360.0 {
+                    self.failure = Some(format!(
+                        "The review summary squeezed page-entry feedback to {message_width:.0} logical pixels"
+                    ));
+                    let _ = slint::quit_event_loop();
+                    return;
+                }
                 println!(
                     "smoke: slowly typed page entry survived navigation/relayout; invalid entries refused"
                 );

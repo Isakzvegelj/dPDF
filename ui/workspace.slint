@@ -60,6 +60,7 @@ export component Workspace inherits Window {
         ? "Page " + (root.current-page + 1) + " of " + root.page-count + "  ·  " + root.view-label + "  ·  " + root.zoom-label
             + (root.review-loaded ? "  ·  " + root.review-status : "")
         : "";
+    out property <length> status-message-width: status-message.width;
     in property <string> review-status;
     in property <string> review-count;
     in property <[ReviewTile]> review-tiles;
@@ -795,7 +796,7 @@ export component Workspace inherits Window {
                 height: 28px; background: Palette.alternate-background;
                 HorizontalLayout {
                     padding-left: 8px; padding-right: 8px; spacing: 14px;
-                    Text {
+                    status-message := Text {
                         text: root.busy ? "Working…  " + root.status : root.status;
                         min-width: 0px;
                         horizontal-stretch: 1;
