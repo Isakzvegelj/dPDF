@@ -196,6 +196,41 @@ fn discover_cups_printers(executable: &Path, cancel: Option<&AtomicBool>) -> Res
     Ok(names)
 }
 
+#[cfg(target_os = "linux")]
+pub(crate) fn configured_cups_queue(name: &str) -> bool {
+    crate::helper_process::run(
+        Command::new("lpstat").args(["-p", name]),
+        b"",
+        crate::helper_process::Limits {
+            timeout: std::time::Duration::from_secs(5),
+            stdout: 64 * 1024,
+            stderr: 0,
+        },
+        None,
+    )
+    .is_ok_and(|output| output.status.success())
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn default_cups_printer(executable: &Path) -> Option<String> {
+    let output = cups_output_cancellable(
+        Command::new(executable).arg("-d").env("LC_ALL", "C"),
+        std::time::Duration::from_secs(1),
+        false,
+        None,
+    )
+    .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let destination = std::str::from_utf8(&output.stdout)
+        .ok()?
+        .trim_end()
+        .strip_prefix("system default destination: ")?;
+    (!destination.is_empty() && !destination.contains(['\0', '\r', '\n']))
+        .then(|| destination.to_owned())
+}
+
 #[cfg(all(target_os = "linux", test))]
 fn cups_output(
     command: &mut Command,
@@ -364,7 +399,50 @@ pub fn print_pdf(
 }
 
 #[cfg(any(target_os = "linux", target_os = "windows"))]
-pub fn native_print(
+fn native_print_error_detail(stderr: &[u8]) -> String {
+    let diagnostic = String::from_utf8_lossy(stderr);
+    // Keep the helper's error visible in the single-line reader status bar,
+    // even if the desktop libraries also printed startup warnings.
+    diagnostic
+        .lines()
+        .rev()
+        .find_map(|line| line.trim().strip_prefix("Error: "))
+        .or_else(|| {
+            diagnostic
+                .lines()
+                .rev()
+                .map(str::trim)
+                .find(|line| !line.is_empty())
+        })
+        .unwrap_or("The native print helper exited without a diagnostic")
+        .chars()
+        .take(2000)
+        .collect()
+}
+
+#[derive(Debug)]
+pub(crate) struct PrintOutcome {
+    pub message: String,
+    pub printer: Option<NativePrinterChoice>,
+}
+
+#[derive(Debug)]
+pub(crate) struct NativePrinterChoice {
+    pub requested: String,
+    pub submitted: String,
+}
+
+impl From<String> for PrintOutcome {
+    fn from(message: String) -> Self {
+        Self {
+            message,
+            printer: None,
+        }
+    }
+}
+
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+pub(crate) fn native_print(
     bytes: &[u8],
     source: &Path,
     current: usize,
@@ -372,7 +450,7 @@ pub fn native_print(
     printer: &str,
     fit: bool,
     cancel: &AtomicBool,
-) -> Result<String> {
+) -> Result<PrintOutcome> {
     if bytes.len() > 256 * 1024 * 1024 {
         bail!(
             "Native printing supports PDF snapshots up to 256 MiB; use Quick Print for this file"
@@ -392,19 +470,40 @@ pub fn native_print(
     ).map_err(|error| anyhow::anyhow!("Native printing did not confirm completion: {error}. The job may already be queued; check the print queue before submitting again"))?;
     if !output.status.success() {
         bail!(
-            "Native printing did not confirm completion: {}. The job may already be queued; check the print queue before submitting again",
-            String::from_utf8_lossy(&output.stderr)
-                .chars()
-                .take(2000)
-                .collect::<String>()
-                .trim()
+            "{}. The job may already be queued. Check the print queue before submitting again",
+            native_print_error_detail(&output.stderr)
         );
     }
+    native_print_receipt(&output.stdout, printer)
+}
+
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+fn native_print_receipt(stdout: &[u8], requested: &str) -> Result<PrintOutcome> {
     let result: serde_json::Value =
-        serde_json::from_slice(&output.stdout).context("Native printing returned an invalid result; the job may already be queued, check the print queue before submitting again")?;
+        serde_json::from_slice(stdout).context("Native printing returned an invalid result; the job may already be queued, check the print queue before submitting again")?;
     match result["status"].as_str() {
-        Some("cancelled") => Ok("Printing cancelled".into()),
-        Some("submitted") => Ok("Sent to the native print system".into()),
+        Some("cancelled") => Ok("Printing cancelled".to_owned().into()),
+        Some("submitted") => Ok(PrintOutcome {
+            message: "Sent to the native print system".into(),
+            printer: result["remember_printer"]
+                .as_str()
+                .filter(|name| {
+                    !name.trim().is_empty()
+                        && name.len() <= 4096
+                        && !name.contains(['\0', '\r', '\n'])
+                })
+                .map(|name| NativePrinterChoice {
+                    requested: requested.to_owned(),
+                    submitted: name.to_owned(),
+                }),
+        }),
+        Some("rejected") => {
+            let message = result["message"]
+                .as_str()
+                .filter(|message| !message.trim().is_empty())
+                .context("Native printing returned no rejection reason; check the print queue before submitting again")?;
+            bail!("{message}");
+        }
         _ => bail!("Unknown native printing result; check the print queue before submitting again"),
     }
 }
@@ -412,6 +511,70 @@ pub fn native_print(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    #[test]
+    fn native_print_receipt_distinguishes_rejected_and_unconfirmed_jobs() {
+        let rejection = native_print_receipt(
+            br#"{"status":"rejected","message":"Choose a separate output file"}"#,
+            "",
+        )
+        .unwrap_err();
+        assert_eq!(rejection.to_string(), "Choose a separate output file");
+        for receipt in [
+            &b"not JSON"[..],
+            br#"{"status":"unknown"}"#,
+            br#"{"status":"rejected","message":" "}"#,
+        ] {
+            assert!(
+                native_print_receipt(receipt, "")
+                    .unwrap_err()
+                    .to_string()
+                    .contains("check the print queue")
+            );
+        }
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    #[test]
+    fn native_print_remembers_only_successful_named_queues() {
+        let receipt = r#"{"status":"submitted","remember_printer":"Office ČŠŽ"}"#;
+        let choice = native_print_receipt(receipt.as_bytes(), "Previous printer")
+            .unwrap()
+            .printer
+            .unwrap();
+        assert_eq!(choice.requested, "Previous printer");
+        assert_eq!(choice.submitted, "Office ČŠŽ");
+
+        for receipt in [
+            br#"{"status":"cancelled","remember_printer":"Discarded"}"#.as_slice(),
+            br#"{"status":"submitted","printer":"Microsoft Print to PDF"}"#,
+            br#"{"status":"submitted","remember_printer":"bad\nname"}"#,
+        ] {
+            assert!(native_print_receipt(receipt, "").unwrap().printer.is_none());
+        }
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    #[test]
+    fn native_print_error_is_visible_after_multiline_desktop_warnings() {
+        let output =
+            b"\nGTK warning: cannot connect to D-Bus\n\nGTK warning: cannot contact colord\n\
+                       Error: CUPS PDF submission failed: server did not acknowledge a queued job\n\
+                       desktop compositor disconnected\n";
+        assert_eq!(
+            native_print_error_detail(output),
+            "CUPS PDF submission failed: server did not acknowledge a queued job"
+        );
+        assert_eq!(
+            native_print_error_detail(b"\nhelper startup message\r\n\r\nqueue unavailable\r\n"),
+            "queue unavailable"
+        );
+        assert_eq!(
+            native_print_error_detail(b"\n\n"),
+            "The native print helper exited without a diagnostic"
+        );
+    }
+
     #[test]
     fn sharing_requires_an_existing_file_and_preserves_unicode_names() {
         let folder = tempfile::tempdir().unwrap();
@@ -590,6 +753,32 @@ mod tests {
             discover_cups_printers(&mock, None).unwrap(),
             vec!["East", "West"]
         );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn cups_default_uses_the_configured_destination_and_tolerates_unavailability() {
+        use crate::test_fixtures::write_executable_fixture;
+        let folder = tempfile::tempdir().unwrap();
+        let mock = folder.path().join("lpstat-mock");
+        for (reply, expected) in [
+            (
+                "printf 'system default destination: CUPS-Desk\\n'",
+                Some("CUPS-Desk"),
+            ),
+            ("printf 'no system default destination\\n'", None),
+            (
+                "printf 'system default destination: CUPS-Desk\\n'; exit 1",
+                None,
+            ),
+        ] {
+            write_executable_fixture(
+                &mock,
+                &format!("#!/bin/sh\n[ \"$1\" = -d ] && [ \"$LC_ALL\" = C ] || exit 2\n{reply}\n"),
+            );
+            assert_eq!(default_cups_printer(&mock).as_deref(), expected);
+        }
+        assert_eq!(default_cups_printer(&folder.path().join("missing")), None);
     }
 
     #[cfg(target_os = "linux")]

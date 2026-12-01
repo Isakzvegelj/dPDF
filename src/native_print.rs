@@ -121,6 +121,11 @@ struct GError {
     message: *mut c_char,
 }
 
+enum PrintFailure {
+    Destination(anyhow::Error),
+    Unconfirmed(anyhow::Error),
+}
+
 struct Job<'a, 'pdf> {
     gtk: &'a Gtk,
     glib: &'a Glib,
@@ -129,7 +134,7 @@ struct Job<'a, 'pdf> {
     source: &'a Path,
     fit: bool,
     units: Option<Vec<f64>>,
-    error: Option<String>,
+    error: Option<PrintFailure>,
     drawn: Vec<usize>,
     metrics: Vec<serde_json::Value>,
 }
@@ -247,12 +252,30 @@ impl Job<'_, '_> {
     }
 }
 
+fn submitted_cups_queue(gtk: &Gtk, operation: Obj) -> Option<String> {
+    unsafe {
+        // The raster confirmation dialog can change the printer selected in the first dialog.
+        let settings = (gtk.gtk_print_operation_get_print_settings)(operation);
+        if settings.is_null()
+            || !(gtk.gtk_print_settings_get)(settings, c"output-uri".as_ptr()).is_null()
+        {
+            return None;
+        }
+        let name = (gtk.gtk_print_settings_get)(settings, c"printer".as_ptr());
+        if name.is_null() {
+            return None;
+        }
+        let name = CStr::from_ptr(name).to_str().ok()?;
+        crate::platform::configured_cups_queue(name).then(|| name.to_owned())
+    }
+}
+
 unsafe extern "C" fn begin(operation: Obj, _context: Obj, data: Obj) {
     let job = unsafe { &mut *data.cast::<Job<'_, '_>>() };
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         job.protect_output(operation)
     }));
-    callback_result(job, operation, result);
+    callback_result(job, operation, result, PrintFailure::Destination);
 }
 unsafe extern "C" fn draw(operation: Obj, context: Obj, page: c_int, data: Obj) {
     let job = unsafe { &mut *data.cast::<Job<'_, '_>>() };
@@ -260,13 +283,18 @@ unsafe extern "C" fn draw(operation: Obj, context: Obj, page: c_int, data: Obj) 
         return;
     }
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| job.draw(context, page)));
-    callback_result(job, operation, result);
+    callback_result(job, operation, result, PrintFailure::Unconfirmed);
 }
-fn callback_result(job: &mut Job<'_, '_>, operation: Obj, result: std::thread::Result<Result<()>>) {
+fn callback_result(
+    job: &mut Job<'_, '_>,
+    operation: Obj,
+    result: std::thread::Result<Result<()>>,
+    classify: fn(anyhow::Error) -> PrintFailure,
+) {
     let error = match result {
         Ok(Ok(())) => return,
-        Ok(Err(e)) => format!("{e:#}"),
-        Err(_) => "Native print callback failed".into(),
+        Ok(Err(error)) => classify(error),
+        Err(_) => PrintFailure::Unconfirmed(anyhow::anyhow!("Native print callback failed")),
     };
     job.error = Some(error);
     unsafe {
@@ -344,7 +372,8 @@ pub fn run_cli(mut args: impl Iterator<Item = OsString>, diagnostic: bool) -> Re
     if args.next().is_some() {
         bail!("Too many native print arguments");
     }
-    if diagnostic && std::env::var("GTK_PRINT_BACKENDS").as_deref() != Ok("file") {
+    let file_only = std::env::var("GTK_PRINT_BACKENDS").as_deref() == Ok("file");
+    if diagnostic && !file_only {
         bail!("Diagnostic printing requires GTK_PRINT_BACKENDS=file to exclude physical printers");
     }
     let mut bytes = Vec::new();
@@ -379,6 +408,11 @@ pub fn run_cli(mut args: impl Iterator<Item = OsString>, diagnostic: bool) -> Re
         bail!("Invalid print page");
     }
     let ranges = zero_ranges(&range, pdf.pages().len() as usize)?;
+    let printer = if printer.is_empty() && !file_only {
+        crate::platform::default_cups_printer(std::path::Path::new("lpstat")).unwrap_or_default()
+    } else {
+        printer.to_string_lossy().into_owned()
+    };
     let gtk = Gtk::load()?;
     let gobject = Gobject::load()?;
     let glib = Glib::load()?;
@@ -401,7 +435,7 @@ pub fn run_cli(mut args: impl Iterator<Item = OsString>, diagnostic: bool) -> Re
         if (gtk.gtk_init_check)(std::ptr::null_mut(), std::ptr::null_mut()) == 0 {
             bail!("Cannot connect native printing to the desktop display");
         }
-        if std::env::var("GTK_PRINT_BACKENDS").as_deref() == Ok("file") {
+        if file_only {
             // GTK reads this property, not the diagnostic opt-in variable.
             (gtk.gtk_settings_set_string_property)(
                 (gtk.gtk_settings_get_default)(),
@@ -421,7 +455,7 @@ pub fn run_cli(mut args: impl Iterator<Item = OsString>, diagnostic: bool) -> Re
             Ok(())
         };
         if !printer.is_empty() {
-            set("printer", &printer.to_string_lossy())?;
+            set("printer", &printer)?;
         }
         if !ranges.is_empty() {
             set("print-pages", "ranges")?;
@@ -489,7 +523,7 @@ pub fn run_cli(mut args: impl Iterator<Item = OsString>, diagnostic: bool) -> Re
             0,
         );
         let mut error = std::ptr::null_mut();
-        let result = if std::env::var("GTK_PRINT_BACKENDS").as_deref() == Ok("file") {
+        let result = if file_only {
             // Keep GTK's original one-dialog virtual-file path. The no-dialog
             // API excludes virtual printers, even when explicitly selected.
             (gtk.gtk_print_operation_run)(operation, 0, std::ptr::null_mut(), &mut error)
@@ -519,27 +553,33 @@ pub fn run_cli(mut args: impl Iterator<Item = OsString>, diagnostic: bool) -> Re
                 (gtk.gtk_print_operation_set_print_settings)(operation, chosen);
                 (gtk.gtk_print_operation_set_default_page_setup)(operation, setup);
                 (gobject.g_object_unref)(chosen);
-                let attempt = job.protect_output(operation).and_then(|()| {
-                    let printer = (gtk.gtk_print_unix_dialog_get_selected_printer)(dialog);
-                    if printer.is_null() {
-                        bail!("No printer selected");
-                    }
-                    direct_pdf::submit(
-                        &gtk,
-                        &gobject,
-                        &glib,
-                        direct_pdf::Request {
-                            bytes: &bytes,
-                            title: &title,
-                            printer,
-                            settings: (gtk.gtk_print_operation_get_print_settings)(operation),
-                            setup,
-                            count: pdf.pages().len() as usize,
-                            current,
-                            fit,
-                        },
-                    )
-                });
+                let attempt = job
+                    .protect_output(operation)
+                    .map_err(PrintFailure::Destination)
+                    .and_then(|()| {
+                        let printer = (gtk.gtk_print_unix_dialog_get_selected_printer)(dialog);
+                        if printer.is_null() {
+                            return Err(PrintFailure::Unconfirmed(anyhow::anyhow!(
+                                "No printer selected"
+                            )));
+                        }
+                        direct_pdf::submit(
+                            &gtk,
+                            &gobject,
+                            &glib,
+                            direct_pdf::Request {
+                                bytes: &bytes,
+                                title: &title,
+                                printer,
+                                settings: (gtk.gtk_print_operation_get_print_settings)(operation),
+                                setup,
+                                count: pdf.pages().len() as usize,
+                                current,
+                                fit,
+                            },
+                        )
+                        .map_err(PrintFailure::Unconfirmed)
+                    });
                 match attempt {
                     Ok(Some(receipt)) => {
                         (gtk.gtk_widget_destroy)(dialog);
@@ -560,7 +600,7 @@ pub fn run_cli(mut args: impl Iterator<Item = OsString>, diagnostic: bool) -> Re
                         )
                     }
                     Err(problem) => {
-                        job.error = Some(format!("{problem:#}"));
+                        job.error = Some(problem);
                         0
                     }
                 }
@@ -570,11 +610,30 @@ pub fn run_cli(mut args: impl Iterator<Item = OsString>, diagnostic: bool) -> Re
             (gtk.gtk_widget_destroy)(dialog);
             result
         };
+        let printer = if result == 1 && job.error.is_none() && !file_only {
+            submitted_cups_queue(&gtk, operation)
+        } else {
+            None
+        };
         (gobject.g_signal_handler_disconnect)(operation, begin_id);
         (gobject.g_signal_handler_disconnect)(operation, draw_id);
         (gobject.g_object_unref)(operation);
-        if let Some(message) = job.error.take() {
-            bail!("{message}");
+        if let Some(failure) = job.error.take() {
+            if !error.is_null() {
+                (glib.g_error_free)(error);
+            }
+            match failure {
+                PrintFailure::Destination(problem) if !diagnostic => {
+                    println!(
+                        "{}",
+                        serde_json::json!({"status": "rejected", "message": format!("{problem:#}")})
+                    );
+                    return Ok(());
+                }
+                PrintFailure::Destination(problem) | PrintFailure::Unconfirmed(problem) => {
+                    return Err(problem);
+                }
+            }
         }
         if result == 0 {
             bail!("{}", glib_error(&glib, error, "Native printing failed"));
@@ -587,7 +646,7 @@ pub fn run_cli(mut args: impl Iterator<Item = OsString>, diagnostic: bool) -> Re
         }
         println!(
             "{}",
-            serde_json::json!({"status":if result==2{"cancelled"}else{"submitted"},"pages_drawn":job.drawn,"metrics":job.metrics})
+            serde_json::json!({"status":if result==2{"cancelled"}else{"submitted"},"pages_drawn":job.drawn,"metrics":job.metrics,"remember_printer":printer})
         );
     }
     Ok(())
