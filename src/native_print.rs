@@ -131,7 +131,7 @@ struct Job<'a, 'pdf> {
     glib: &'a Glib,
     cairo: &'a Cairo,
     pdf: &'a PdfDocument<'pdf>,
-    source: &'a Path,
+    source: crate::platform::PrintSource<'a>,
     fit: bool,
     units: Option<Vec<f64>>,
     error: Option<PrintFailure>,
@@ -165,7 +165,7 @@ impl Job<'_, '_> {
                 CStr::from_ptr(filename).to_bytes(),
             ));
             (self.glib.g_free)(filename.cast());
-            crate::storage::ensure_separate_output(&path, &[self.source])
+            self.source.check_output(&path)
         }
     }
     fn draw(&mut self, context: Obj, index: c_int) -> Result<()> {
@@ -369,6 +369,11 @@ pub fn run_cli(mut args: impl Iterator<Item = OsString>, diagnostic: bool) -> Re
         .map_err(|_| anyhow::anyhow!("Invalid range"))?;
     let fit = args.next().context("Missing scaling")? == "fit";
     let printer = args.next().unwrap_or_default();
+    let open_paths = if diagnostic {
+        None
+    } else {
+        args.next().map(PathBuf::from)
+    };
     if args.next().is_some() {
         bail!("Too many native print arguments");
     }
@@ -409,7 +414,7 @@ pub fn run_cli(mut args: impl Iterator<Item = OsString>, diagnostic: bool) -> Re
     }
     let ranges = zero_ranges(&range, pdf.pages().len() as usize)?;
     let printer = if printer.is_empty() && !file_only {
-        crate::platform::default_cups_printer(std::path::Path::new("lpstat")).unwrap_or_default()
+        crate::platform::default_cups_printer(Path::new("lpstat")).unwrap_or_default()
     } else {
         printer.to_string_lossy().into_owned()
     };
@@ -422,7 +427,10 @@ pub fn run_cli(mut args: impl Iterator<Item = OsString>, diagnostic: bool) -> Re
         glib: &glib,
         cairo: &cairo,
         pdf: &pdf,
-        source: &source,
+        source: crate::platform::PrintSource {
+            original: &source,
+            open_paths: open_paths.as_deref(),
+        },
         fit,
         units,
         error: None,

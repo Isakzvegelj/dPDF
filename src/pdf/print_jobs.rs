@@ -1,6 +1,7 @@
 //! Document-bound preparation followed by one owned immutable print action.
 use super::*;
 use std::{
+    collections::BTreeSet,
     io::{Read, Write},
     sync::atomic::AtomicBool,
 };
@@ -24,6 +25,7 @@ enum Snapshot {
 pub(super) struct Ready {
     snapshot: Snapshot,
     source: PathBuf,
+    open_paths: Option<PathBuf>,
     options: Options,
 }
 
@@ -92,7 +94,10 @@ impl Ready {
                 };
                 return crate::platform::native_print(
                     &bytes,
-                    &self.source,
+                    crate::platform::PrintSource {
+                        original: &self.source,
+                        open_paths: self.open_paths.as_deref(),
+                    },
                     o.current,
                     &o.range,
                     &o.printer,
@@ -132,9 +137,45 @@ impl Ready {
     }
 }
 
+struct PrintPaths {
+    _directory: tempfile::TempDir,
+    file: PathBuf,
+    paths: BTreeSet<PathBuf>,
+}
+
+impl PrintPaths {
+    fn new(open: impl IntoIterator<Item = PathBuf>) -> Result<Self> {
+        let directory = tempfile::tempdir()?;
+        let state = Self {
+            file: directory.path().join("open-paths.json"),
+            _directory: directory,
+            paths: open.into_iter().collect(),
+        };
+        state.write()?;
+        Ok(state)
+    }
+
+    fn write(&self) -> Result<()> {
+        // Use the native OsString representation, including non-Unicode paths.
+        let paths: Vec<_> = self.paths.iter().map(|path| path.as_os_str()).collect();
+        crate::storage::atomic_write(&serde_json::to_vec(&paths)?, &self.file)
+    }
+
+    fn add(&mut self, path: &Path) -> Result<()> {
+        if self.paths.insert(path.to_owned())
+            && let Err(error) = self.write()
+        {
+            self.paths.remove(path);
+            return Err(error);
+        }
+        Ok(())
+    }
+}
+
 pub(super) struct Actor {
     jobs: Jobs<Ready, crate::platform::PrintOutcome>,
     active: Option<Request>,
+    print_paths: Option<PrintPaths>,
     cancellation: Cancellation,
     shutdown: Cancellation,
 }
@@ -156,6 +197,7 @@ impl Actor {
         Ok(Self {
             jobs,
             active: None,
+            print_paths: None,
             cancellation,
             shutdown,
         })
@@ -163,14 +205,30 @@ impl Actor {
     pub(super) fn busy(&self) -> bool {
         self.active.is_some()
     }
-    fn start(&mut self, ready: Ready) -> Result<()> {
+    fn start(&mut self, mut ready: Ready, open: impl IntoIterator<Item = PathBuf>) -> Result<()> {
         ensure!(!self.busy(), "A print action is already active");
+        let paths = ready
+            .options
+            .native
+            .then(|| PrintPaths::new(open))
+            .transpose()?;
+        ready.open_paths = paths.as_ref().map(|state| state.file.clone());
         self.active = Some(self.jobs.submit(0, ready)?);
+        self.print_paths = paths;
+        Ok(())
+    }
+    pub(super) fn record_open_source(&mut self, path: &Path) -> Result<()> {
+        if let Some(paths) = &mut self.print_paths {
+            paths
+                .add(path)
+                .context("Protect the PDF while a native print dialog is open")?;
+        }
         Ok(())
     }
     pub(super) fn poll(&mut self, responses: &SyncSender<Event>) {
         while let Some(reply) = self.jobs.poll() {
             self.active = None;
+            self.print_paths = None;
             let _ = responses.send(Event::PrintFinished(reply.result));
         }
     }
@@ -269,6 +327,7 @@ pub(super) fn start(
     let ready = Ready {
         snapshot: Snapshot::Bytes(bytes),
         source,
+        open_paths: None,
         options,
     };
     let request = jobs.submit(
@@ -303,7 +362,10 @@ pub(super) fn completed(
             pending.request.claim_publication(&completion.ticket),
             "Print preparation cancelled before handoff"
         );
-        actor.start(*ready)
+        actor.start(
+            *ready,
+            documents.values().map(|document| document.path.clone()),
+        )
     })();
     if let Err(error) = result {
         let _ = responses.send(Event::PrintFinished(Err(format!("{error:#}"))));
@@ -321,6 +383,7 @@ mod tests {
         Ready {
             snapshot: Snapshot::Bytes(Arc::new(b"generated print snapshot".to_vec())),
             source: PathBuf::from("generated.pdf"),
+            open_paths: None,
             options: Options {
                 current: 0,
                 range: String::new(),
@@ -330,6 +393,40 @@ mod tests {
             },
         }
     }
+
+    #[test]
+    fn native_file_output_checks_open_paths_added_while_the_dialog_is_active() {
+        let directory = tempfile::tempdir().unwrap();
+        let existing = directory.path().join("first open ČŠ.pdf");
+        let alias = directory.path().join("hard link.pdf");
+        let moved = directory.path().join("path of a moved source.pdf");
+        let allowed = directory.path().join("separate output.pdf");
+        std::fs::write(&existing, b"protected fixture").unwrap();
+        std::fs::hard_link(&existing, &alias).unwrap();
+        let (verify, proceed) = mpsc::channel();
+        let (checked, result) = mpsc::channel();
+        let late_target = moved.clone();
+        let mut actor = Actor::with_executor(Cancellation::default(), move |ready, _| {
+            proceed.recv_timeout(Duration::from_secs(3)).unwrap();
+            let source = crate::platform::PrintSource {
+                original: &ready.source,
+                open_paths: ready.open_paths.as_deref(),
+            };
+            assert!(source.check_output(&alias).is_err());
+            assert!(source.check_output(&late_target).is_err());
+            source.check_output(&allowed)?;
+            checked.send(()).unwrap();
+            Ok("generated destination check".to_owned().into())
+        })
+        .unwrap();
+        actor.start(generated(), [existing.clone()]).unwrap();
+        actor.record_open_source(&moved).unwrap();
+        verify.send(()).unwrap();
+        result.recv_timeout(Duration::from_secs(3)).unwrap();
+        assert_eq!(std::fs::read(existing).unwrap(), b"protected fixture");
+        assert!(!moved.exists());
+    }
+
     #[test]
     fn handed_off_action_survives_tab_close_is_single_and_joins_on_app_shutdown() {
         let shutdown = Cancellation::default();
@@ -350,11 +447,11 @@ mod tests {
             Ok("generated dialog cancelled".to_owned().into())
         })
         .unwrap();
-        actor.start(generated()).unwrap();
+        actor.start(generated(), []).unwrap();
         ready.recv_timeout(Duration::from_secs(3)).unwrap();
         shutdown.close_on_success(7, || Ok::<_, ()>(())).unwrap();
         assert!(!shutdown.stopped());
-        assert!(actor.start(generated()).is_err());
+        assert!(actor.start(generated(), []).is_err());
         assert!(done.recv_timeout(Duration::from_millis(40)).is_err());
         assert_eq!(count.load(Ordering::Acquire), 1);
         let start = Instant::now();
@@ -378,7 +475,7 @@ mod tests {
             Ok("cancelled".to_owned().into())
         })
         .unwrap();
-        actor.start(generated()).unwrap();
+        actor.start(generated(), []).unwrap();
         ready.recv_timeout(Duration::from_secs(3)).unwrap();
         let start = Instant::now();
         drop(actor);

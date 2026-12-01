@@ -403,6 +403,11 @@ pub fn run_cli(mut args: impl Iterator<Item = OsString>, diagnostic: bool) -> Re
         .unwrap_or_default()
         .into_string()
         .map_err(|_| anyhow::anyhow!("Invalid printer name"))?;
+    let open_paths = if diagnostic {
+        None
+    } else {
+        args.next().map(PathBuf::from)
+    };
     if args.next().is_some() {
         bail!("Too many native print arguments");
     }
@@ -492,14 +497,24 @@ pub fn run_cli(mut args: impl Iterator<Item = OsString>, diagnostic: bool) -> Re
     } else {
         None
     };
-    if let Some(output) = &output {
-        crate::storage::ensure_separate_output(output, &[&source])?;
-    }
     let output_text = output.as_deref().map(|p| wide(p.as_os_str())).transpose()?;
     let name = wide(source.file_name().unwrap_or(OsStr::new("dPDF document")))?;
     // Recheck immediately before handing a file path to the spooler.
-    if let Some(output) = &output {
-        crate::storage::ensure_separate_output(output, &[&source])?;
+    let print_source = crate::platform::PrintSource {
+        original: &source,
+        open_paths: open_paths.as_deref(),
+    };
+    if let Some(output) = &output
+        && let Err(error) = print_source.check_output(output)
+    {
+        if diagnostic {
+            return Err(error);
+        }
+        println!(
+            "{}",
+            serde_json::json!({"status":"rejected","message": format!("{error:#}")})
+        );
+        return Ok(());
     }
     let started = diagnostic.then(Instant::now);
     let job = SpoolJob::start(dialog.raw.hDC, &name, output_text.as_deref())?;
