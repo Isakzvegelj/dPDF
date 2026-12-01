@@ -6,11 +6,30 @@
 
 - Clarify that draft recovery restores unsaved edits from a local snapshot.
 
+- Remember the printer used for a successful native print job. Keep the saved
+  printer when a job is cancelled or printed to a file.
+
+- Link the reader readiness guide to the current desktop and physical printing checklists.
+
+- Report Linux print-to-file destination rejections without implying that a job was queued.
+
 - Preselect the configured CUPS default in the native Linux print dialog when
   dPDF has no saved printer choice.
 
 - Keep native print errors visible when desktop libraries write multiline
   warnings.
+
+- Check that reader search reports a complete result at exactly 10,000 occurrences.
+
+- Isolate the Linux printer-discovery test helper from concurrent forks and include the operating-system cause when discovery cannot start.
+
+## 0.1.55 - 2026-11-30 - Development preview
+
+- Route new qualified Fedora releases to the shared apps COPR project while preserving historical build identities.
+
+- Queue page renders immediately when jumping with a page number, bookmark or navigation control.
+
+- Give the reader one toolbar with compact action icons and group secondary controls under View and the tools menu.
 
 - Exclude NASM preassembled regression golden files from the paired PDFium source
   candidate; retain assembly inputs/notices and record removed-file hashes.
@@ -21,7 +40,7 @@
 - Configure the Fedora PDFium source build with the packaged Python interpreter
   and the bundled libpng checkout declared by PDFium 8125.
 
-- Select matching PDFium 8125 and pdfium-render 0.9.5 for engine-update qualification, retaining source-only Fedora packaging and existing license choices.
+- Update the bundled PDFium to 8125 with upstream security fixes and pair it with the matching Rust binding.
 
 - Use the installed project policy on the registered release authority so its
   0rig compatibility controller can prepare the next patch.
@@ -126,6 +145,7 @@
 
 - Refresh cached sidebar thumbnails after loading review so hidden remarks
   leave no stale highlights. Record native GTK review print-to-file checks.
+- Remove private environment references from qualification records.
 
 ## 0.1.54 - 2026-11-08 - Development preview
 

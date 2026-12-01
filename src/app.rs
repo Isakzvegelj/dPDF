@@ -1653,6 +1653,8 @@ impl Application {
         };
         tab.view.page = page.min(tab.info.pages.len().saturating_sub(1));
         self.relayout(ui, true);
+        // Explicit navigation can submit the new viewport before the next UI tick.
+        self.request_visible(ui);
     }
 
     fn jump(&mut self, ui: &Workspace, value: &str) {
@@ -2683,7 +2685,17 @@ impl Application {
                     ui.set_print_busy(false);
                     ui.set_status(
                         match result {
-                            Ok(message) => message,
+                            Ok(outcome) => {
+                                // Print Options remains available while the native dialog owns the job.
+                                if let Some(choice) = outcome.printer
+                                    && ui.get_printer_name().as_str() == choice.requested
+                                    && choice.requested != choice.submitted
+                                {
+                                    ui.set_printer_name(choice.submitted.into());
+                                    self.printer_choices(ui);
+                                }
+                                outcome.message
+                            }
                             Err(message) => format!("Print failed: {message}"),
                         }
                         .into(),

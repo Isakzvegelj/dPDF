@@ -80,7 +80,7 @@ fn read_native(path: &Path, cancel: &AtomicBool) -> Result<Vec<u8>> {
 }
 
 impl Ready {
-    fn run(self, cancel: &AtomicBool) -> Result<String> {
+    fn run(self, cancel: &AtomicBool) -> Result<crate::platform::PrintOutcome> {
         crate::background_jobs::check_cancelled(Some(cancel))?;
         let o = self.options;
         if o.native {
@@ -105,7 +105,7 @@ impl Ready {
                 bail!("Native printing is unavailable on this platform");
             }
         }
-        match &self.snapshot {
+        let message = match &self.snapshot {
             Snapshot::File { path, .. } => {
                 crate::platform::print_pdf(path, &o.range, &o.printer, o.fit, Some(cancel))
             }
@@ -127,12 +127,13 @@ impl Ready {
                     Some(cancel),
                 )
             }
-        }
+        }?;
+        Ok(message.into())
     }
 }
 
 pub(super) struct Actor {
-    jobs: Jobs<Ready, String>,
+    jobs: Jobs<Ready, crate::platform::PrintOutcome>,
     active: Option<Request>,
     cancellation: Cancellation,
     shutdown: Cancellation,
@@ -143,7 +144,7 @@ impl Actor {
     }
     fn with_executor(
         shutdown: Cancellation,
-        execute: impl Fn(Ready, &AtomicBool) -> Result<String> + Send + 'static,
+        execute: impl Fn(Ready, &AtomicBool) -> Result<crate::platform::PrintOutcome> + Send + 'static,
     ) -> Result<Self> {
         // Separate registry: closing a document after handoff must not dismiss
         // its user-owned dialog. Actor drop/stop still cancels and joins it.
@@ -346,7 +347,7 @@ mod tests {
                 thread::sleep(Duration::from_millis(1));
             }
             finished.send(()).unwrap();
-            Ok("generated dialog cancelled".into())
+            Ok("generated dialog cancelled".to_owned().into())
         })
         .unwrap();
         actor.start(generated()).unwrap();
@@ -374,7 +375,7 @@ mod tests {
                 assert!(Instant::now() < until, "Print worker was not cancelled");
                 thread::sleep(Duration::from_millis(1));
             }
-            Ok("cancelled".into())
+            Ok("cancelled".to_owned().into())
         })
         .unwrap();
         actor.start(generated()).unwrap();

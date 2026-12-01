@@ -2,7 +2,7 @@
 
 Physical results are pending for Fedora and Windows. The generated fixtures
 are available for Scenario A, the physical portion of Scenario C and the
-[physical printer checklist](https://github.com/w3fans/dPDF/issues/3).
+[physical printer checklist](#operator-cases).
 
 ## Fixtures
 
