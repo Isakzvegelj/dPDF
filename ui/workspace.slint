@@ -638,6 +638,8 @@ export component Workspace inherits Window {
                             spacing: 4px;
                             ComboBox {
                                 model: ["Pages", "Bookmarks", "Review"];
+                                min-width: 0px;
+                                preferred-width: 0px;
                                 horizontal-stretch: 1;
                                 enabled: !root.arranging;
                                 current-index <=> root.sidebar-tab;
