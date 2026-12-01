@@ -2,16 +2,19 @@
 """Generated Linux/X11 GUI timing upper bounds using visible per-page fiducials.
 
 Includes process/input/capture overhead; not compositor-independent latency or Windows acceptance.
-Requires the existing private-display tools, xdotool and ImageMagick import.
+Requires the private-display tools, xdotool, ImageMagick import and Tesseract.
 """
 import argparse
+import csv
 from datetime import datetime, timezone
 import hashlib
 import importlib.util
+from io import StringIO
 import json
 import os
 from pathlib import Path
 import re
+import shutil
 import statistics
 import subprocess
 import tempfile
@@ -40,6 +43,57 @@ def markers(sample, count):
     return sample.write_pdf(objects)
 
 
+def find_controls(window, env, scale):
+    """Calibrate once, outside measurements, using the visible reader controls."""
+    geometry = subprocess.check_output(['xdotool', 'getwindowgeometry', '--shell', window],
+                                       env=env, text=True, timeout=3)
+    values = dict(line.split('=', 1) for line in geometry.splitlines() if '=' in line)
+    x, y, width, height = (int(values[key]) for key in ('X', 'Y', 'WIDTH', 'HEIGHT'))
+
+    def words():
+        section = f'{width}x{min(height, round(335 * scale))}+{x}+{y}'
+        screen = subprocess.check_output(['import', '-window', 'root', '-crop', section, '-resize', '200%', 'png:-'],
+                                         env=env, timeout=6)
+        tsv = subprocess.run(['tesseract', 'stdin', 'stdout', '--psm', '11', 'tsv'],
+                             input=screen, capture_output=True, timeout=8, check=True).stdout.decode()
+        return [((int(row['left']) + int(row['width']) // 2) // 2,
+                 (int(row['top']) + int(row['height']) // 2) // 2, row['text'].casefold())
+                for row in csv.DictReader(StringIO(tsv), delimiter='\t') if row['text'].strip()]
+
+    def fit_page(labels):
+        return [(x2, y2) for x1, y1, first in labels if first == 'fit'
+                for x2, y2, second in labels if second == 'page'
+                and 0 < x2 - x1 <= 40 * scale and abs(y2 - y1) <= 5 * scale]
+
+    deadline = time.monotonic() + 8
+    while time.monotonic() < deadline:
+        labels = words()
+        page = [(round(px + 14 * scale), py) for px, py, label in labels
+                if label == '1' and width * .25 < px < width * .68 and py < 44 * scale]
+        view = [(px, py) for px, py, label in labels if label == 'view' and py < 44 * scale]
+        if len(page) == 1 and (len(view) == 1 or not view and len(fit_page(labels)) == 1):
+            break
+        time.sleep(.15)
+    else:
+        raise RuntimeError('Could not identify the loaded reader page number and View or Fit page controls')
+    if view:
+        px, py = view[0]
+        subprocess.run(['xdotool', 'mousemove', '--window', window, str(px), str(py), 'click', '1'],
+                       env=env, check=True, timeout=3)
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            fit = fit_page(words())
+            if len(fit) == 1:
+                break
+        else:
+            raise RuntimeError('Could not identify Fit page in the View menu')
+    else:
+        fit = fit_page(labels)
+        if len(fit) != 1:
+            raise RuntimeError('Could not identify the reader Fit page control')
+    return dict(page=page[0], view=view[0] if view else None, fit_page=fit[0])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--binary', type=Path, required=True)
@@ -52,6 +106,8 @@ def main():
     args = parser.parse_args()
     if os.name != 'posix' or not Path('/proc/self/status').is_file():
         parser.error('Use Linux and the isolated authenticated X11 display')
+    if not shutil.which('tesseract'):
+        parser.error('Tesseract is required for untimed toolbar calibration')
     bench = load('gui_benchmark_fixtures', 'benchmark-reader.py')
     private = load('gui_benchmark_display', 'private-display.py')
     sample = bench.sample_module()
@@ -63,6 +119,7 @@ def main():
                   includes_input_and_capture_overhead=True, first_phase_includes_fit_page_request=True,
                   input_is_generated_fiducial_overlay=True, windows_qualified=False,
                   complete_command_queue_depth_measured=False, **identity, cases=[])
+    controls = None
     with tempfile.TemporaryDirectory(prefix='dpdf-gui-benchmark-') as directory:
         root = Path(directory)
         cases = [('50-office', sample.make_pdf(50), 50), ('300-office', sample.make_pdf(300), 300),
@@ -80,7 +137,7 @@ def main():
             fixture_sha = digest(fixture)
             case = dict(name=name, pages=count, input_sha256=fixture_sha, original_input_sha256=digest(original), runs=[])
             report['cases'].append(case)
-            for iteration in range(args.repeat):
+            for iteration in range(args.repeat + (controls is None)):
                 folder = root / (name + '-' + str(iteration))
                 folder.mkdir()
                 with private.display(folder, args.xvfb, screen='2560x1800x24') as env:
@@ -98,22 +155,31 @@ def main():
                                                        env=env, capture_output=True, text=True, timeout=2)
                                 if not found.returncode:
                                     window = found.stdout.splitlines()[-1]
-                                    break
+                                    title = subprocess.run(['xdotool', 'getwindowname', window], env=env,
+                                                           capture_output=True, text=True, timeout=2)
+                                    if not title.returncode and fixture.name in title.stdout:
+                                        break
                                 if app.poll() is not None:
                                     raise RuntimeError('Reader exited before showing its generated window')
                                 time.sleep(0.02)
                             else:
-                                raise RuntimeError('Reader window did not appear')
+                                raise RuntimeError('Reader document window did not finish opening')
                             def x(*items):
                                 subprocess.run(['xdotool', *items], env=env, check=True, capture_output=True, timeout=3)
                             def click(px, py):
-                                x('mousemove', '--window', window, str(round(px * args.scale)),
-                                  str(round(py * args.scale)), 'click', '1')
+                                x('mousemove', '--window', window, str(px), str(py), 'click', '1')
                             x('windowfocus', window)
+                            if controls is None:
+                                controls = find_controls(window, env, args.scale)
+                                report['untimed_toolbar_calibration'] = controls
+                                continue
                             def fit():
-                                click(347, 62)
-                            width, height = round(978 * args.scale), round(650 * args.scale)
-                            crop = f'{width}x{height}+{round(200*args.scale)}+{round(118*args.scale)}'
+                                if controls['view']:
+                                    click(*controls['view'])
+                                click(*controls['fit_page'])
+                            # Zoom anchoring can move the fiducial near the top of the compact reader.
+                            width, height = round(978 * args.scale), round(698 * args.scale)
+                            crop = f'{width}x{height}+{round(200*args.scale)}+{round(70*args.scale)}'
                             captures = []
                             def visible(color, min_width=0):
                                 deadline = time.monotonic() + 15
@@ -138,7 +204,7 @@ def main():
                             visible(b'\xff\x00\xff')
                             initial_ms = (time.monotonic() - started) * 1000
                             def page(number):
-                                click(705, 22)
+                                click(*controls['page'])
                                 x('key', 'ctrl+a')
                                 x('type', '--clearmodifiers', str(number))
                                 x('key', 'Return')
