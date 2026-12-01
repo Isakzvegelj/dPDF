@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Retry a Windows test-runtime download once when its signed redirect expires.
+
 - Keep status messages readable when the active review revision has a long name.
 
 - Accept thumbnail drops across the full upper half of a row in page reorder mode.
