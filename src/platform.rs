@@ -441,10 +441,31 @@ impl From<String> for PrintOutcome {
     }
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct PrintSource<'a> {
+    pub original: &'a Path,
+    pub open_paths: Option<&'a Path>,
+}
+
+impl PrintSource<'_> {
+    pub fn check_output(self, output: &Path) -> Result<()> {
+        let open_paths: Vec<std::ffi::OsString> = match self.open_paths {
+            Some(path) => {
+                let file = std::fs::File::open(path).context("Read protected print paths")?;
+                serde_json::from_reader(file).context("Read protected print paths")?
+            }
+            None => Vec::new(),
+        };
+        let mut protected = vec![self.original];
+        protected.extend(open_paths.iter().map(Path::new));
+        crate::storage::ensure_separate_output(output, &protected)
+    }
+}
+
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 pub(crate) fn native_print(
     bytes: &[u8],
-    source: &Path,
+    source: PrintSource<'_>,
     current: usize,
     range: &str,
     printer: &str,
@@ -463,8 +484,9 @@ pub(crate) fn native_print(
         Command::new(std::env::current_exe()?)
             .env("GTK_USE_PORTAL", "0")
             .env("TMPDIR", scratch.path()).env("TMP", scratch.path()).env("TEMP", scratch.path())
-            .arg("--native-print").arg(source).arg(current.to_string()).arg(range)
-            .arg(if fit { "fit" } else { "actual" }).arg(printer),
+            .arg("--native-print").arg(source.original).arg(current.to_string()).arg(range)
+            .arg(if fit { "fit" } else { "actual" }).arg(printer)
+            .args(source.open_paths),
         bytes,
         cancel,
     ).map_err(|error| anyhow::anyhow!("Native printing did not confirm completion: {error}. The job may already be queued; check the print queue before submitting again"))?;

@@ -603,8 +603,12 @@ fn finish_open<'a>(
     documents: &mut HashMap<DocumentId, OpenDocument<'a>>,
     pending: &mut HashMap<DocumentId, RecoveryPending>,
     background: &mut Result<Jobs<ReviewWork, ReviewData>>,
+    printing: &mut Result<print_jobs::Actor>,
 ) -> Result<Option<Event>> {
     let info = describe_open(id, &document)?;
+    if let Ok(actor) = printing {
+        actor.record_open_source(&document.path)?;
+    }
     if recovery {
         let request = background
             .as_mut()
@@ -954,7 +958,7 @@ pub fn start() -> Worker {
                         match load_shared_pdf(&pdfium,original.clone(),None) {
                             Ok(pdf)=>{
                                 let document=OpenDocument{pdf,original,path,password:None,unlocked:Default::default()};
-                                finish_open(id, document, recovery, &mut documents, &mut recovery_pending, &mut background)
+                                finish_open(id, document, recovery, &mut documents, &mut recovery_pending, &mut background, &mut printing)
                             }
                             Err(error) if password_error(&error)=>{
                                 if passwords.len()>=16 || original.len().saturating_add(passwords.values().map(|p|p.original.len()).sum::<usize>())>256*1024*1024 {bail!("Pending protected PDFs exceed 16 files / 256 MiB; finish or cancel their prompts first");}
@@ -975,7 +979,7 @@ pub fn start() -> Worker {
                         match load_shared_pdf(&pdfium,pending.original.clone(),Some(&password)) {
                             Ok(pdf)=>{
                                 let document=OpenDocument{pdf,original:pending.original,path,password:Some(password),unlocked:Default::default()};
-                                finish_open(id, document, pending.recovery, &mut documents, &mut recovery_pending, &mut background)
+                                finish_open(id, document, pending.recovery, &mut documents, &mut recovery_pending, &mut background, &mut printing)
                             }
                             Err(error) if password_error(&error)=>{
                                 passwords.insert(id,pending);Ok(Some(Event::PasswordRequired(id,path,true)))

@@ -4,6 +4,9 @@
 
 - Keep long revision labels from feeding back into the reader window layout.
 
+- Protect other open PDF paths when saving output from the native print dialog.
+
+
 ## 0.1.58 - 2026-12-01 - Development preview
 
 - Restore visible page and zoom measurements for the compact reader toolbar.
