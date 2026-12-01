@@ -138,7 +138,7 @@ The normal GNOME and Windows operator checks remain open.
 | ID | Status | Main files | Automated tests | Linux | Hosted Win | Windows test machine | User | Remaining / blocker |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | R-SIG-1 import file/clipboard | Automated tests passed | `src/mark_studio.rs` | `check-marks.py`, `check-clipboard.py --marks` | ✓ X11 and [private Mutter bridge](planning/progress/T06-wayland-controls-2026-11-29.md) | ✓ | ✓ v0.1.14 (file) | – | Dedicated Windows and Fedora manual clipboard checks. Camera import remains later |
-| R-SIG-2 library + metadata | Automated tests passed | `src/marks.rs`, `src/storage.rs` | `check-marks.py`, asset lock tests | ✓ | ✓ | ✓ v0.1.14 | – | — |
+| R-SIG-2 library + metadata | Automated tests passed | `src/marks.rs`, `src/storage.rs` | `check-marks.py`, asset lock tests, studio smoke for the unselected prompt and saved-mark reopen | ✓ | ✓ | ✓ v0.1.14 | – | — |
 | R-SIG-3 cleanup studio | Automated tests passed | `src/mark_studio.rs`, `src/imaging.rs` | studio smoke (crop drag, deskew, save) | ✓ | ✓ | ✓ v0.1.14 | – | Real phone/scanner images |
 | R-SIG-4 sizing mm/aspect/opacity/default | Automated tests passed | `src/placement_ui.rs`, `src/marks.rs` | smoke placement, Undo/Redo | ✓ X11 + Wayland diag | ✓ | – | – | Printed-ruler check |
 | R-SIG-5 physical size, not pixels | Automated tests passed | `src/overlay.rs`, `src/pdf_units.rs` | `check-overlays.py` (192 cases incl. UserUnit 1/2/0.5) | ✓ | ✓ | – | – | — |
