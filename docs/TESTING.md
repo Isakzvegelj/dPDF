@@ -1012,9 +1012,11 @@ before accepting this numerical policy or reusing it with another engine pair.
 
 `benchmark-reader-window.py --binary PATH --pdfium PATH --qpdf PATH --repeat 3
 --output report.json` measures Linux/private-X11 GUI timing upper bounds with
-deterministically generated per-page fiducials. It requires xdotool and
-ImageMagick import. The launch phase includes a Fit Page request; input and
-capture overhead are retained. This is neither stock-startup latency nor
+deterministically generated per-page fiducials. It requires xdotool,
+ImageMagick import and Tesseract. A separate untimed window locates the active
+page number field and Fit page control, including the compact reader's View
+menu. The launch phase includes a Fit Page request; input and capture overhead
+are retained. This is neither stock-startup latency nor
 Windows operator acceptance. Generated inputs and runtime hashes are checked,
 and current/peak process RSS is recorded separately from child-tree memory.
 
