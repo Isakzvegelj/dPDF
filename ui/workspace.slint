@@ -36,6 +36,8 @@ export component Workspace inherits Window {
     in property <string> recovery-summary;
     property <bool> confirm-clear-recovery: false;
     in property <bool> share-ready;
+    in property <string> share-copy-path;
+    in-out property <bool> share-use-copy: false;
     in-out property <bool> share-busy: false;
     callback share-file(int);
     in-out property <bool> print-visible: false;
@@ -504,8 +506,12 @@ export component Workspace inherits Window {
                     padding: 5px; spacing: 4px;
                     HorizontalLayout {
                         spacing: 5px;
-                        Text { text: "Saved file:"; color: Palette.foreground; vertical-alignment: center; }
-                        Text { text: root.document-title; color: Palette.foreground; overflow: elide; horizontal-stretch: 1; vertical-alignment: center; }
+                        Text { text: root.share-use-copy ? "Saved copy:" : "Open PDF:"; color: Palette.foreground; vertical-alignment: center; }
+                        Text { text: root.share-use-copy ? root.share-copy-path : root.document-title; color: Palette.foreground; overflow: elide; horizontal-stretch: 1; vertical-alignment: center; }
+                        if root.share-copy-path != "": Button {
+                            text: root.share-use-copy ? "Use open PDF" : "Use saved copy";
+                            clicked => { root.share-use-copy = !root.share-use-copy; }
+                        }
                         Button { text: "×"; clicked => { root.share-visible = false; keys.focus(); } }
                     }
                     HorizontalLayout {

@@ -161,6 +161,7 @@ pub enum Event {
         token: u64,
         text: Result<String, String>,
     },
+    CopySaved(DocumentId, Result<PathBuf, String>),
     ExportFinished(Result<crate::assembly::ExportResult, String>),
     PrintFinished(Result<crate::platform::PrintOutcome, String>),
     Notice(String),
@@ -1105,9 +1106,16 @@ pub fn start() -> Worker {
                     }
                 }
                 Some(Command::SaveCopy(id, path)) => {
-                    let result = documents.get(&id).context("Document was closed").and_then(|d| save_original(&d.original, &d.path, &path));
-                    let message = match result { Ok(()) => format!("Saved unchanged PDF to {}", path.display()), Err(e) => format!("Save failed: {e:#}") };
-                    if responses.send(Event::Notice(message)).is_err() { break; }
+                    let result = documents
+                        .get(&id)
+                        .context("Document was closed")
+                        .and_then(|d| {
+                            let sources: Vec<_> = documents.values().map(|d| d.path.as_path()).collect();
+                            save_original(&d.original, &sources, &path)
+                        })
+                        .map(|()| path)
+                        .map_err(|error| format!("{error:#}"));
+                    if responses.send(Event::CopySaved(id, result)).is_err() { break; }
                 }
                 None => {
                     if let Some(job) = &mut search {
@@ -1151,8 +1159,8 @@ pub fn start() -> Worker {
     }
 }
 
-fn save_original(bytes: &[u8], source: &Path, destination: &Path) -> Result<()> {
-    crate::storage::ensure_separate_output(destination, &[source])?;
+fn save_original(bytes: &[u8], sources: &[&Path], destination: &Path) -> Result<()> {
+    crate::storage::ensure_separate_output(destination, sources)?;
     crate::storage::atomic_write(bytes, destination)
 }
 
@@ -1650,7 +1658,7 @@ mod tests {
         let (worker, _requests) = admission_worker(shutdown);
         assert!(worker.try_send(Command::Close(7)).is_ok());
         assert!(!request.claim_publication(&reply.ticket));
-        staged.with_pages(1).publish().unwrap();
+        staged.with_pages(1).publish(&[]).unwrap();
         assert_eq!(
             std::fs::read(&destination).unwrap(),
             b"validated generated output"
@@ -1690,7 +1698,7 @@ mod tests {
         let bytes = b"%PDF-1.7\noriginal signed bytes\n%%EOF\n";
         std::fs::write(&source, b"updated since opening").unwrap();
         std::fs::write(&destination, b"previous copy").unwrap();
-        save_original(bytes, &source, &destination).unwrap();
+        save_original(bytes, &[&source], &destination).unwrap();
         assert_eq!(std::fs::read(&destination).unwrap(), bytes);
         assert_eq!(std::fs::read(&source).unwrap(), b"updated since opening");
         assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 2);
@@ -1706,8 +1714,8 @@ mod tests {
         std::fs::write(&source, updated).unwrap();
         std::fs::hard_link(&source, &alias).unwrap();
 
-        assert!(save_original(opened, &source, &source).is_err());
-        assert!(save_original(opened, &source, &alias).is_err());
+        assert!(save_original(opened, &[&source], &source).is_err());
+        assert!(save_original(opened, &[&source], &alias).is_err());
         assert_eq!(std::fs::read(&source).unwrap(), updated);
         assert_eq!(std::fs::read(&alias).unwrap(), updated);
         assert_eq!(
@@ -1716,7 +1724,7 @@ mod tests {
         );
 
         std::fs::remove_file(&source).unwrap();
-        assert!(save_original(opened, &source, &source).is_err());
+        assert!(save_original(opened, &[&source], &source).is_err());
         assert!(!source.exists());
         assert_eq!(std::fs::read(&alias).unwrap(), updated);
     }
