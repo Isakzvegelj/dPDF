@@ -297,6 +297,28 @@ esac
             page.publish(api, self.item())
         self.assertEqual(api.writes, 1)
 
+    def test_planned_notes_replace_only_the_tag_selected_copr_link(self):
+        tag = 'v0.1.48'
+        path = f'docs/releases/{tag}.md'
+        legacy = '[COPR project](https://copr.fedorainfracloud.org/coprs/zvegelj/dpdf/)'
+        notes = f'# dPDF {tag} — development preview\n\nUse the {legacy} for builds.'
+        outputs = {
+            ('rev-parse', '--verify', tag + '^{commit}'): 'a' * 40,
+            ('show', tag + ':release.json'): json.dumps(dict(tag=tag, version=tag[1:],
+                                                            channel='development-preview', notes=path)),
+            ('show', tag + ':Cargo.toml'): '[package]\nversion="0.1.48"',
+            ('show', tag + ':Cargo.lock'): '[[package]]\nname="dpdf"\nversion="0.1.48"',
+            ('show', tag + ':' + path): notes,
+            ('show', 'origin/main:' + path): notes,
+        }
+        with patch.object(page, 'git', side_effect=lambda _, *args: outputs[args]), \
+                patch.object(page.subprocess, 'run'), \
+                patch.object(page, 'release_copr_project', side_effect=['zvegelj/dpdf', 'zvegelj/apps']):
+            legacy_plan = page.plan(Path('.'), tag, [])
+            shared_plan = page.plan(Path('.'), tag, [])
+        self.assertEqual(legacy_plan['notes'], notes + '\n')
+        self.assertEqual(shared_plan['notes'], notes.replace('zvegelj/dpdf', 'zvegelj/apps') + '\n')
+
     def test_dry_run_and_auth_loss_preserve_verified_receipt(self):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory)

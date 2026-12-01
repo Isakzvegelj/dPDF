@@ -41,11 +41,16 @@ def plan(repository, tag, patterns):
     notes = git(repository, 'show', 'origin/main:' + path) + '\n'
     if notes != original and not redaction_only(original, notes):
         raise ValueError('Historical release notes changed beyond explicit privacy redactions')
+    copr_project = release_copr_project(repository, commit)
+    legacy_link = f'[COPR project](https://copr.fedorainfracloud.org/coprs/{DEFAULT_COPR_PROJECT}/)'
+    if copr_project != DEFAULT_COPR_PROJECT and notes.count(legacy_link) == 1:
+        published_link = f'[COPR project](https://copr.fedorainfracloud.org/coprs/{copr_project}/)'
+        notes = notes.replace(legacy_link, published_link)
     if not notes.startswith('# dPDF ' + tag + ' '):
         raise ValueError('Release note title does not identify the exact release')
     if any(pattern.search(notes) for pattern in patterns):
         raise ValueError('Release notes fail the private-reference check')
-    return dict(tag=tag, source_commit=commit, notes=notes, copr_project=release_copr_project(repository, commit),
+    return dict(tag=tag, source_commit=commit, notes=notes, copr_project=copr_project,
                 notes_sha256=hashlib.sha256(notes.encode()).hexdigest())
 
 
