@@ -21,13 +21,23 @@ printing uses a native GTK dialog and direct CUPS Quick Print; Windows has a nat
 system dialog/GDI print adapter tested with Microsoft Print to PDF on hosted Windows, plus an optional
 explicit Quick Print helper.
 See [milestones](docs/MILESTONES.md) for remaining acceptance gates and the
-[delivery record](docs/RELEASE-STATUS.md) for source-bound v0.1.54 package and
-hosted results; those receipts do not qualify later development changes.
+[delivery record](docs/RELEASE-STATUS.md) for source-bound package and hosted results.
 
 The reader honors physical page-unit multipliers in 100% and fitted layouts,
 including mixed-unit documents. Dimensions load after the first frame; mark
 placement waits for verification. Mark export retains physical size on custom-unit
 pages and refuses invalid units or insufficient coordinate precision.
+
+## Install
+
+On Fedora 44 or 45 (x86_64), enable the [shared COPR](https://copr.fedorainfracloud.org/coprs/zvegelj/apps/) once and install dPDF.
+
+```sh
+sudo dnf copr enable zvegelj/apps
+sudo dnf install dpdf
+```
+
+The Windows x64 MSI and portable ZIP are available from [GitHub Releases](https://github.com/w3fans/dPDF/releases).
 
 ## Build and run
 
