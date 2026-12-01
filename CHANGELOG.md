@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Check that reader search reports a complete result at exactly 10,000 occurrences.
+
 - Isolate the Linux printer-discovery test helper from concurrent forks and include the operating-system cause when discovery cannot start.
 
 ## 0.1.55 - 2026-11-30 - Development preview
