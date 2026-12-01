@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Open page editing directly from the Pages sidebar. Choose a saved signature or
+  stamp from the reader toolbar and place it at its saved millimetre size.
+
 - Retry a Windows test-runtime download once when its signed redirect expires.
 
 - Show a selection prompt when the mark library opens with no loaded mark.

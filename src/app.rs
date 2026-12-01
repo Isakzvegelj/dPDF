@@ -985,6 +985,24 @@ impl Application {
             }
         }
     }
+    fn show_mark_studio(&mut self, ui: &Workspace, quick: bool) {
+        if self.mark_studio.is_none() {
+            match crate::mark_studio::StudioSession::new(ui.get_dark()) {
+                Ok(session) => self.mark_studio = Some(session),
+                Err(error) => {
+                    ui.set_status(format!("Cannot open mark studio: {error:#}").into());
+                    return;
+                }
+            }
+        }
+        if let Some(session) = &self.mark_studio {
+            session.set_document(self.tabs.get(self.active).map(|t| t.info.id));
+            if let Err(error) = session.show(ui.get_dark(), quick) {
+                ui.set_status(format!("Cannot show mark studio: {error:#}").into());
+            }
+        }
+    }
+
     fn request_native_print(&mut self, ui: &Workspace, use_range: bool) {
         if !ui.get_native_printing() {
             ui.set_print_visible(!self.tabs.is_empty());
@@ -3448,21 +3466,10 @@ fn run_window(paths: Vec<PathBuf>, smoke: bool) -> Result<(), slint::PlatformErr
         }
     });
     callback!(on_open_mark_studio, |state, window| {
-        if state.mark_studio.is_none() {
-            match crate::mark_studio::StudioSession::new(window.get_dark()) {
-                Ok(session) => state.mark_studio = Some(session),
-                Err(error) => {
-                    window.set_status(format!("Cannot open mark studio: {error:#}").into());
-                    return;
-                }
-            }
-        }
-        if let Some(session) = &state.mark_studio {
-            session.set_document(state.tabs.get(state.active).map(|t| t.info.id));
-            if let Err(error) = session.show(window.get_dark()) {
-                window.set_status(format!("Cannot show mark studio: {error:#}").into());
-            }
-        }
+        state.show_mark_studio(&window, false);
+    });
+    callback!(on_open_mark_picker, |state, window| {
+        state.show_mark_studio(&window, true);
     });
     callback!(on_open, |state, window| {
         if let Some(paths) = rfd::FileDialog::new()

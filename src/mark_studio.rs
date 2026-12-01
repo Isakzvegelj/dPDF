@@ -84,6 +84,19 @@ fn image(image: RgbaImage) -> slint::Image {
     ))
 }
 
+fn set_picker_mode(ui: &MarkStudioWindow, quick: bool) {
+    if ui.get_quick_pick() == quick {
+        return;
+    }
+    ui.set_quick_pick(quick);
+    let (width, height) = if quick {
+        (430.0, 126.0)
+    } else {
+        (1000.0, 720.0)
+    };
+    ui.window().set_size(slint::LogicalSize::new(width, height));
+}
+
 impl State {
     fn job(
         &mut self,
@@ -377,6 +390,39 @@ impl State {
         ui.set_status("Saving local asset…".into());
     }
 
+    fn place_saved(&mut self, ui: &MarkStudioWindow, row: i32) {
+        let Some(document) = self.document.filter(|_| row > 0) else {
+            return;
+        };
+        let Some(asset) = self.assets.get((row - 1) as usize) else {
+            return;
+        };
+        let id = asset.id.clone();
+        let root = self.root.clone();
+        ui.set_status("Preparing the saved mark…".into());
+        self.job(ui, move || {
+            let asset = marks::load(&root, &id)?;
+            let saved = marks::read_image(&root.join(&id).join("cleaned.png"))?;
+            if (saved.image.width(), saved.image.height()) != asset.pixels
+                || image::guess_format(&saved.original)? != image::ImageFormat::Png
+            {
+                bail!("The saved mark no longer matches its library entry");
+            }
+            let preview = saved.image.thumbnail(400, 400).into_rgba8();
+            Ok(Reply::Placement {
+                document,
+                bytes: saved.original,
+                preview,
+                size: PreferredSize {
+                    width_mm: asset.preferred_width_mm,
+                    height_mm: asset.preferred_height_mm,
+                    aspect_locked: asset.aspect_locked,
+                },
+                asset_use: Some(marks::AssetUse { root, id }),
+            })
+        });
+    }
+
     fn place(&mut self, ui: &MarkStudioWindow) {
         self.sync_size(ui);
         let request = (|| -> Result<_> {
@@ -444,7 +490,13 @@ impl State {
                         self.assets = scan.assets;
                         self.names(ui);
                         ui.set_status(if scan.warnings.is_empty() {
-                            "Choose a saved mark or import an image".into()
+                            if ui.get_quick_pick() && self.assets.is_empty() {
+                                "Open the mark studio to save your first mark".into()
+                            } else if ui.get_quick_pick() {
+                                "Select a mark, then click the page to place it".into()
+                            } else {
+                                "Choose a saved mark or import an image".into()
+                            }
                         } else {
                             format!(
                                 "Loaded {} marks; {} unavailable items were left unchanged",
@@ -583,6 +635,9 @@ impl State {
         if self.refresh_needed && !self.in_flight {
             self.refresh(ui);
         }
+        if ui.get_quick_pick() {
+            return;
+        }
         self.sync_size(ui);
         let settings = match self.settings(ui) {
             Ok(settings) => settings,
@@ -689,6 +744,14 @@ impl StudioSession {
         callback!(on_choose_asset, |state, window, index| {
             state.choose_asset(&window, index);
         });
+        callback!(on_place_saved, |state, window, row| {
+            state.place_saved(&window, row);
+        });
+        callback!(on_open_editor, |state, window| {
+            set_picker_mode(&window, false);
+            window.set_selected_asset(state.selected_library_row());
+            window.set_status("Choose a saved mark or import an image".into());
+        });
         callback!(on_refresh_library, |state, window| {
             state.refresh(&window);
         });
@@ -740,10 +803,15 @@ impl StudioSession {
         })
     }
 
-    pub fn show(&self, dark: bool) -> Result<()> {
+    pub fn show(&self, dark: bool, quick: bool) -> Result<()> {
+        let mut state = self.state.borrow_mut();
         self.ui.set_dark(dark);
-        self.state.borrow_mut().closed = false;
-        self.state.borrow_mut().refresh_needed = true;
+        set_picker_mode(
+            &self.ui,
+            quick && (state.closed || self.ui.get_quick_pick()),
+        );
+        state.closed = false;
+        state.refresh_needed = true;
         self.ui.show()?;
         Ok(())
     }
@@ -820,7 +888,7 @@ pub fn smoke(fixture: PathBuf) -> Result<()> {
         std::fs::read(fixture)?
     };
     std::fs::write(&source_path, &expected)?;
-    session.show(false)?;
+    session.show(false, false)?;
     let state = session.state.clone();
     let weak = session.ui.as_weak();
     let failure = Rc::new(RefCell::new(None));
@@ -836,7 +904,7 @@ pub fn smoke(fixture: PathBuf) -> Result<()> {
             *failure.borrow_mut()=Some(format!("Studio smoke timed out at phase {phase}: {}",ui.get_status()));
             let _=slint::quit_event_loop(); return;
         }
-        let mut drag=None; let mut save=false; let mut save_size=false; let mut place=false;
+        let mut drag=None; let mut save=false; let mut save_size=false; let mut place=false; let mut pick_saved=false;
         let outcome=(|| -> Result<()> {
             match phase {
                 0 if !state.in_flight && !state.refresh_needed => {
@@ -901,10 +969,26 @@ pub fn smoke(fixture: PathBuf) -> Result<()> {
                     let (pixels,_,_)=crate::imaging::decode(&mark.bytes)?;
                     if (mark.size.width_mm/mark.size.height_mm/(pixels.width() as f32/pixels.height() as f32)-1.0).abs()>0.001 {bail!("Fast placement lost the locked aspect ratio");}
                     println!("studio smoke: immutable cleaned placement payload and physical size passed");
-                    state.clear(&ui);
+                    state.clear(&ui); state.closed=false; state.refresh_needed=false;
                     if state.source.is_some() || ui.get_has_source() { bail!("Studio close retained working image state"); }
+                    set_picker_mode(&ui, true);
+                    state.document=Some(43);
+                    state.place_saved(&ui, 0);
+                    if state.in_flight { bail!("The selection prompt started a placement"); }
+                    pick_saved=true; phase=8;
+                }
+                8 if state.placement.is_some() => {
+                    let mark=state.placement.take().unwrap();
+                    let asset=mark.asset_use.as_ref().context("Quick placement lost its asset identity")?;
+                    let saved=marks::load(&asset.root,&asset.id)?;
+                    if mark.document!=43 || mark.size.width_mm!=saved.preferred_width_mm
+                        || mark.size.height_mm!=saved.preferred_height_mm || saved.last_used_at.is_some()
+                        || *mark.bytes != std::fs::read(asset.root.join(&asset.id).join("cleaned.png"))?
+                    { bail!("Quick placement changed the saved mark, size, target or usage"); }
+                    println!("studio smoke: quick picker reused the saved PNG and millimetre size without opening a working image");
+                    state.clear(&ui);
                     println!("studio smoke: working images released on close; complete");
-                    let _=slint::quit_event_loop(); phase=8;
+                    let _=slint::quit_event_loop(); phase=9;
                 }
                 _=>{}
             }
@@ -922,6 +1006,7 @@ pub fn smoke(fixture: PathBuf) -> Result<()> {
         if save { ui.invoke_save_asset(); }
         if save_size { ui.invoke_save_size(); }
         if place { ui.invoke_place_mark(); }
+        if pick_saved { ui.invoke_place_saved(1); }
     });
     session.ui.run()?;
     if let Some(error) = result.borrow_mut().take() {
