@@ -279,7 +279,7 @@ pub enum Request {
     Save {
         id: DocumentId,
         generation: u64,
-        draft: Draft,
+        draft: Box<Draft>,
         supersedes: Option<PathBuf>,
     },
     Remove {
@@ -652,7 +652,7 @@ mod tests {
         let save = || Request::Save {
             id: 7,
             generation: 11,
-            draft: sample(),
+            draft: Box::new(sample()),
             supersedes: Some(path.clone()),
         };
         worker.requests.send(save()).unwrap();

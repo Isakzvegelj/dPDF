@@ -976,7 +976,7 @@ impl Application {
                 .try_send(Request::Save {
                     id: tab.info.id,
                     generation: tab.draft_generation(),
-                    draft,
+                    draft: Box::new(draft),
                     supersedes: tab.recovery.supersedes.clone(),
                 })
                 .is_ok()
