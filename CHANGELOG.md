@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Accept thumbnail drops across the full upper half of a row in page reorder mode.
+
 - Use each release's own verified Windows downloads when reporting delivery status.
 
 - Retry unsaved draft recovery after a storage failure without requiring another edit.
