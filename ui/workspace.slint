@@ -824,25 +824,25 @@ export component Workspace inherits Window {
             }
             Rectangle {
                 height: 28px; background: Palette.alternate-background;
-                HorizontalLayout {
-                    padding-left: 8px; padding-right: 8px; spacing: 14px;
-                    status-message := Text {
-                        text: root.busy ? "Working…  " + root.status : root.status;
-                        min-width: 0px;
-                        horizontal-stretch: 1;
-                        overflow: elide;
-                        color: Palette.foreground;
-                        vertical-alignment: center;
-                    }
-                    Text {
-                        text: root.status-detail;
-                        // Revision labels can be wider than the whole status bar.
-                        min-width: 0px; max-width: root.width * 0.55;
-                        horizontal-stretch: 0;
-                        overflow: elide;
-                        color: Palette.foreground;
-                        vertical-alignment: center;
-                    }
+                min-width: 0px; preferred-width: 0px;
+                status-message := Text {
+                    x: 8px; y: 0px;
+                    width: max(0px, status-context.x - self.x - 14px);
+                    height: parent.height;
+                    text: root.busy ? "Working…  " + root.status : root.status;
+                    overflow: elide;
+                    color: Palette.foreground;
+                    vertical-alignment: center;
+                }
+                status-context := Text {
+                    x: parent.width - self.width - 8px; y: 0px;
+                    // Keep the label's width from feeding back into the window's layout constraints.
+                    width: min(self.preferred-width, parent.width * 0.55);
+                    height: parent.height;
+                    text: root.status-detail;
+                    overflow: elide;
+                    color: Palette.foreground;
+                    vertical-alignment: center;
                 }
             }
         }
