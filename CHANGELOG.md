@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Use each release's own verified Windows downloads when reporting delivery status.
+
 - Package numbered beta versions selected by the installed release controller
   and preserve their version identity across GitHub, Fedora and Windows.
 

@@ -226,24 +226,27 @@ def operator_status(repository, outputs, tag=None):
         blockers.append('PENDING_COPR')
     if not attached:
         blockers.append('PENDING_FEDORA_GITHUB_ASSETS')
-    # Consume only an existing exact-source verified publication receipt referenced
-    # by the release journal. A queue/native-build receipt alone is insufficient.
-    checkpoint = delivery_checkpoint.read(outputs / 'RELEASE-DELIVERY-CHECKPOINT.json') or {}
-    target = checkpoint.get('target', {})
-    windows = checkpoint.get('milestones', {}).get('WINDOWS_ASSETS_PUBLISHED', {})
-    windows_ready = False
-    if target.get('tag') == tag and target.get('source_commit') == commit \
-            and windows.get('status') == 'PASS' and windows.get('source_commit') == commit \
-            and windows.get('receipt'):
-        published = delivery_checkpoint.read(Path(windows['receipt'])) or {}
-        files = published.get('assets', [])
-        windows_ready = (published.get('status') == 'VERIFIED'
-                         and published.get('tag') == tag and published.get('source_commit') == commit
-                         and {entry.get('name') for entry in files}
-                             >= {'dPDF-' + tag[1:] + '-windows-x64.msi',
-                                 'dPDF-' + tag[1:] + '-windows-x64-portable.zip'}
-                         and all(re.fullmatch(r'[a-f0-9]{64}', entry.get('sha256', ''))
-                                 and entry.get('size', 0) > 0 for entry in files))
+    # A previous release may keep the journal frozen. The current tag has its
+    # own verified publication receipt after both Windows downloads are checked.
+    published = delivery_checkpoint.read(outputs / tag / 'windows-assets.json')
+    if published is None:
+        checkpoint = delivery_checkpoint.read(outputs / 'RELEASE-DELIVERY-CHECKPOINT.json') or {}
+        target = checkpoint.get('target', {})
+        windows = checkpoint.get('milestones', {}).get('WINDOWS_ASSETS_PUBLISHED', {})
+        if target.get('tag') == tag and target.get('source_commit') == commit \
+                and windows.get('status') == 'PASS' and windows.get('source_commit') == commit \
+                and windows.get('receipt'):
+            published = delivery_checkpoint.read(Path(windows['receipt']))
+    published = published or {}
+    files = published.get('assets', [])
+    names = {entry.get('name') for entry in files}
+    required = {f'dPDF-{tag[1:]}-windows-x64.msi', f'dPDF-{tag[1:]}-windows-x64-portable.zip'}
+    download = f'https://github.com/{REPOSITORY}/releases/download/{tag}/'
+    windows_ready = (published.get('status') == 'VERIFIED' and published.get('tag') == tag
+                     and published.get('source_commit') == commit and required <= names and len(names) == len(files)
+                     and all(re.fullmatch(r'[a-f0-9]{64}', entry.get('sha256', '')) and entry.get('size', 0) > 0
+                             and entry.get('url') == download + entry['name']
+                             for entry in files))
     if not windows_ready:
         blockers.append('PENDING_WINDOWS_ARTIFACTS')
     return dict(tag=tag, source_commit=commit, copr_project=project,

@@ -216,6 +216,32 @@ class Recovery(unittest.TestCase):
         for state in ('PENDING_API_AUTH', 'PENDING_WINDOWS_ARTIFACTS', 'PENDING_COPR'):
             self.assertIn(state, result['blockers'])
 
+    def test_status_uses_current_windows_assets_with_older_frozen_checkpoint(self):
+        tag, commit = 'v0.1.55', 'a' * 40
+        names = ('dPDF-0.1.55-windows-x64.msi', 'dPDF-0.1.55-windows-x64-portable.zip')
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            checkpoint = output / 'RELEASE-DELIVERY-CHECKPOINT.json'
+            checkpoint.write_text(json.dumps({'target': {'tag': 'v0.1.54', 'source_commit': 'b' * 40}}))
+            older = checkpoint.read_bytes()
+            receipt = output / tag / 'windows-assets.json'
+            receipt.parent.mkdir()
+            assets = [dict(name=name, size=1, sha256='c' * 64,
+                           url=f'https://github.com/{page.REPOSITORY}/releases/download/{tag}/{name}') for name in names]
+            for source, files, expected in ((commit, assets, 'VERIFIED'),
+                                            ('b' * 40, assets, 'PENDING_WINDOWS_ARTIFACTS'),
+                                            (commit, assets[:1], 'PENDING_WINDOWS_ARTIFACTS'),
+                                            (commit, [*assets, assets[0]], 'PENDING_WINDOWS_ARTIFACTS'),
+                                            (commit, [assets[0], dict(assets[1], url='https://example.invalid')],
+                                             'PENDING_WINDOWS_ARTIFACTS')):
+                with self.subTest(source=source, files=len(files)), \
+                        patch.object(page, 'git', side_effect=[tag, commit]), \
+                        patch.object(page, 'release_copr_project', return_value='zvegelj/apps'), \
+                        patch.object(page.shutil, 'which', return_value=None):
+                    receipt.write_text(json.dumps(dict(tag=tag, source_commit=source, status='VERIFIED', assets=files)))
+                    self.assertEqual(page.operator_status(Path('/fixture'), output)['windows'], expected)
+            self.assertEqual(checkpoint.read_bytes(), older)
+
     def test_shell_delivery_dispatch_precedes_version_controller(self):
         root = Path(__file__).resolve().parents[2]
         text = (root / 'release.sh').read_text()
