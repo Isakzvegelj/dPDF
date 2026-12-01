@@ -24,10 +24,12 @@ if ($SeedBinary) {
     $seedBinaryHash = (Get-FileHash -LiteralPath $seedBinaryPath -Algorithm SHA256).Hash
     $seedImageHash = (Get-FileHash -LiteralPath $seedImagePath -Algorithm SHA256).Hash
 }
-if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw 'Version must be MAJOR.MINOR.PATCH' }
+$versionScript = Join-Path $PSScriptRoot 'msi-version.ps1'
+$productVersion = & $versionScript -Version $Version
 if ($PreviousMsi) {
-    if ($PreviousVersion -notmatch '^\d+\.\d+\.\d+$' -or [version]$PreviousVersion -ge [version]$Version) {
-        throw 'PreviousVersion must be a strictly older MAJOR.MINOR.PATCH version'
+    $previousProductVersion = & $versionScript -Version $PreviousVersion
+    if ([version]$previousProductVersion -ge [version]$productVersion) {
+        throw 'PreviousVersion must map to a strictly older MSI product version'
     }
     $previous = [IO.Path]::GetFullPath($PreviousMsi)
     if (!(Test-Path -LiteralPath $previous -PathType Leaf)) { throw 'Previous MSI is missing' }

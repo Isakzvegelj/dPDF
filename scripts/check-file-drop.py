@@ -164,6 +164,8 @@ def main():
     sample=module('sample','make-sample.py');paths=[args.folder/'Pogodba ŽČŠ 100% #one.pdf',args.folder/'second contract.pdf']
     for i,path in enumerate(paths): path.write_bytes(sample.make_pdf(50+i))
     digests=[hashlib.sha256(p.read_bytes()).digest() for p in paths]
+    version = subprocess.check_output([args.binary, '--version'], text=True, timeout=5)
+    empty_title = 'dPDF — Reader preview' if 'development preview' in version else 'dPDF — Reader'
     x=X11()
     with (args.folder/'reader.log').open('wb') as log:
         process=subprocess.Popen([str(args.binary)],stdout=log,stderr=log)
@@ -173,9 +175,9 @@ def main():
                 window=x.find_window(process.pid);time.sleep(.05)
             assert window and x.property(window,'XdndAware'), 'Reader did not advertise native XDND'
             assert 'net.dpdf.dPDF' in x.property(window,'WM_CLASS').split('\0'), 'Native window does not match its desktop application identity'
-            x.wait_title(window,'dPDF — Reader preview',process)
+            x.wait_title(window,empty_title,process)
             x.drop(window,paths,cancel=True);time.sleep(.25)
-            x.wait_title(window,'dPDF — Reader preview',process,seconds=1)
+            x.wait_title(window,empty_title,process,seconds=1)
             x.drop(window,[paths[0],paths[0],paths[1]])
             x.wait_title(window,str(paths[-1])+' — dPDF',process)
             x.next_tab(window)

@@ -154,6 +154,12 @@ Install `copr_target.py` from `scripts/ci` alongside the matching
 `local_copr.py`, `release_page.py`, and `publish-copr.py` in the
 existing operator directory before publishing a tag with the new route.
 
+When deploying stable support, install `release_channel.py`,
+`delivery_checkpoint.py` and `check_pr_policy.py` from `scripts/ci` and
+`file_digest.py` from `scripts` alongside those files. Use the same reviewed
+revision for the entire operator. Both channels keep source and package
+identity checks bound to the committed release tag.
+
 The hosted COPR relay is disabled for private repositories. Public use requires
 explicit `DPDF_HOSTED_COPR=true`; retire the local submitter before enabling it.
 There must be one submitter per tag. Ordinary source/release publication continues

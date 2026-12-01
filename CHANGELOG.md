@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Package numbered beta versions selected by the installed release controller
+  and preserve their version identity across GitHub, Fedora and Windows.
+
+- Support stable GitHub and Fedora releases through the existing publication adapters.
+
 - Check that reader search reports a complete result at exactly 10,000 occurrences.
 
 - Isolate the Linux printer-discovery test helper from concurrent forks and include the operating-system cause when discovery cannot start.

@@ -24,6 +24,7 @@ class TrustedSource(unittest.TestCase):
         self.first = self.commit('first')
         self.main = self.commit('second')
         self.git('-C', str(self.source), 'tag', 'v0.1.46', self.main)
+        self.git('-C', str(self.source), 'tag', 'v0.3.0-beta.1', self.main)
         self.git('-C', str(self.source), 'push', 'origin', 'main', '--tags')
         self.git('-C', str(self.source), 'checkout', '-b', 'unreviewed')
         self.unreviewed = self.commit('unreviewed')
@@ -59,10 +60,12 @@ class TrustedSource(unittest.TestCase):
         self.assertIn('commit=' + self.first, output)
 
     def test_release_tag_remains_bound_to_its_exact_commit(self):
-        result, output = self.resolve('v0.1.46')
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn('commit=' + self.main, output)
-        self.assertIn('ref=v0.1.46', output)
+        for tag in ('v0.1.46', 'v0.3.0-beta.1'):
+            with self.subTest(tag=tag):
+                result, output = self.resolve(tag)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn('commit=' + self.main, output)
+                self.assertIn('ref=' + tag, output)
 
     def test_push_uses_event_commit_when_main_has_advanced(self):
         result, output = self.resolve('', self.first)

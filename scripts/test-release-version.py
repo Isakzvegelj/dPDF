@@ -71,6 +71,25 @@ class ReleaseVersionTests(unittest.TestCase):
         self.assertIn('combined application uses Slint under GPL-3.0-only', notes)
         self.assertNotIn('no qualified installer is attached', notes)
         self.assertIn('MadeWithSlint-logo-whitebg.png', notes)
+        self.assertIn('/coprs/zvegelj/dpdf/', notes)
+
+    def test_release_notes_use_configured_copr_project(self):
+        routing = self.root / 'ops/build-routing.json'
+        routing.parent.mkdir(exist_ok=True)
+        routing.write_text(json.dumps({'copr_project': 'zvegelj/apps'}))
+        prepared = release.prepare()
+        notes = (self.root / prepared['notes']).read_text()
+        self.assertIn('/coprs/zvegelj/apps/', notes)
+        self.assertNotIn('/coprs/zvegelj/dpdf/', notes)
+
+    def test_unrecognized_copr_project_prevents_release_preparation(self):
+        routing = self.root / 'ops/build-routing.json'
+        routing.parent.mkdir(exist_ok=True)
+        routing.write_text(json.dumps({'copr_project': 'example/unapproved'}))
+        before = self.snapshot()
+        with self.assertRaisesRegex(ValueError, 'Unexpected dPDF COPR project'):
+            release.prepare()
+        self.assertEqual(self.snapshot(), before)
 
     def test_authority_uses_installed_project_policy(self):
         if INTEGRATION_POLICY is not None:
@@ -96,9 +115,44 @@ class ReleaseVersionTests(unittest.TestCase):
         manifest = json.loads((self.root / 'release.json').read_text())
         self.assertEqual(manifest['tag'], 'v0.1.1')
 
+    def test_stable_intent_uses_standard_and_retains_channel_on_resume(self):
+        if INTEGRATION_POLICY is None:
+            self.preflight.return_value = 'v0.2.0\n'
+        view = release.prepare('stable')
+        self.assertEqual(view['tag'], 'v0.2.0')
+        self.assertEqual(view['channel'], 'stable')
+        self.assertEqual(release.prepare('stable'), view)
+        with self.assertRaisesRegex(ValueError, 'requested intent'):
+            release.prepare('patch')
+        notes = (self.root / view['notes']).read_text()
+        self.assertTrue(notes.startswith('# dPDF v0.2.0 — stable'))
+        self.assertNotIn('remains reserved', notes)
+        self.assertIn('Current version: 0.2.0 — stable.', (self.root / 'README.md').read_text())
+        self.assertIn('## 0.2.0 - ', (self.root / 'CHANGELOG.md').read_text())
+        manifest = self.root / 'release.json'
+        manifest.write_text(json.dumps(dict(view, channel='development-preview')))
+        with self.assertRaisesRegex(ValueError, 'channel mismatch'):
+            release.verify('v0.2.0')
+
     def snapshot(self):
         return {str(path.relative_to(self.root)): path.read_bytes()
                 for path in self.root.rglob('*') if path.is_file()}
+
+    def test_beta_uses_numbered_controller_result_and_resumes(self):
+        if INTEGRATION_POLICY is not None:
+            self.skipTest('Numbered beta result is checked by the installed controller contract')
+        self.preflight.return_value = 'v0.3.0-beta.1\n'
+        prepared = release.prepare('beta')
+        self.assertEqual(prepared['channel'], 'beta')
+        self.assertEqual(release.verify('v0.3.0-beta.1'), prepared)
+        self.assertEqual(release.prepare('beta'), prepared)
+        self.preflight.assert_called_once_with(
+            [str(self.root / 'release.sh'), 'preflight', 'beta', '0.1.0',
+             str(self.root / 'ops/release-policy.json'), str(self.root)], text=True)
+        self.assertIn('Current version: 0.3.0-beta.1 — beta.', (self.root / 'README.md').read_text())
+        self.assertTrue((self.root / prepared['notes']).read_text().startswith('# dPDF v0.3.0-beta.1 — beta'))
+        with self.assertRaisesRegex(ValueError, 'requested intent'):
+            release.prepare('stable')
 
     def test_failed_controller_preserves_files(self):
         if INTEGRATION_POLICY is not None:
@@ -128,7 +182,7 @@ class ReleaseVersionTests(unittest.TestCase):
         pending = self.root / '.agents/runtime/preview-pending.json'
         pending.write_text(json.dumps({'version': '0.1.9'}))
         before = self.snapshot()
-        with self.assertRaisesRegex(ValueError, 'Pending preview'):
+        with self.assertRaisesRegex(ValueError, 'Pending release'):
             release.prepare()
         self.assertEqual(self.snapshot(), before)
 

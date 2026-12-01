@@ -22,7 +22,7 @@ component ToolbarButton inherits Button {
 
 export component Workspace inherits Window {
     icon: @image-url("assets/dpdf.svg");
-    title: root.has-document ? root.document-title + " — dPDF" : "dPDF — Reader preview";
+    title: root.has-document ? root.document-title + " — dPDF" : "dPDF — " + (root.preview-release ? "Reader preview" : "Reader");
     preferred-width: 1180px; preferred-height: 800px;
     min-width: 900px; min-height: 540px;
     default-font-size: 13px;
@@ -47,6 +47,7 @@ export component Workspace inherits Window {
     in-out property <string> operation-pages;
     in-out property <string> operation-source-pages: "1";
     in property <string> app-version;
+    in property <bool> preview-release: true;
     in property <bool> has-document;
     in-out property <bool> review-visible:false;
     in property <bool> review-ready;
