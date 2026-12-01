@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.56 - 2026-12-01 - Development preview
+
 - Keep deleted review replies out of a new note and its exported PDF.
 
 - Retry a Windows test-runtime download once when its signed redirect expires.
