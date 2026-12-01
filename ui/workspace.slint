@@ -371,7 +371,7 @@ export component Workspace inherits Window {
                     Button {
                         text: "Marks";
                         enabled: root.has-document && !root.password-required;
-                        Tooltip { text: "Place a saved signature or stamp"; }
+                        Tooltip { text: @markdown("Place a saved signature or stamp"); }
                         clicked => { view-menu.close(); overflow-menu.close(); root.open-mark-picker(); }
                     }
                     ToolbarButton {
@@ -647,7 +647,7 @@ export component Workspace inherits Window {
                                 text: root.page-ops-visible ? "Done" : "Edit";
                                 accessible-label: root.page-ops-visible ? "Close page editing" : "Edit pages";
                                 enabled: !root.export-busy && !root.password-required;
-                                Tooltip { text: root.page-ops-visible ? "Close page editing" : "Edit pages"; }
+                                Tooltip { text: @markdown("\{root.page-ops-visible ? "Close page editing" : "Edit pages"}"); }
                                 clicked => { root.toggle-page-tools(); }
                             }
                         }
