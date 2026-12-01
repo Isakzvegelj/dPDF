@@ -6,9 +6,11 @@ import sys
 import types
 import io
 import json
+import os
 from pathlib import Path
 import re
 import shutil
+import subprocess
 import tempfile
 import tarfile
 import unittest
@@ -31,17 +33,56 @@ release_adapter = module('release_adapter', 'release-version.py')
 
 
 class Publication(unittest.TestCase):
+    def test_shared_routing_imports_in_standalone_operator_layout(self):
+        source = Path(__file__).resolve().parent
+        files = (
+            'publish-copr.py', 'file_digest.py', 'ci/copr_target.py', 'ci/local_copr.py',
+            'ci/release_page.py', 'ci/check_pr_policy.py', 'ci/delivery_checkpoint.py',
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name in files:
+                shutil.copyfile(source / name, root / Path(name).name)
+            env = dict(os.environ, PYTHONPATH='', PYTHONDONTWRITEBYTECODE='1')
+            for name in ('publish-copr.py', 'local_copr.py', 'release_page.py'):
+                with self.subTest(script=name):
+                    result = subprocess.run([sys.executable, str(root / name), '--help'], cwd=root,
+                                            env=env, text=True, capture_output=True, timeout=15)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_ambiguous_submission_is_not_silently_repeated(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             source = root / 'fixture.src.rpm'
             source.write_bytes(b'controlled source fixture')
-            publisher.begin_submission(root, 'v0.1.46', 'a' * 40, source, list(publisher.CHROOTS))
+            project = 'zvegelj/apps'
+            publisher.begin_submission(root, 'v0.1.46', 'a' * 40, source, list(publisher.CHROOTS), project)
             record = json.loads((root / 'submission-intent.json').read_text())
             self.assertEqual(record['source_commit'], 'a' * 40)
             self.assertEqual(record['srpm_sha256'], publisher.sha256_file(source))
+            self.assertEqual(record['project'], project)
+            publisher.check_submission_project(root, 'v0.1.46', 'a' * 40, publisher.CHROOTS, project)
+            with self.assertRaisesRegex(ValueError, 'different release, platform or COPR project'):
+                publisher.check_submission_project(root, 'v0.1.46', 'a' * 40, publisher.CHROOTS, 'zvegelj/dpdf')
             with self.assertRaisesRegex(ValueError, 'never blindly submit again'):
-                publisher.begin_submission(root, 'v0.1.46', 'a' * 40, source, list(publisher.CHROOTS))
+                publisher.begin_submission(root, 'v0.1.46', 'a' * 40, source, list(publisher.CHROOTS), project)
+
+    def test_legacy_intent_can_resume_only_in_legacy_project(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            intent = dict(tag='v0.1.54', source_commit='a' * 40, chroots=publisher.CHROOTS)
+            (root / 'submission-intent.json').write_text(json.dumps(intent))
+            publisher.check_submission_project(root, 'v0.1.54', 'a' * 40, publisher.CHROOTS, 'zvegelj/dpdf')
+            with self.assertRaisesRegex(ValueError, 'different release, platform or COPR project'):
+                publisher.check_submission_project(root, 'v0.1.54', 'a' * 40, publisher.CHROOTS, 'zvegelj/apps')
+
+    def test_apps_chroots_are_checked_before_building(self):
+        client = Mock()
+        client.project_proxy.get.return_value = types.SimpleNamespace(
+            ownername='zvegelj', name='apps', chroot_repos={'fedora-45-x86_64': 'fixture-repository'})
+        with self.assertRaisesRegex(ValueError, 'missing required chroots: fedora-44-x86_64'):
+            publisher.require_project_chroots(client, 'zvegelj', 'apps', publisher.CHROOTS)
+        client.project_proxy.get.assert_called_once_with('zvegelj', 'apps')
 
     def test_build_receipt_is_atomically_replaced(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -187,8 +228,8 @@ class Publication(unittest.TestCase):
                 publisher.check_rpm_identity(identity, '0.1.45')
 
     def test_private_patterns_are_supplied_outside_the_product_tree(self):
-        patterns = [re.compile(r'private-machine'), re.compile(r'/home/private-user/')]
-        self.assertEqual(privacy.matches('generic instructions\nprivate-machine\n/home/private-user/file', patterns),
+        patterns = [re.compile(r'private-machine'), re.compile(r'/example/users/test-account/')]
+        self.assertEqual(privacy.matches('generic instructions\nprivate-machine\n/example/users/test-account/file', patterns),
                          [(2, 1), (3, 2)])
         self.assertEqual(privacy.matches('Generic workstation; no personal identity.', patterns), [])
 
@@ -300,14 +341,21 @@ class ReleaseAssets(unittest.TestCase):
         self.assertNotIn('--clobber', run.call_args.args[0])
 
     def test_attachment_only_never_builds_or_downloads(self):
-        receipt = dict(tag='v0.1.49', source_commit='a' * 40, project='zvegelj/dpdf',
+        self.verify_attachment_only('zvegelj/dpdf')
+
+    def test_apps_attachment_only_uses_the_same_release_contract(self):
+        self.verify_attachment_only('zvegelj/apps')
+
+    def verify_attachment_only(self, project):
+        receipt = dict(tag='v0.1.49', source_commit='a' * 40, project=project,
                        status='succeeded', build_id=77, verified_chroots=list(publisher.CHROOTS))
         (self.root / 'copr-release.json').write_text(json.dumps(receipt))
         (self.root / 'SHA256SUMS-fedora.txt').write_text(''.join(
             publisher.sha256_file(p) + '  ' + p.name + '\n' for p in self.paths))
         client = Mock()
         client.build_proxy.get.return_value = types.SimpleNamespace(
-            id=77, state='succeeded', ownername='zvegelj', projectname='dpdf')
+            id=77, state='succeeded', ownername='zvegelj', projectname=project.split('/')[1],
+            chroots=publisher.CHROOTS)
         client.build_chroot_proxy.get.return_value = types.SimpleNamespace(state='succeeded')
         copr = types.ModuleType('copr')
         copr_v3 = types.ModuleType('copr.v3')
@@ -317,6 +365,7 @@ class ReleaseAssets(unittest.TestCase):
                 patch.object(sys, 'argv', ['publish-copr.py', '--tag', 'v0.1.49',
                                            '--output', str(self.root), '--attach-only']), \
                 patch.object(publisher, 'release_identity', return_value='a' * 40), \
+                patch.object(publisher, 'release_copr_project', return_value=project), \
                 patch.object(publisher, 'verified_packages', return_value=self.paths), \
                 patch.object(publisher, 'attach_verified_assets', return_value={
                     'status': 'VERIFIED', 'tag': 'v0.1.49', 'source_commit': 'a' * 40}), \
@@ -327,6 +376,61 @@ class ReleaseAssets(unittest.TestCase):
         command.assert_not_called()
         client.build_proxy.create_from_file.assert_not_called()
         self.assertEqual(json.loads((self.root / 'github-assets.json').read_text())['status'], 'VERIFIED')
+
+    def test_apps_build_id_cannot_resume_a_legacy_copr_job(self):
+        client = Mock()
+        client.build_proxy.get.return_value = types.SimpleNamespace(
+            id=77, state='pending', ownername='zvegelj', projectname='dpdf', chroots=publisher.CHROOTS)
+        copr = types.ModuleType('copr')
+        copr_v3 = types.ModuleType('copr.v3')
+        copr_v3.Client = types.SimpleNamespace(create_from_config_file=lambda: client)
+        with patch.dict(sys.modules, {'copr': copr, 'copr.v3': copr_v3}), \
+                patch.dict(publisher.os.environ, {'COPR_LOGIN': '', 'COPR_TOKEN': ''}), \
+                patch.object(sys, 'argv', ['publish-copr.py', '--tag', 'v0.1.55',
+                                           '--output', str(self.root), '--build-id', '77']), \
+                patch.object(publisher, 'release_identity', return_value='a' * 40), \
+                patch.object(publisher, 'release_copr_project', return_value='zvegelj/apps'), \
+                patch.object(publisher.subprocess, 'run') as command:
+            with self.assertRaisesRegex(ValueError, 'different project or platform'):
+                publisher.main()
+        command.assert_not_called()
+        client.build_proxy.create_from_file.assert_not_called()
+        self.assertFalse((self.root / 'copr-release.json').exists())
+
+    def test_new_apps_submission_records_the_exact_target_before_polling(self):
+        srpms = self.root / 'srpms'
+        srpms.mkdir()
+        source = srpms / 'dpdf-0.1.55-1.fc45.src.rpm'
+        source.write_bytes(b'generated source package fixture')
+        client = Mock()
+        client.build_proxy.create_from_file.return_value = types.SimpleNamespace(id=77)
+        client.project_proxy.get.return_value = types.SimpleNamespace(
+            ownername='zvegelj', name='apps', chroot_repos=dict.fromkeys(publisher.CHROOTS))
+        client.build_proxy.get.return_value = types.SimpleNamespace(
+            id=77, state='failed', ownername='zvegelj', projectname='apps', chroots=publisher.CHROOTS)
+        copr = types.ModuleType('copr')
+        copr_v3 = types.ModuleType('copr.v3')
+        copr_v3.Client = types.SimpleNamespace(create_from_config_file=lambda: client)
+        with patch.dict(sys.modules, {'copr': copr, 'copr.v3': copr_v3}), \
+                patch.dict(publisher.os.environ, {'COPR_LOGIN': '', 'COPR_TOKEN': ''}), \
+                patch.object(sys, 'argv', ['publish-copr.py', '--tag', 'v0.1.55',
+                                           '--output', str(self.root)]), \
+                patch.object(publisher, 'release_identity', return_value='a' * 40), \
+                patch.object(publisher, 'release_copr_project', return_value='zvegelj/apps'), \
+                patch.object(publisher.subprocess, 'run') as command, \
+                contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaisesRegex(RuntimeError, 'did not build the release'):
+                publisher.main()
+        command.assert_called_once_with(['python3', 'scripts/build-srpm.py', '--outdir', str(srpms)],
+                                        cwd=publisher.ROOT, check=True)
+        client.build_proxy.create_from_file.assert_called_once_with(
+            'zvegelj', 'apps', str(source), buildopts=dict(chroots=list(publisher.CHROOTS), enable_net=False))
+        intent = json.loads((self.root / 'submission-intent.json').read_text())
+        receipt = json.loads((self.root / 'copr-release.json').read_text())
+        self.assertEqual(intent['project'], receipt['project'])
+        self.assertEqual(receipt['project'], 'zvegelj/apps')
+        self.assertEqual(receipt['build_id'], 77)
+        self.assertEqual(receipt['status'], 'failed')
 
 
 if __name__ == '__main__':

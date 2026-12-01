@@ -1616,6 +1616,8 @@ impl Application {
         };
         tab.view.page = page.min(tab.info.pages.len().saturating_sub(1));
         self.relayout(ui, true);
+        // Explicit navigation can submit the new viewport before the next UI tick.
+        self.request_visible(ui);
     }
 
     fn jump(&mut self, ui: &Workspace, value: &str) {

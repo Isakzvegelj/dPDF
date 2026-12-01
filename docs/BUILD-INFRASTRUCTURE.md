@@ -144,6 +144,16 @@ Cargo caches in `~/.config/dpdf/publication.env`. The worker is capped at half a
 CPU, 1 GiB soft memory, 1536 MiB maximum and 128 MiB swap, independently of the
 unchanged remote compiler limits. Its lock serializes publications.
 
+The immutable release tag's `ops/build-routing.json` selects `zvegelj/apps`
+with `"copr_project": "zvegelj/apps"`. Earlier tags without the setting
+continue to use `zvegelj/dpdf`. The publisher verifies both required Fedora
+chroots before assembling the source RPM. Build and attachment receipts must
+match the project recorded by the tag.
+
+Install `copr_target.py` from `scripts/ci` alongside the matching
+`local_copr.py`, `release_page.py`, and `publish-copr.py` in the
+existing operator directory before publishing a tag with the new route.
+
 The hosted COPR relay is disabled for private repositories. Public use requires
 explicit `DPDF_HOSTED_COPR=true`; retire the local submitter before enabling it.
 There must be one submitter per tag. Ordinary source/release publication continues
