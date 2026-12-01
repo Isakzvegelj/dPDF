@@ -2648,7 +2648,17 @@ impl Application {
                     ui.set_print_busy(false);
                     ui.set_status(
                         match result {
-                            Ok(message) => message,
+                            Ok(outcome) => {
+                                // Print Options remains available while the native dialog owns the job.
+                                if let Some(choice) = outcome.printer
+                                    && ui.get_printer_name().as_str() == choice.requested
+                                    && choice.requested != choice.submitted
+                                {
+                                    ui.set_printer_name(choice.submitted.into());
+                                    self.printer_choices(ui);
+                                }
+                                outcome.message
+                            }
                             Err(message) => format!("Print failed: {message}"),
                         }
                         .into(),

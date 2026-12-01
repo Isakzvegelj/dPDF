@@ -4,6 +4,19 @@
 
 - Use each release's own verified Windows downloads when reporting delivery status.
 
+- Remember the printer used for a successful native print job. Keep the saved
+  printer when a job is cancelled or printed to a file.
+
+- Link the reader readiness guide to the current desktop and physical printing checklists.
+
+- Report Linux print-to-file destination rejections without implying that a job was queued.
+
+- Preselect the configured CUPS default in the native Linux print dialog when
+  dPDF has no saved printer choice.
+
+- Keep native print errors visible when desktop libraries write multiline
+  warnings.
+
 - Package numbered beta versions selected by the installed release controller
   and preserve their version identity across GitHub, Fedora and Windows.
 
