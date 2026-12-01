@@ -38,6 +38,7 @@ export component AboutWindow inherits Window {
     default-font-size: 13px;
     background: Palette.background;
     in property <string> app-version;
+    in property <bool> preview-release: true;
     in property <string> support-url;
     in-out property <bool> dark: false;
     changed dark => { Palette.color-scheme = root.dark ? ColorScheme.dark : ColorScheme.light; }
@@ -67,7 +68,7 @@ export component AboutWindow inherits Window {
                         InfoRow { label: "Description"; value: "Read, print and assemble PDF pages, prepare visual signatures and stamps, and review documents in separate revision sets."; }
                         InfoRow { label: "Author"; value: "Denis Zvegelj, 2026"; }
                         InfoRow { label: "License"; value: "GPLv3 application · Apache-2.0 owned source"; }
-                        InfoRow { label: "Installed version"; value: root.app-version + " · development preview"; }
+                        InfoRow { label: "Installed version"; value: root.app-version + (root.preview-release ? " · development preview" : " · stable"); }
                     }
                     Text { text: "Project"; font-weight: 600; color: Palette.foreground; }
                     VerticalLayout {
@@ -89,7 +90,7 @@ export component AboutWindow inherits Window {
                     }
                     Text { text: "Slint uses its GPL-3.0-only option for this open-source application. dPDF-owned source remains Apache-2.0. PDFium, qpdf and other components retain their own notices."; wrap: word-wrap; color: Palette.foreground; }
                     AboutSlint { horizontal-stretch: 0; }
-                    Text { text: "Reader development preview. Secure Signature Block baking and digital seals are still in development."; wrap: word-wrap; color: Palette.foreground; }
+                    Text { text: "Secure Signature Block baking and digital seals are still in development."; wrap: word-wrap; color: Palette.foreground; }
                     if root.status != "": Text { text: root.status; wrap: word-wrap; color: Palette.foreground; }
                 }
             }

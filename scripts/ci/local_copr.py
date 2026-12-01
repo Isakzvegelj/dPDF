@@ -9,24 +9,18 @@ import importlib.util
 import hashlib
 import json
 from pathlib import Path
-import re
 import subprocess
 import sys
 from copr_target import release_copr_project
+from release_channel import is_release_tag, tag_version
 
 
 def git(root, *args):
     return subprocess.check_output(['git', '-C', str(root), *args], text=True).strip()
 
 
-def tag_number(tag):
-    if not re.fullmatch(r'v0\.1\.\d{1,2}', tag):
-        raise ValueError('Only existing development preview tags are accepted')
-    return int(tag.rsplit('.', 1)[1])
-
-
 def source_checkout(args, tag):
-    tag_number(tag)
+    tag_version(tag)
     commit = git(args.repository, 'rev-parse', tag + '^{commit}')
     subprocess.run(['git', '-C', str(args.repository), 'merge-base', '--is-ancestor',
                     commit, 'origin/main'], check=True)
@@ -93,7 +87,7 @@ def main():
     parser.add_argument('--verify-tag', help='Verify an existing publication without submitting anything')
     parser.add_argument('--dry-run', action='store_true', help='Verify baseline and list queued tags without submitting')
     args = parser.parse_args()
-    baseline = tag_number(args.baseline)
+    baseline = tag_version(args.baseline)
     args.repository = args.repository.resolve()
     args.worktrees = args.worktrees.resolve()
     args.outputs = args.outputs.resolve()
@@ -137,9 +131,9 @@ def main():
         source, commit = source_checkout(args, args.baseline)
         if not completed(source, args.baseline, commit, args.outputs / args.baseline / 'copr'):
             raise ValueError('Qualified baseline receipt is required before automatic publication')
-        tags = [tag for tag in git(args.repository, 'tag', '--list', 'v0.1.*').splitlines()
-                if re.fullmatch(r'v0\.1\.\d{1,2}', tag) and tag_number(tag) > baseline]
-        for tag in sorted(tags, key=tag_number):
+        tags = [tag for tag in git(args.repository, 'tag', '--list', 'v*').splitlines()
+                if is_release_tag(tag) and tag_version(tag) > baseline]
+        for tag in sorted(tags, key=tag_version):
             source, commit = source_checkout(args, tag)
             output = args.outputs / tag / 'copr'
             if completed(source, tag, commit, output):

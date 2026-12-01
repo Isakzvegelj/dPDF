@@ -16,10 +16,12 @@ from file_digest import sha256_file
 
 try:
     from ci.copr_target import DEFAULT_COPR_PROJECT, release_copr_project
+    from ci.release_channel import rpm_version, tag_channel
 except ModuleNotFoundError as error:
-    if error.name not in ('ci', 'ci.copr_target'):
+    if error.name not in ('ci', 'ci.copr_target', 'ci.release_channel'):
         raise
     from copr_target import DEFAULT_COPR_PROJECT, release_copr_project
+    from release_channel import rpm_version, tag_channel
 
 CHROOTS = ('fedora-44-x86_64', 'fedora-45-x86_64')
 REPOSITORY = 'https://github.com/w3fans/dPDF.git'
@@ -78,8 +80,7 @@ def require_project_chroots(client, owner, project, chroots):
 
 
 def release_identity(tag):
-    if not re.fullmatch(r'v0\.1\.\d{1,2}', tag):
-        raise ValueError('Publish 0.1.x preview tags only; stable milestones need acceptance')
+    tag_channel(tag)
     commit = subprocess.check_output(['git', 'rev-parse', '--verify', tag + '^{commit}'],
                                      cwd=ROOT, text=True).strip()
     head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
@@ -186,6 +187,7 @@ def source_package_url(build):
 
 
 def verified_packages(root, version, commit, chroots):
+    version = rpm_version(version)
     if not chroots or len(set(chroots)) != len(chroots) or any(chroot not in CHROOTS for chroot in chroots):
         raise ValueError('Choose distinct supported Fedora release targets')
     packages = sorted(root.rglob('*.rpm'))
@@ -249,8 +251,9 @@ def attach_verified_assets(tag, commit, paths, api=None, upload=None):
     """Upload once, preserve conflicts, and require server hash/size readback."""
     api = api or github_api
     upload = upload or github_upload
-    if not re.fullmatch(r'v0\.1\.\d{1,2}', tag) or not re.fullmatch(r'[a-f0-9]{40}', commit):
-        raise ValueError('Exact preview tag/source required for attachment')
+    prerelease = tag_channel(tag) != 'stable'
+    if not re.fullmatch(r'[a-f0-9]{40}', commit):
+        raise ValueError('Exact tag and source required for attachment')
     expected = {}
     for path in map(Path, paths):
         if path.is_symlink() or not path.is_file() or path.name in expected:
@@ -263,10 +266,10 @@ def attach_verified_assets(tag, commit, paths, api=None, upload=None):
         raise ValueError('Remote release tag differs from verified source')
     release = api(f'repos/w3fans/dPDF/releases/tags/{tag}')
     if release.get('tag_name') != tag or release.get('draft') is not False \
-            or release.get('prerelease') is not True \
+            or release.get('prerelease') is not prerelease \
             or release.get('html_url') != 'https://github.com/w3fans/dPDF/releases/tag/' + tag \
             or type(release.get('id')) is not int or release['id'] <= 0:
-        raise ValueError('A published development preview page is required')
+        raise ValueError('A published release page with the matching channel is required')
 
     def assets():
         found = {}

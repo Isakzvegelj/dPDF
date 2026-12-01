@@ -31,7 +31,7 @@ class API:
             return {'object': {'type': 'commit', 'sha': self.commit}}
         if payload is not None:
             self.writes += 1
-            self.release = dict(payload, id=123, html_url='https://github.com/w3fans/dPDF/releases/tag/v0.1.48')
+            self.release = dict(payload, id=123, html_url='https://github.com/w3fans/dPDF/releases/tag/' + payload['tag_name'])
             if self.ambiguous:
                 raise RuntimeError('Connection lost after server committed creation')
             return copy.deepcopy(self.release)
@@ -219,7 +219,7 @@ class Recovery(unittest.TestCase):
     def test_shell_delivery_dispatch_precedes_version_controller(self):
         root = Path(__file__).resolve().parents[2]
         text = (root / 'release.sh').read_text()
-        self.assertLess(text.index('== delivery-status'), text.index('== patch'))
+        self.assertLess(text.index('== delivery-status'), text.index('intent="$1"'))
         self.assertIn('release_page.py deliver --tag "$tag"', text)
         self.assertIn('TAGGED $tag; PUBLICATION_QUEUED', text)
 
@@ -236,7 +236,8 @@ class Recovery(unittest.TestCase):
                 path.write_text('#!/bin/sh\nexit 0\n')
                 path.chmod(0o700)
             (root / '.config/dpdf/publication.env').write_text('# fixture only\n')
-            (root / 'scripts/release-version.py').write_text('print("v0.1.53")\n')
+            (root / 'scripts/release-version.py').write_text(
+                'import sys\nprint("development-preview" if "--channel" in sys.argv else "v0.1.53")\n')
             (root / 'scripts/ci/release_page.py').write_text(
                 'import os,sys\nfrom pathlib import Path\n'
                 'with Path(os.environ["COMMAND_LOG"]).open("a") as f:\n'
@@ -296,6 +297,28 @@ esac
             page.publish(api, self.item())
         self.assertEqual(api.writes, 1)
 
+    def test_planned_notes_replace_only_the_tag_selected_copr_link(self):
+        tag = 'v0.1.48'
+        path = f'docs/releases/{tag}.md'
+        legacy = '[COPR project](https://copr.fedorainfracloud.org/coprs/zvegelj/dpdf/)'
+        notes = f'# dPDF {tag} — development preview\n\nUse the {legacy} for builds.'
+        outputs = {
+            ('rev-parse', '--verify', tag + '^{commit}'): 'a' * 40,
+            ('show', tag + ':release.json'): json.dumps(dict(tag=tag, version=tag[1:],
+                                                            channel='development-preview', notes=path)),
+            ('show', tag + ':Cargo.toml'): '[package]\nversion="0.1.48"',
+            ('show', tag + ':Cargo.lock'): '[[package]]\nname="dpdf"\nversion="0.1.48"',
+            ('show', tag + ':' + path): notes,
+            ('show', 'origin/main:' + path): notes,
+        }
+        with patch.object(page, 'git', side_effect=lambda _, *args: outputs[args]), \
+                patch.object(page.subprocess, 'run'), \
+                patch.object(page, 'release_copr_project', side_effect=['zvegelj/dpdf', 'zvegelj/apps']):
+            legacy_plan = page.plan(Path('.'), tag, [])
+            shared_plan = page.plan(Path('.'), tag, [])
+        self.assertEqual(legacy_plan['notes'], notes + '\n')
+        self.assertEqual(shared_plan['notes'], notes.replace('zvegelj/dpdf', 'zvegelj/apps') + '\n')
+
     def test_dry_run_and_auth_loss_preserve_verified_receipt(self):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory)
@@ -305,10 +328,28 @@ esac
             self.assertEqual(page.reconcile(self.item(), output, apply=True)['status'], 'PENDING_API_AUTH')
             self.assertEqual((output / 'v0.1.48.json').read_bytes(), original)
 
-    def test_preview_gate_rejects_milestone_and_injection(self):
-        for tag in ('v0.2.0', 'v0.1.48;true', '../v0.1.48'):
+    def test_publication_gate_rejects_unsupported_versions_and_injection(self):
+        for tag in ('v0.3.0', 'v0.1.48;true', '../v0.1.48'):
             with self.subTest(tag=tag), self.assertRaises(ValueError):
-                page.preview_number(tag)
+                page.tag_channel(tag)
+
+    def test_recovered_stable_release_has_stable_classification(self):
+        api = API()
+        item = dict(self.item(), tag='v0.2.0', notes='# dPDF v0.2.0 — stable\n')
+        self.assertEqual(page.publish(api, item)['status'], 'CREATED_VERIFIED')
+        self.assertFalse(api.release['prerelease'])
+        self.assertEqual(api.release['name'], 'dPDF v0.2.0 — stable')
+        self.assertEqual(page.publish(api, item)['status'], 'EXISTING_VERIFIED')
+        api.release['prerelease'] = True
+        with self.assertRaisesRegex(ValueError, 'readback differs'):
+            page.publish(api, item)
+
+    def test_recovered_beta_release_is_prerelease(self):
+        api = API()
+        item = dict(self.item(), tag='v0.3.0-beta.1', notes='# dPDF v0.3.0-beta.1 — beta\n')
+        self.assertEqual(page.publish(api, item)['status'], 'CREATED_VERIFIED')
+        self.assertTrue(api.release['prerelease'])
+        self.assertEqual(api.release['name'], 'dPDF v0.3.0-beta.1 — beta')
 
     def test_permission_failure_is_not_treated_as_missing_release(self):
         failed = subprocess.CompletedProcess([], 1, '', 'gh: Resource not accessible (HTTP 403)')
