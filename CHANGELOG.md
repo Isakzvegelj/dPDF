@@ -5,6 +5,8 @@
 - Open page editing directly from the Pages sidebar. Choose a saved signature or
   stamp from the reader toolbar and place it at its saved millimetre size.
 
+## 0.1.56 - 2026-12-01 - Development preview
+
 - Keep deleted review replies out of a new note and its exported PDF.
 
 - Retry a Windows test-runtime download once when its signed redirect expires.
