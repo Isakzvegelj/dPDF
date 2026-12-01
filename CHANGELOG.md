@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.58 - 2026-12-01 - Development preview
+
 - Restore visible page and zoom measurements for the compact reader toolbar.
 
 - Share a successfully saved PDF copy directly from its source tab.
