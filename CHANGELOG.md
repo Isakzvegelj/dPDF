@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Isolate the Linux printer-discovery test helper from concurrent forks and include the operating-system cause when discovery cannot start.
+
 ## 0.1.55 - 2026-11-30 - Development preview
 
 - Route new qualified Fedora releases to the shared apps COPR project while preserving historical build identities.
