@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep status messages readable when the active review revision has a long name.
+
 - Accept thumbnail drops across the full upper half of a row in page reorder mode.
 
 - Use each release's own verified Windows downloads when reporting delivery status.
