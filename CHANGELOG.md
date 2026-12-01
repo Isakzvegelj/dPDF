@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep deleted review replies out of a new note and its exported PDF.
+
 - Keep status messages readable when the active review revision has a long name.
 
 - Accept thumbnail drops across the full upper half of a row in page reorder mode.
