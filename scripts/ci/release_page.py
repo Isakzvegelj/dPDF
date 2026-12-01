@@ -1,4 +1,4 @@
-"""Recover GitHub preview pages for existing tags; never build, tag or change versions."""
+"""Recover GitHub release pages for existing tags; never build, tag or change versions."""
 import argparse
 import fcntl
 import hashlib
@@ -13,6 +13,7 @@ import tomllib
 from check_pr_policy import redaction_only
 import delivery_checkpoint
 from copr_target import DEFAULT_COPR_PROJECT, release_copr_project
+from release_channel import is_release_tag, tag_channel, tag_version
 
 REPOSITORY = 'w3fans/dPDF'
 ENDPOINT = 'repos/' + REPOSITORY
@@ -22,14 +23,8 @@ def git(repository, *args):
     return subprocess.check_output(['git', '-C', str(repository), *args], text=True).strip()
 
 
-def preview_number(tag):
-    if not re.fullmatch(r'v0\.1\.\d{1,2}', tag):
-        raise ValueError('Only existing development preview tags are accepted')
-    return int(tag.rsplit('.', 1)[1])
-
-
 def plan(repository, tag, patterns):
-    preview_number(tag)
+    channel = tag_channel(tag)
     commit = git(repository, 'rev-parse', '--verify', tag + '^{commit}')
     subprocess.run(['git', '-C', str(repository), 'merge-base', '--is-ancestor',
                     commit, 'origin/main'], check=True, capture_output=True)
@@ -38,7 +33,7 @@ def plan(repository, tag, patterns):
     cargo = tomllib.loads(git(repository, 'show', tag + ':Cargo.toml'))
     lock = tomllib.loads(git(repository, 'show', tag + ':Cargo.lock'))
     if manifest.get('tag') != tag or manifest.get('version') != tag[1:] \
-            or manifest.get('channel') != 'development-preview' or manifest.get('notes') != path \
+            or manifest.get('channel') != channel or manifest.get('notes') != path \
             or cargo['package']['version'] != tag[1:] \
             or [entry['version'] for entry in lock['package'] if entry['name'] == 'dpdf'] != [tag[1:]]:
         raise ValueError('Existing release contract/version does not match the tag')
@@ -46,11 +41,16 @@ def plan(repository, tag, patterns):
     notes = git(repository, 'show', 'origin/main:' + path) + '\n'
     if notes != original and not redaction_only(original, notes):
         raise ValueError('Historical release notes changed beyond explicit privacy redactions')
+    copr_project = release_copr_project(repository, commit)
+    legacy_link = f'[COPR project](https://copr.fedorainfracloud.org/coprs/{DEFAULT_COPR_PROJECT}/)'
+    if copr_project != DEFAULT_COPR_PROJECT and notes.count(legacy_link) == 1:
+        published_link = f'[COPR project](https://copr.fedorainfracloud.org/coprs/{copr_project}/)'
+        notes = notes.replace(legacy_link, published_link)
     if not notes.startswith('# dPDF ' + tag + ' '):
-        raise ValueError('Release note title does not identify the exact preview')
+        raise ValueError('Release note title does not identify the exact release')
     if any(pattern.search(notes) for pattern in patterns):
         raise ValueError('Release notes fail the private-reference check')
-    return dict(tag=tag, source_commit=commit, notes=notes, copr_project=release_copr_project(repository, commit),
+    return dict(tag=tag, source_commit=commit, notes=notes, copr_project=copr_project,
                 notes_sha256=hashlib.sha256(notes.encode()).hexdigest())
 
 
@@ -84,17 +84,19 @@ def publish(api, item):
     if repository.get('full_name') != REPOSITORY or not repository.get('permissions', {}).get('push'):
         raise ValueError('Authorized API write access to the intended repository is required')
     tag = item['tag']
-    preview_number(tag)
+    channel = tag_channel(tag)
+    prerelease = channel != 'stable'
     if remote_commit(api, tag) != item['source_commit']:
         raise ValueError('Remote tag differs from reviewed source; no tag is created or moved')
     endpoint = ENDPOINT + '/releases/tags/' + tag
-    title = 'dPDF ' + tag + ' — development preview'
+    title = f'dPDF {tag} — {channel.replace("-", " ")}'
     existing = api(endpoint, missing=True)
     created = existing is None
     if created:
         try:
             api(ENDPOINT + '/releases', dict(tag_name=tag, target_commitish=item['source_commit'],
-                name=title, body=item['notes'], draft=False, prerelease=True, make_latest='false'))
+                name=title, body=item['notes'], draft=False, prerelease=prerelease,
+                make_latest='false' if prerelease else 'legacy'))
         except RuntimeError:
             # The POST may have succeeded, or another publisher won the race.
             # Read back the unique tag page before deciding whether it failed.
@@ -102,7 +104,7 @@ def publish(api, item):
                 raise
     release = api(endpoint)
     if release.get('tag_name') != tag or release.get('name') != title \
-            or release.get('draft') is not False or release.get('prerelease') is not True \
+            or release.get('draft') is not False or release.get('prerelease') is not prerelease \
             or release.get('body') != item['notes'] or type(release.get('id')) is not int \
             or release['id'] <= 0 or release.get('html_url') != 'https://github.com/' + REPOSITORY + '/releases/tag/' + tag:
         raise ValueError('Release-page readback differs; existing pages are never overwritten')
@@ -141,7 +143,7 @@ def reconcile(item, output, api=None, apply=False, recheck=False):
 
 def recover_copr_assets(item, publication_root, worktrees, publisher, recheck=False):
     """Resume existing verified packages only; missing/in-progress builds stay pending."""
-    preview_number(item['tag'])
+    tag_channel(item['tag'])
     output = publication_root / item['tag'] / 'copr'
     path = output / 'copr-release.json'
     if not path.is_file():
@@ -198,10 +200,10 @@ def operator_config():
 
 
 def operator_status(repository, outputs, tag=None):
-    tags = sorted((value for value in git(repository, 'tag', '--list', 'v0.1.*').splitlines()
-                   if re.fullmatch(r'v0\.1\.\d{1,2}', value)), key=preview_number)
+    tags = sorted((value for value in git(repository, 'tag', '--list', 'v*').splitlines()
+                   if is_release_tag(value)), key=tag_version)
     tag = tag or tags[-1]
-    preview_number(tag)
+    tag_channel(tag)
     commit = git(repository, 'rev-parse', tag + '^{commit}')
     project = release_copr_project(repository, commit)
     page = delivery_checkpoint.page_receipt(outputs / 'github-release-pages', tag, commit)
@@ -266,7 +268,7 @@ def operator_command(arguments):
     if len(arguments) != 3 or arguments[:2] != ['deliver', '--tag']:
         raise ValueError('Usage: release.sh delivery-status | deliver --tag EXISTING_TAG')
     tag = arguments[2]
-    preview_number(tag)
+    tag_channel(tag)
     patterns = [re.compile(value) for value in json.loads(config['DPDF_PRIVACY_PATTERNS'].read_text())]
     if not patterns:
         raise ValueError('A private publication denylist is required')
@@ -287,7 +289,7 @@ def main():
     parser.add_argument('--privacy-patterns', type=Path, required=True)
     selection = parser.add_mutually_exclusive_group(required=True)
     selection.add_argument('--tag')
-    selection.add_argument('--since', help='First existing preview to reconcile, inclusive')
+    selection.add_argument('--since', help='First existing release to reconcile, inclusive')
     parser.add_argument('--fetch', action='store_true')
     parser.add_argument('--apply', action='store_true', help='Create missing pages with existing gh API authentication')
     parser.add_argument('--recheck', action='store_true', help='Read back even previously verified pages')
@@ -313,11 +315,11 @@ def main():
     if args.tag:
         tags = [args.tag]
     else:
-        first = preview_number(args.since)
-        tags = sorted((tag for tag in git(args.repository, 'tag', '--list', 'v0.1.*').splitlines()
-                       if re.fullmatch(r'v0\.1\.\d{1,2}', tag) and preview_number(tag) >= first), key=preview_number)
+        first = tag_version(args.since)
+        tags = sorted((tag for tag in git(args.repository, 'tag', '--list', 'v*').splitlines()
+                       if is_release_tag(tag) and tag_version(tag) >= first), key=tag_version)
     for tag in tags:
-        preview_number(tag)
+        tag_channel(tag)
     ready = args.apply and shutil.which('gh') and subprocess.run(
         ['gh', 'auth', 'status', '--hostname', 'github.com'], stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL).returncode == 0

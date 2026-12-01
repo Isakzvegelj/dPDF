@@ -117,9 +117,16 @@ refuses to cross into a stable milestone automatically.
 
 `v0.2.0`, `v0.4.0` and `v0.6.0` are tagged only by the owner after every gate in
 [MILESTONES.md](MILESTONES.md) is satisfied, including the physical-printer, Windows test machine
-and real-user acceptance items that hosted CI cannot provide. The current preview
-adapter (`scripts/release-version.py`) only releases `0.1.x`; a stable release
-needs a deliberate, reviewed tooling change.
+and real-user acceptance items that hosted CI cannot provide. Use
+`./release.sh stable` on the release authority after those results are
+recorded. The installed 0rig controller selects the version. GitHub, the
+Windows installer publisher and the COPR operator verify the exact tag and
+publish it in the stable channel.
+
+Align the installed project policy with the repository's even-minor stable
+and odd-minor beta settings. Before promoting a milestone, check the result
+calculated by the controller with the installed policy. Its result must match
+the accepted milestone.
 
 ## Repository hygiene
 

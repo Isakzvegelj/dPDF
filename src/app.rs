@@ -3332,6 +3332,7 @@ fn run_window(paths: Vec<PathBuf>, smoke: bool) -> Result<(), slint::PlatformErr
     slint::set_xdg_app_id("net.dpdf.dPDF")?;
     ui.set_native_printing(cfg!(any(target_os = "linux", target_os = "windows")) && !smoke);
     ui.set_app_version(env!("CARGO_PKG_VERSION").into());
+    ui.set_preview_release(crate::is_development_preview());
     let smoke_preferences = std::env::var_os("DPDF_SMOKE_PREFERENCES").is_some();
     if smoke
         && std::env::var_os("DPDF_SMOKE_HELPER").is_some()

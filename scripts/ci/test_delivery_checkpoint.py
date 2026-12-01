@@ -36,16 +36,18 @@ class Checkpoint(unittest.TestCase):
     def save(self):
         self.path.write_text(json.dumps(self.document))
 
-    def page(self):
-        value = dict(tag='v0.1.49', source_commit='a' * 40, status='CREATED_VERIFIED',
+    def page(self, tag=None):
+        tag = tag or self.target['tag']
+        value = dict(tag=tag, source_commit='a' * 40, status='CREATED_VERIFIED',
                      id=10, notes_sha256='c' * 64,
-                     url='https://github.com/w3fans/dPDF/releases/tag/v0.1.49')
-        (self.pages / 'v0.1.49.json').write_text(json.dumps(value))
+                     url=f'https://github.com/w3fans/dPDF/releases/tag/{tag}')
+        (self.pages / (tag + '.json')).write_text(json.dumps(value))
         return value
 
     def assets(self):
-        base = 'https://github.com/w3fans/dPDF/releases/download/v0.1.49/'
-        value = dict(tag='v0.1.49', source_commit='a' * 40, status='VERIFIED',
+        tag = self.target['tag']
+        base = f'https://github.com/w3fans/dPDF/releases/download/{tag}/'
+        value = dict(tag=tag, source_commit='a' * 40, status='VERIFIED',
                      input_stamp=dict(copr_receipt='f' * 64, checksums='0' * 64), assets=[
                          dict(name=Path(entry['file']).name, sha256=entry['sha256'], size=entry['bytes'],
                               url=base + Path(entry['file']).name)
@@ -107,6 +109,23 @@ class Checkpoint(unittest.TestCase):
         self.assertTrue(result['delivery_ready_for_final_verification'])
         self.assertEqual(result['milestones']['VERIFIED']['status'], 'PENDING_FINAL_READBACK')
         self.assertFalse(result['complete'])
+
+    def test_stable_target_keeps_historical_preview_and_verifies_matching_assets(self):
+        self.target['tag'] = 'v0.2.0'
+        self.output = self.root / 'publications/v0.2.0/copr'
+        self.output.mkdir(parents=True)
+        for package in self.document['milestones']['COPR_PUBLISHED']['artifacts']:
+            package['file'] = package['file'].replace('0.1.49', '0.2.0')
+        self.save()
+        self.page('v0.1.49')
+        self.page()
+        self.assets()
+        result = self.sync()
+        self.assertEqual(result['target'], self.target)
+        self.assertEqual(result['backfill']['v0.1.49']['github_release'], 'PASS')
+        self.assertEqual(result['milestones']['GITHUB_RELEASE_PUBLISHED']['status'], 'PASS')
+        self.assertEqual(result['milestones']['COPR_PUBLISHED']['github_assets']['status'], 'PASS')
+        self.assertFalse(result['delivery_ready_for_final_verification'])
 
     def test_unfinished_historical_page_remains_required(self):
         self.page()

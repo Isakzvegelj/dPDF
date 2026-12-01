@@ -216,8 +216,13 @@ main and the annotated tag are pushed atomically, and existing tags are never mo
 A failed build leaves a resumable private pending-release marker; retry the same
 command after correcting the failure.
 
-The tag workflow publishes a GitHub development preview using GitHub CLI and its
-repository-scoped ephemeral Actions token.
+Use `./release.sh stable` after the approved milestone acceptance on the
+registered release authority. The tag workflow verifies the release manifest
+and publishes GitHub releases in their recorded channel. Use
+`./release.sh beta` for a qualified numbered beta selected by the installed
+controller. The Git tag and Windows asset names retain the full version,
+such as `v0.3.0-beta.1`. Its Fedora RPM version is `0.3.0~beta.1`
+and its Windows Installer product version is `0.3.1`.
 
 ### Windows installer and portable zip
 
