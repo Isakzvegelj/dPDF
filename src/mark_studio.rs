@@ -813,6 +813,7 @@ impl StudioSession {
         state.closed = false;
         state.refresh_needed = true;
         self.ui.show()?;
+        self.ui.invoke_focus_picker();
         Ok(())
     }
 
@@ -889,7 +890,7 @@ pub fn smoke(fixture: PathBuf) -> Result<()> {
     };
     std::fs::write(&source_path, &expected)?;
     session.show(false, false)?;
-    let state = session.state.clone();
+    let state_cell = session.state.clone();
     let weak = session.ui.as_weak();
     let failure = Rc::new(RefCell::new(None));
     let result = failure.clone();
@@ -898,13 +899,13 @@ pub fn smoke(fixture: PathBuf) -> Result<()> {
     let mut ticks = 0;
     check.start(slint::TimerMode::Repeated,Duration::from_millis(40),move || {
         let Some(ui)=weak.upgrade() else { return; };
-        let mut state=state.borrow_mut();
+        let mut state=state_cell.borrow_mut();
         ticks+=1;
         if ticks > 1000 {
             *failure.borrow_mut()=Some(format!("Studio smoke timed out at phase {phase}: {}",ui.get_status()));
             let _=slint::quit_event_loop(); return;
         }
-        let mut drag=None; let mut save=false; let mut save_size=false; let mut place=false; let mut pick_saved=false;
+        let mut drag=None; let mut save=false; let mut save_size=false; let mut place=false; let mut pick_saved=false; let mut escape_picker=false;
         let outcome=(|| -> Result<()> {
             match phase {
                 0 if !state.in_flight && !state.refresh_needed => {
@@ -986,9 +987,7 @@ pub fn smoke(fixture: PathBuf) -> Result<()> {
                         || *mark.bytes != std::fs::read(asset.root.join(&asset.id).join("cleaned.png"))?
                     { bail!("Quick placement changed the saved mark, size, target or usage"); }
                     println!("studio smoke: quick picker reused the saved PNG and millimetre size without opening a working image");
-                    state.clear(&ui);
-                    println!("studio smoke: working images released on close; complete");
-                    let _=slint::quit_event_loop(); phase=9;
+                    escape_picker=true; phase=9;
                 }
                 _=>{}
             }
@@ -1007,6 +1006,18 @@ pub fn smoke(fixture: PathBuf) -> Result<()> {
         if save_size { ui.invoke_save_size(); }
         if place { ui.invoke_place_mark(); }
         if pick_saved { ui.invoke_place_saved(1); }
+        if escape_picker {
+            use slint::platform::{Key, WindowEvent};
+            ui.invoke_focus_picker();
+            ui.window().dispatch_event(WindowEvent::KeyPressed { text: Key::Escape.into() });
+            let state = state_cell.borrow();
+            if !state.closed || state.placement.is_some() || state.pixels.is_some() {
+                *failure.borrow_mut() = Some("Escape did not cancel the saved-mark picker cleanly".into());
+            } else {
+                println!("studio smoke: Escape canceled the quick picker and released working images");
+            }
+            let _=slint::quit_event_loop();
+        }
     });
     session.ui.run()?;
     if let Some(error) = result.borrow_mut().take() {
