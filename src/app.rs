@@ -1451,6 +1451,37 @@ impl Application {
         self.refresh_markers(ui);
     }
 
+    fn relayout_at_anchor(&mut self, ui: &Workspace, anchor: Option<ViewportAnchor>) {
+        self.relayout(ui, false);
+        if let Some((x, y)) = anchor.and_then(|anchor| {
+            self.layout.as_ref()?.restore_viewport_anchor(
+                anchor,
+                (ui.get_viewport_width(), ui.get_viewport_height()),
+            )
+        }) {
+            ui.set_scroll_x(x);
+            ui.set_scroll_y(y);
+        }
+        self.refresh_markers(ui);
+    }
+
+    fn fit(&mut self, ui: &Workspace, zoom: Zoom) {
+        let Some(tab) = self.tabs.get_mut(self.active) else {
+            return;
+        };
+        if tab.view.zoom == zoom {
+            return;
+        }
+        let anchor = self.layout.as_ref().and_then(|layout| {
+            layout.viewport_anchor(
+                (ui.get_viewport_width(), ui.get_viewport_height()),
+                (ui.get_scroll_x(), ui.get_scroll_y()),
+            )
+        });
+        tab.view.zoom = zoom;
+        self.relayout_at_anchor(ui, anchor);
+    }
+
     fn update_page_label(&self, ui: &Workspace) {
         if let Some(tab) = self.tabs.get(self.active) {
             ui.set_current_page(tab.view.page as i32);
@@ -2047,14 +2078,12 @@ impl Application {
         let Some(layout) = &self.layout else {
             return;
         };
-        let Some(placement) = layout
-            .pages
-            .iter()
-            .find(|p| x >= p.x && x <= p.x + p.width && y >= p.y && y <= p.y + p.height)
-        else {
+        let Some(placement) = layout.nearest_page((x, y)) else {
             return;
         };
         let page = placement.page;
+        let x = x.clamp(placement.x, placement.x + placement.width);
+        let y = y.clamp(placement.y, placement.y + placement.height);
         let relative_x = (x - placement.x) / placement.width;
         let relative_y = (y - placement.y) / placement.height;
         let old_x = ui.get_scroll_x();
@@ -2792,17 +2821,7 @@ impl Application {
                     (ui.get_scroll_x(), ui.get_scroll_y()),
                 )
             });
-            self.relayout(ui, false);
-            if let Some((x, y)) = anchor.and_then(|anchor| {
-                self.layout.as_ref()?.restore_viewport_anchor(
-                    anchor,
-                    (ui.get_viewport_width(), ui.get_viewport_height()),
-                )
-            }) {
-                ui.set_scroll_x(x);
-                ui.set_scroll_y(y);
-            }
-            self.refresh_markers(ui);
+            self.relayout_at_anchor(ui, anchor);
         }
         let tab_width = ui.get_tab_strip_width() as i32;
         if !self.tabs.is_empty()
@@ -3651,15 +3670,12 @@ fn run_window(paths: Vec<PathBuf>, smoke: bool) -> Result<(), slint::PlatformErr
         state.zoom_around(&window, factor, x, y);
     });
     callback!(on_fit, |state, window, mode| {
-        let active = state.active;
-        if let Some(tab) = state.tabs.get_mut(active) {
-            tab.view.zoom = match mode {
-                1 => Zoom::FitWidth,
-                2 => Zoom::FitPage,
-                _ => Zoom::Scale(1.0),
-            };
-            state.relayout(&window, true);
-        }
+        let zoom = match mode {
+            1 => Zoom::FitWidth,
+            2 => Zoom::FitPage,
+            _ => Zoom::Scale(1.0),
+        };
+        state.fit(&window, zoom);
     });
     callback!(on_rotate, |state, window| {
         let active = state.active;

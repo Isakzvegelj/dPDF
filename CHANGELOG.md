@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Make Ctrl+wheel zoom work over blank page margins and between pages.
+
+- Keep the current reading position when changing fit modes.
+
 - Cancel unfinished searches when Find closes so the reader stays on the current page.
 
 - Close the saved signature and stamp picker with Escape.
