@@ -6,6 +6,8 @@
 
 - Keep the current reading position when changing fit modes.
 
+- Cancel unfinished searches when Find closes so the reader stays on the current page.
+
 ## 0.1.61 - 2026-12-02 - Development preview
 
 - Draw visible pages before prefetching adjacent pages when navigating or scrolling.

@@ -155,6 +155,7 @@ pub struct Application {
     reveal_active_tab: bool,
     pending: HashSet<RenderKey>,
     search_queue: search_queue::SearchQueue,
+    search_in_progress: bool,
     failed: HashSet<RenderKey>,
     pages: Rc<VecModel<PageTile>>,
     detail_tiles: Rc<VecModel<RasterTile>>,
@@ -1105,6 +1106,7 @@ impl Application {
             reveal_active_tab: true,
             pending: HashSet::new(),
             search_queue: search_queue::SearchQueue::default(),
+            search_in_progress: false,
             failed: HashSet::new(),
             pages: Rc::new(VecModel::default()),
             detail_tiles: Rc::new(VecModel::default()),
@@ -1325,6 +1327,7 @@ impl Application {
         let scroll = tab.view.scroll_y;
         let scroll_x = tab.view.scroll_x;
         self.worker.search_token.fetch_add(1, Ordering::Relaxed);
+        self.search_in_progress = false;
         self.tabs_model(ui);
         self.rebuild_sidebar(ui);
         self.relayout(ui, false);
@@ -1377,6 +1380,7 @@ impl Application {
                 .generation
                 .store(self.generation, Ordering::Relaxed);
             self.worker.search_token.fetch_add(1, Ordering::Relaxed);
+            self.search_in_progress = false;
             self.pages.set_vec(vec![]);
             self.detail_tiles.set_vec(vec![]);
             self.detail_keys.clear();
@@ -1732,9 +1736,18 @@ impl Application {
         ui.set_search_markers(ModelRc::default());
         let id = tab.info.id;
         let token = self.worker.search_token.fetch_add(1, Ordering::Relaxed) + 1;
+        self.search_in_progress = true;
         ui.set_search_label("Searching…".into());
         self.search_queue.replace(id, token, query);
         self.flush_search(ui);
+    }
+
+    fn cancel_search(&mut self, ui: &Workspace) {
+        if self.search_in_progress {
+            self.search_in_progress = false;
+            self.worker.search_token.fetch_add(1, Ordering::Relaxed);
+            ui.set_search_label("".into());
+        }
     }
 
     fn flush_search(&mut self, ui: &Workspace) {
@@ -1747,6 +1760,7 @@ impl Application {
             )
             .is_err()
         {
+            self.search_in_progress = false;
             ui.set_search_label("Search unavailable".into());
             ui.set_status("Search could not start: PDF worker is unavailable".into());
         }
@@ -2668,6 +2682,7 @@ impl Application {
                     if token != self.worker.search_token.load(Ordering::Relaxed) {
                         continue;
                     }
+                    self.search_in_progress = false;
                     if let Some(tab) = self.tabs.get_mut(self.active).filter(|t| t.info.id == id) {
                         tab.hits = hits;
                         tab.search_truncated = truncated;
@@ -3690,6 +3705,9 @@ fn run_window(paths: Vec<PathBuf>, smoke: bool) -> Result<(), slint::PlatformErr
         } else {
             state.search(&window, query.to_string());
         }
+    });
+    callback!(on_cancel_search, |state, window| {
+        state.cancel_search(&window);
     });
     callback!(on_next_result, |state, window, direction| {
         state.next_result(&window, direction);
