@@ -1671,10 +1671,11 @@ impl Application {
         let Some(tab) = self.tabs.get_mut(self.active) else {
             return;
         };
-        tab.view.page = page.min(tab.info.pages.len().saturating_sub(1));
+        let page = page.min(tab.info.pages.len().saturating_sub(1));
+        tab.view.page = page;
         self.relayout(ui, true);
         // Explicit navigation can submit the new viewport before the next UI tick.
-        self.request_visible(ui);
+        self.request_visible(ui, Some(page));
     }
 
     fn jump(&mut self, ui: &Workspace, value: &str) {
@@ -2075,7 +2076,7 @@ impl Application {
         self.refresh_markers(ui);
     }
 
-    fn request_visible(&mut self, ui: &Workspace) {
+    fn request_visible(&mut self, ui: &Workspace, requested_page: Option<usize>) {
         let Some(tab) = self.tabs.get_mut(self.active) else {
             return;
         };
@@ -2156,7 +2157,11 @@ impl Application {
             if self.frames.get(&placement.page) == Some(&key) {
                 continue;
             }
-            if placement.intersects_viewport(viewport) {
+            if requested_page == Some(placement.page) {
+                // In a zoomed spread, the requested page may lie outside the
+                // horizontal viewport. Submit it before other pages and details.
+                keys.insert(0, key);
+            } else if placement.intersects_viewport(viewport) {
                 keys.push(key);
             } else {
                 overscan_keys.push(key);
@@ -2804,7 +2809,7 @@ impl Application {
         }
         self.tab_strip_width = tab_width;
         self.remember_preferences(ui, false);
-        self.request_visible(ui);
+        self.request_visible(ui, None);
         if self.marker_offset != ui.get_scroll_y() {
             self.marker_offset = ui.get_scroll_y();
             self.refresh_markers(ui);
