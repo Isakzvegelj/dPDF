@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Limit continuous-view rendering and resize-anchor searches to the relevant page bands.
+
 - Exercise the registered release controller and its project policy in temporary integration fixtures.
 
 - Record the verified preview packages, desktop results and remaining reader acceptance gates.

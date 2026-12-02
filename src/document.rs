@@ -169,10 +169,23 @@ pub struct PagePlacement {
     pub height: f32,
 }
 
+const VIEWPORT_OVERSCAN: f32 = 100.0;
+
 impl PagePlacement {
     pub fn near_viewport(&self, scroll_y: f32, viewport_height: f32) -> bool {
         let top = -scroll_y;
-        self.y + self.height >= top - 100.0 && self.y <= top + viewport_height + 100.0
+        self.y + self.height >= top - VIEWPORT_OVERSCAN
+            && self.y <= top + viewport_height + VIEWPORT_OVERSCAN
+    }
+
+    fn vertical_distance(&self, y: f32) -> f32 {
+        (self.y - y).max(0.0).max(y - self.y - self.height)
+    }
+
+    fn distance_squared(&self, (x, y): (f32, f32)) -> f32 {
+        let dx = (self.x - x).max(0.0).max(x - self.x - self.width);
+        let dy = self.vertical_distance(y);
+        dx * dx + dy * dy
     }
 }
 
@@ -192,6 +205,41 @@ pub struct ViewportAnchor {
 }
 
 impl Layout {
+    pub fn viewport_candidates(&self, scroll_y: f32, viewport_height: f32) -> &[PagePlacement] {
+        if self.pages.len() <= 2 {
+            return &self.pages;
+        }
+        // Only continuous layouts have more than two pages. Page bands are
+        // ordered top to bottom and do not overlap.
+        let top = -scroll_y;
+        let start = self
+            .pages
+            .partition_point(|page| page.y + page.height < top - VIEWPORT_OVERSCAN);
+        let remaining = &self.pages[start..];
+        let end =
+            remaining.partition_point(|page| page.y <= top + viewport_height + VIEWPORT_OVERSCAN);
+        &remaining[..end]
+    }
+
+    fn anchor_candidates(&self, center: (f32, f32)) -> &[PagePlacement] {
+        if self.pages.len() <= 2 {
+            return &self.pages;
+        }
+        let split = self.pages.partition_point(|page| page.y <= center.1);
+        let (above, below) = self.pages.split_at(split);
+        let seed = &self.pages[split.saturating_sub(1)];
+        let limit = seed.distance_squared(center);
+        let outside = |page: &PagePlacement| {
+            let distance = page.vertical_distance(center.1);
+            distance * distance > limit
+        };
+        // Use vertical distance only to exclude candidates. Mixed widths can
+        // put the nearest page across a gap, and ties keep document order.
+        let start = above.partition_point(outside);
+        let end = below.partition_point(|page| !outside(page));
+        &self.pages[start..split + end]
+    }
+
     pub fn viewport_anchor(
         &self,
         viewport: (f32, f32),
@@ -207,19 +255,10 @@ impl Layout {
             return None;
         }
         let center = (width / 2.0 - scroll.0, height / 2.0 - scroll.1);
-        let distance = |page: &PagePlacement| {
-            let dx = (page.x - center.0)
-                .max(0.0)
-                .max(center.0 - page.x - page.width);
-            let dy = (page.y - center.1)
-                .max(0.0)
-                .max(center.1 - page.y - page.height);
-            dx * dx + dy * dy
-        };
-        let page = self
-            .pages
-            .iter()
-            .min_by(|a, b| distance(a).total_cmp(&distance(b)))?;
+        let page = self.anchor_candidates(center).iter().min_by(|a, b| {
+            a.distance_squared(center)
+                .total_cmp(&b.distance_squared(center))
+        })?;
         let x = ((center.0 - page.x) / page.width).clamp(0.0, 1.0);
         let y = ((center.1 - page.y) / page.height).clamp(0.0, 1.0);
         Some(ViewportAnchor {
@@ -399,6 +438,69 @@ mod tests {
                 .is_none()
         );
     }
+    #[test]
+    fn continuous_viewport_bounds_match_scanning_mixed_page_sizes() {
+        let sizes: Vec<_> = (0..2048)
+            .map(|index| PageSize {
+                width: [120.0, 612.0, 1600.0][index % 3],
+                height: [280.0, 792.0, 1100.0, 390.0][index % 4],
+            })
+            .collect();
+        let viewport = (1000.0, 640.0);
+        for rotation in 0..4 {
+            for zoom in [Zoom::FitWidth, Zoom::Scale(3.0)] {
+                let view = ViewState {
+                    mode: ViewMode::Continuous,
+                    rotation,
+                    zoom,
+                    ..Default::default()
+                };
+                let layout = page_layout(&sizes, &view, viewport.0, viewport.1);
+                for index in [0, 1, 1000, 1024, sizes.len() - 1] {
+                    let page = &layout.pages[index];
+                    for top in [
+                        page.y - 100.0 - viewport.1,
+                        page.y,
+                        page.y + page.height + 100.0,
+                    ] {
+                        let expected: Vec<_> = layout
+                            .pages
+                            .iter()
+                            .filter(|page| page.near_viewport(-top, viewport.1))
+                            .map(|page| page.page)
+                            .collect();
+                        let actual: Vec<_> = layout
+                            .viewport_candidates(-top, viewport.1)
+                            .iter()
+                            .map(|page| page.page)
+                            .collect();
+                        assert_eq!(actual, expected);
+                        assert!(actual.len() < 24);
+                    }
+                    let page_bottom = page.y + page.height;
+                    for y in [page.y - 8.0, page.y + page.height / 2.0, page_bottom + 8.0] {
+                        for x in [0.0, layout.width / 2.0, layout.width] {
+                            let scroll = (viewport.0 / 2.0 - x, viewport.1 / 2.0 - y);
+                            let center = (viewport.0 / 2.0 - scroll.0, viewport.1 / 2.0 - scroll.1);
+                            let nearest = layout
+                                .pages
+                                .iter()
+                                .min_by(|a, b| {
+                                    a.distance_squared(center)
+                                        .total_cmp(&b.distance_squared(center))
+                                })
+                                .unwrap();
+                            assert_eq!(
+                                layout.viewport_anchor(viewport, scroll).unwrap().page,
+                                nearest.page
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn tab_reveal_handles_wrap_resize_removal_and_keeps_visible_positions() {
         let width = 212.0;
