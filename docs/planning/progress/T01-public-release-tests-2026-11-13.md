@@ -94,3 +94,21 @@ recorded /tmp/dpdf-before-base-update.patch and file hashes, created local branc
 work/implementation-plan and advanced its index/base with a mixed reset. Verified
 all 42 previously modified/untracked file contents unchanged. Unrelated Astra and
 T02/T03/T04/T12/T19 work is preserved; the original local task branch remains.
+
+## Registered controller integration — 2 December 2026
+
+The installed release authority used its existing fallback controller with its
+own policy. The former fixture required the standard Ruby launcher even when
+the product adapter selected the fallback. The repaired fixture stages the same
+policy and local controller that the adapter can use for release preparation.
+
+All 14 public unit tests passed. The registered integration ran 11 fixture
+cases, with the three mocked-policy and mocked-process tests left to the public
+unit run. Patch, stable and numbered beta preparation and resumption passed.
+The patch ceiling refused a cross-milestone promotion. No working source versions,
+release tags or published assets changed during the tests.
+
+The separate Ruby-backed installation on the development workstation returned
+an unnumbered beta. The dPDF adapter rejects that result before writing the
+fixture, and the public tests cover the rejection. The registered authority
+returned a numbered beta. [Repeatable test command](../../TESTING.md#release-file-consistency)

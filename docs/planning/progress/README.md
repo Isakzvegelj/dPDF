@@ -7,7 +7,7 @@ exact-source hosted checks and installed Fedora results. The
 
 | Task | State | Evidence / next action |
 | --- | --- | --- |
-| T01 | DONE for public portability | Public unit split merged #5; installed authority integration remains separately pending |
+| T01 | DONE for public portability and installed tests | Public unit split merged #5. [Registered controller integration](T01-public-release-tests-2026-11-13.md#registered-controller-integration--2-december-2026) exercised patch, stable and numbered beta in temporary files |
 | T02 | DONE for reconciliation/publication | T02-documentation-2026-11-13.md; canonical documentation and plan/evidence merged in PR #15; later receipts remain pending |
 | T03 | Lifecycle stack merged | #10/#16/#17 integrated on main. Held-helper, exact-source native print and discovery evidence is retained in [T03 print ownership](T03-print-ownership-2026-11-14.md). Operator and physical-print checks remain in T06/T09/T20 |
 | T04 | DONE for implementation/generated checks | Shared selectors and history fixes merged #4/#9/#12/#13; explicit focus rules and three-scale native X11 replays. See T04-exit-2026-11-13.md; actual Wayland/Windows visual/input acceptance remains T06 |
