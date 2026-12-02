@@ -168,6 +168,8 @@ export component Workspace inherits Window {
     out property <float> mark-handle-window-y;
     out property <float> mark-width-window-x;
     out property <float> mark-width-window-y;
+    out property <float> mark-opacity-window-x;
+    out property <float> mark-opacity-window-y;
     in-out property <string> mark-width;
     in-out property <string> mark-height;
     in-out property <string> mark-opacity: "100";
@@ -601,7 +603,17 @@ export component Workspace inherits Window {
                         LineEdit { changed has-focus => { root.mark-height-editing = self.has-focus; } text <=> root.mark-height; enabled: root.mark-selected; width: 65px; accepted => { root.apply-mark-size(false); } }
                         CheckBox { text: "Lock ratio"; checked <=> root.mark-lock; enabled: root.mark-selected; }
                         Text { text: "Opacity %"; color: Palette.foreground; vertical-alignment: center; }
-                        LineEdit { changed has-focus => { root.mark-opacity-editing = self.has-focus; } text <=> root.mark-opacity; enabled: root.mark-selected; width: 55px; }
+                        LineEdit {
+                            property <length> window-x: self.absolute-position.x;
+                            property <length> window-y: self.absolute-position.y;
+                            changed window-x => { root.mark-opacity-window-x = self.window-x / 1px; }
+                            changed window-y => { root.mark-opacity-window-y = self.window-y / 1px; }
+                            changed has-focus => { root.mark-opacity-editing = self.has-focus; }
+                            text <=> root.mark-opacity;
+                            enabled: root.mark-selected;
+                            width: 55px;
+                            accepted => { root.apply-mark-size(false); }
+                        }
                         Button { text: "Apply"; enabled: root.mark-selected; clicked => { root.apply-mark-size(false); } }
                         Button { text: "Reset size"; enabled: root.mark-selected; clicked => { root.apply-mark-size(true); } }
                         Button { text: "Remove"; enabled: root.mark-selected; clicked => { root.remove-mark(); } }

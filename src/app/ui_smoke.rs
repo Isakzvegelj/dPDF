@@ -2480,15 +2480,25 @@ impl SmokeCheck {
                 ui.set_mark_width("35".into());
                 ui.set_mark_height("25".into());
                 ui.set_mark_opacity("70".into());
-                app.size_mark(ui, false);
+                let _ = ui.window().take_snapshot();
+                let point = slint::LogicalPosition::new(
+                    ui.get_mark_opacity_window_x() + 20.0,
+                    ui.get_mark_opacity_window_y() + 12.0,
+                );
+                self.pending_selection = Some((point, point));
+                self.pending_key = Some((false, slint::platform::Key::Return.into()));
+                self.stage = 92;
+            }
+            92 => {
                 let mark = &app.tabs[0].marks.items[0];
                 if (mark.placement.geometry.width_mm - 35.0).abs() > 0.001
                     || (mark.placement.opacity - 0.7).abs() > 0.001
                 {
-                    self.failure = Some("Numeric mark controls did not apply".into());
+                    self.failure = Some("Enter did not apply the numeric mark controls".into());
                     let _ = slint::quit_event_loop();
                     return;
                 }
+                ui.invoke_focus_reader();
                 self.pending_key = Some((true, "z".into()));
                 self.stage = 41;
             }
