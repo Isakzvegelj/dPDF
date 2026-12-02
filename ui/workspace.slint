@@ -279,7 +279,13 @@ export component Workspace inherits Window {
                 if (event.text == "o") { root.open(); return accept; }
                 if ((event.text == "s" || event.text == "S")) { root.save-copy(); return accept; }
                 if (event.text == "p") { if root.has-document { root.request-print(); } return accept; }
-                if (event.text == "f") { root.search-visible = true; search-input.focus(); return accept; }
+                if (event.text == "f") {
+                    if root.has-document {
+                        root.search-visible = true;
+                        search-input.focus();
+                    }
+                    return accept;
+                }
                 if (event.text == "+" || event.text == "=") { root.zoom(1.2); return accept; }
                 if (event.text == "-") { root.zoom(1 / 1.2); return accept; }
                 if (event.text == "0") { root.fit(1); return accept; }
@@ -288,7 +294,13 @@ export component Workspace inherits Window {
             }
             if (event.text == Key.F9) { root.sidebar-visible = !root.sidebar-visible; return accept; }
             if (event.text == Key.F1) { root.show-about(); return accept; }
-            if (event.text == Key.F3) { root.search-visible = true; root.next-result(event.modifiers.shift ? -1 : 1); return accept; }
+            if (event.text == Key.F3) {
+                if root.has-document {
+                    root.search-visible = true;
+                    root.next-result(event.modifiers.shift ? -1 : 1);
+                }
+                return accept;
+            }
             if (event.text == Key.Escape) { view-menu.close(); overflow-menu.close(); root.zoom-entry = root.zoom-label; keys.focus(); root.review-tool=0; root.clear-selection(); root.close-search-panel(); root.share-visible = false; root.privacy-visible = false; root.print-visible = false; root.page-ops-visible = false; return accept; }
             return reject;
         }

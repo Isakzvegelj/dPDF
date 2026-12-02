@@ -522,10 +522,24 @@ impl SmokeCheck {
                     if ui.get_tab_strip_x().abs() > 0.5 {
                         anyhow::bail!("Closing every tab retained a scroll offset");
                     }
-                    app.open(ui, self.tab_reopen.as_ref().unwrap().clone());
+                    self.pending_key = Some((true, "f".into()));
                     self.stage = 11;
                 }
-                11 if app.tabs.len() == 1 && ready => {
+                11 => {
+                    if ui.get_search_visible() {
+                        anyhow::bail!("Ctrl+F opened Find without a document");
+                    }
+                    self.pending_key = Some((false, slint::platform::Key::F3.into()));
+                    self.stage = 12;
+                }
+                12 => {
+                    if ui.get_search_visible() {
+                        anyhow::bail!("F3 opened Find without a document");
+                    }
+                    app.open(ui, self.tab_reopen.as_ref().unwrap().clone());
+                    self.stage = 13;
+                }
+                13 if app.tabs.len() == 1 && ready => {
                     visible(app)?;
                     if app.active != 0 || ui.get_tab_strip_x().abs() > 0.5 {
                         anyhow::bail!("Reopening a document inherited a stale tab position");
@@ -534,7 +548,7 @@ impl SmokeCheck {
                         "tabs: resizing, active/background closure and empty-to-reopen preserve tab visibility and identity"
                     );
                     let _ = slint::quit_event_loop();
-                    self.stage = 12;
+                    self.stage = 14;
                 }
                 _ => {}
             }

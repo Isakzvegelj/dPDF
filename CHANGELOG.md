@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep Find closed when no PDF is open and Ctrl+F or F3 is pressed.
+
 ## 0.1.63 - 2026-12-02 - Development preview
 
 - Close the saved signature and stamp picker with Escape.
