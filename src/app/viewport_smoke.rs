@@ -245,6 +245,19 @@ impl Check {
             24 if app.worker.render_requests_in_flight() == 0 => {
                 let target = 37;
                 app.go_to(ui, target);
+                let page = app
+                    .layout
+                    .as_ref()
+                    .unwrap()
+                    .pages
+                    .iter()
+                    .find(|page| page.page == target)
+                    .context("Explicit jump did not lay out its requested page")?;
+                let left = page.x + ui.get_scroll_x();
+                anyhow::ensure!(
+                    (0.0..ui.get_viewport_width()).contains(&left),
+                    "An explicit jump in a zoomed spread left the requested page offscreen"
+                );
                 anyhow::ensure!(
                     app.pending
                         .iter()

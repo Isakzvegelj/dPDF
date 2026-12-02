@@ -4,6 +4,8 @@
 
 - Draw visible pages before prefetching adjacent pages when navigating or scrolling.
 
+- Bring the requested right-hand page into view when jumping in a zoomed two-page spread.
+
 ## 0.1.60 - 2026-12-02 - Development preview
 
 - Limit continuous-view rendering and resize-anchor searches to the relevant page bands.

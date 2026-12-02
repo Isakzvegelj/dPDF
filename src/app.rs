@@ -1438,17 +1438,9 @@ impl Application {
             .into(),
         );
         if jump {
-            let y = if tab.view.mode == ViewMode::Continuous {
-                layout
-                    .pages
-                    .iter()
-                    .find(|p| p.page == tab.view.page)
-                    .map_or(0.0, |p| -(p.y - 16.0))
-            } else {
-                0.0
-            };
+            let (x, y) = layout.scroll_for_page_jump(&tab.view, width);
             ui.set_scroll_y(y);
-            ui.set_scroll_x(0.0);
+            ui.set_scroll_x(x);
         }
         self.layout = Some(layout);
         self.update_page_label(ui);
