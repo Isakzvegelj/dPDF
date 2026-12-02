@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Show a direct Place button in the Marks picker when there is one saved signature or stamp.
+
 ## 0.1.63 - 2026-12-02 - Development preview
 
 - Close the saved signature and stamp picker with Escape.

@@ -71,7 +71,24 @@ export component MarkStudioWindow inherits Window {
         }
         if root.quick-pick: VerticalLayout {
             padding: 12px; spacing: 8px;
-            ComboBox {
+            if root.assets.length == 2: HorizontalLayout {
+                spacing: 6px;
+                Text {
+                    text: root.assets[1];
+                    color: Palette.foreground;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                    overflow: elide;
+                }
+                Button {
+                    text: "Place";
+                    accessible-label: "Place saved mark: " + root.assets[1];
+                    enabled: !root.busy && root.can-place;
+                    clicked => { root.place-saved(1); }
+                }
+            }
+            if root.assets.length != 2: ComboBox {
                 accessible-label: "Saved signature or stamp";
                 model: root.assets;
                 current-index <=> root.selected-asset;
