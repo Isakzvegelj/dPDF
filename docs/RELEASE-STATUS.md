@@ -1,5 +1,36 @@
 # Development preview delivery status
 
+## v0.1.59 — published and verified on 2 December 2026
+
+The development preview uses source `b9afaad0f084be9985cf21c4541498585b183518`.
+
+| Component | Evidence |
+| --- | --- |
+| Windows MSI and portable ZIP, Fedora RPMs and source RPMs, and checksums | [GitHub release](https://github.com/w3fans/dPDF/releases/tag/v0.1.59) |
+| Signed Fedora 44 and 45 packages in the shared repository | [COPR build 11418619](https://copr.fedorainfracloud.org/coprs/zvegelj/apps/build/11418619/) |
+| Linux regressions and repository checks | [Exact release source CI](https://github.com/w3fans/dPDF/actions/runs/46741911539) |
+| Hosted Windows application checks | [Exact release source validation](https://github.com/w3fans/dPDF/actions/runs/46741911619) |
+| Hosted Windows MSI installation, launch, removal, and generated-profile retention | [Installer workflow](https://github.com/w3fans/dPDF/actions/runs/46741911621) |
+
+Both signed Fedora packages passed isolated upgrade from v0.1.58, desktop-entry
+launch and removal. The PDF default, generated document, preferences and saved
+mark were preserved. The signed Fedora 45 reader printed page 7 of a generated
+contract to a one-page PDF via the GTK dialogs in a private Wayland session. qpdf
+checked the output, and text rendered on the printed page identified page 7.
+The original PDF bytes stayed unchanged.
+
+On the same private X11 display with software rendering and warm file caches,
+the signed Fedora 45 preview displayed the first page in median times of
+135–155 ms and the next page in 56–77 ms across a 50-page generated contract,
+a 585-page public report and a 120-page generated scan. GNOME Papers 51.1 took
+487–526 ms and 70–122 ms on those cases. The median for each document used five
+interleaved startup and seven navigation measurements per reader. Trackpad
+scrolling, display scaling and physical printing require separate desktop checks.
+
+Stable v0.2.0 still needs the operator walkthrough, Windows workstation results,
+and physical paper output and size measurements on both platforms.
+[Stable acceptance gates](MILESTONES.md#v020--stable-fast-reader)
+
 ## v0.1.55 — published and verified
 
 Source `dc01fd103b4e14bef07f6df716d267aac6c629ee`.

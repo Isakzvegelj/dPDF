@@ -1,9 +1,9 @@
 # Implementation progress index
 
-The latest reader readiness checkpoint records the published v0.1.54 preview,
-the approved source exercised on a hosted Windows desktop, and current
-development evidence. See the [stable-reader readiness record](T20-reader-readiness-2026-11-29.md)
-for acceptance still due on the actual release candidate.
+The [preview release record](../../RELEASE-STATUS.md) lists verified packages,
+exact-source hosted checks and installed Fedora results. The
+[stable-reader readiness record](T20-reader-readiness-2026-11-29.md) retains the
+29 November baseline and links the remaining operator acceptance criteria.
 
 | Task | State | Evidence / next action |
 | --- | --- | --- |
@@ -13,7 +13,7 @@ for acceptance still due on the actual release candidate.
 | T04 | DONE for implementation/generated checks | Shared selectors and history fixes merged #4/#9/#12/#13; explicit focus rules and three-scale native X11 replays. See T04-exit-2026-11-13.md; actual Wayland/Windows visual/input acceptance remains T06 |
 | T05 | Tiles merged, representative performance pending | [#26](https://github.com/w3fans/dPDF/pull/26) landed bounded high-zoom tiles and native geometry diagnostics. [Ten paired current-runtime repetitions](T20-linux-reader-replay-2026-11-29.md#paired-ordinary-path-measurements) stayed within the proposed guard across six generated cases. Record office-document performance on the acceptance platforms |
 | T06 | IN_PROGRESS | [Private Wayland controls](T06-wayland-controls-2026-11-29.md) cover viewport, tabs, clipboard and thumbnail reorder. [Current Linux reader replay](T20-linux-reader-replay-2026-11-29.md#reader-behavior) confirms native input through the file portal, layouts, zoom and Save As. Operator GNOME and Windows acceptance remains open |
-| T07 | REVIEW | [#27](https://github.com/w3fans/dPDF/pull/27) adds the protected input queue and compatibility checks. [Refreshed hosted checks passed](https://github.com/w3fans/dPDF/actions/runs/46214710275), with 36 compatibility cases on each platform and 16 protected-source cases on Linux. Experienced lifecycle/metadata review and owner Scenario B remain |
+| T07 | REVIEW | [#27](https://github.com/w3fans/dPDF/pull/27) adds the protected input queue and compatibility checks. [Earlier hosted checks](https://github.com/w3fans/dPDF/actions/runs/46214710275) passed 36 compatibility cases on each platform and 16 protected-source cases on Linux. The [v0.1.59 reconciliation](https://github.com/w3fans/dPDF/actions/runs/46943831150) has its own results. Experienced lifecycle/metadata review and owner Scenario B remain |
 | T08 | IN_PROGRESS | [Merged Windows virtual timing](T08-windows-print-measurements-2026-11-29.md) includes separate GDI job IDs and phase measurements for 50 pages and page 7. Physical driver and spool measurements and the optimization decision remain |
 | T09 | FIXTURES_READY | [Physical printer qualification](T09-physical-print-2026-11-29.md) includes page-7 and 40 mm ruler fixtures with exact input hashes. Physical queues, sheet measurements and signed-off results remain pending on Fedora and Windows |
 | T10 | PENDING T06/T07/T09 | Mark/recovery/interop and physical sizing acceptance |
