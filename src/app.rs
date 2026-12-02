@@ -1758,10 +1758,12 @@ impl Application {
             return;
         };
         let mut markers = Vec::new();
+        let offset = ui.get_scroll_y();
+        let height = ui.get_viewport_height();
         for placement in layout
-            .pages
+            .viewport_candidates(offset, height)
             .iter()
-            .filter(|p| p.near_viewport(ui.get_scroll_y(), ui.get_viewport_height()))
+            .filter(|page| page.near_viewport(offset, height))
         {
             for (index, hit) in tab
                 .hits
@@ -2085,21 +2087,26 @@ impl Application {
         let height = ui.get_viewport_height();
         tab.view.scroll_y = offset;
         tab.view.scroll_x = ui.get_scroll_x();
-        if tab.view.mode == ViewMode::Continuous
-            && let Some(page) = layout
+        if tab.view.mode == ViewMode::Continuous {
+            let cutoff = -offset + 20.0;
+            let index = layout
                 .pages
-                .iter()
-                .find(|p| p.y + p.height > -offset + 20.0)
-        {
-            tab.view.page = page.page;
+                .partition_point(|page| page.y + page.height <= cutoff);
+            if let Some(page) = layout
+                .pages
+                .get(index)
+                .filter(|page| page.y + page.height > cutoff)
+            {
+                tab.view.page = page.page;
+            }
         }
         let id = tab.info.id;
         let rotation = tab.view.rotation;
         let scale = ui.window().scale_factor();
-        let visible: Vec<_> = layout
-            .pages
+        let candidates = layout.viewport_candidates(offset, height);
+        let visible: Vec<_> = candidates
             .iter()
-            .filter(|p| p.near_viewport(offset, height))
+            .filter(|page| page.near_viewport(offset, height))
             .collect();
         let window: Vec<_> = visible.iter().map(|p| p.page).collect();
         if self.render_window != window {
@@ -2149,7 +2156,7 @@ impl Application {
             }
         }
         let detail_plan = crate::raster_tiles::plan(
-            &layout.pages,
+            candidates,
             (-ui.get_scroll_x(), -offset, ui.get_viewport_width(), height),
             scale,
         );
