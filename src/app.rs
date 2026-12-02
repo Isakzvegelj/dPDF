@@ -1675,7 +1675,7 @@ impl Application {
         tab.view.page = page;
         self.relayout(ui, true);
         // Explicit navigation can submit the new viewport before the next UI tick.
-        self.request_visible(ui, Some(page));
+        self.request_visible_with_target(ui, Some(page));
     }
 
     fn jump(&mut self, ui: &Workspace, value: &str) {
@@ -2076,7 +2076,11 @@ impl Application {
         self.refresh_markers(ui);
     }
 
-    fn request_visible(&mut self, ui: &Workspace, requested_page: Option<usize>) {
+    fn request_visible(&mut self, ui: &Workspace) {
+        self.request_visible_with_target(ui, None);
+    }
+
+    fn request_visible_with_target(&mut self, ui: &Workspace, requested_page: Option<usize>) {
         let Some(tab) = self.tabs.get_mut(self.active) else {
             return;
         };
@@ -2809,7 +2813,7 @@ impl Application {
         }
         self.tab_strip_width = tab_width;
         self.remember_preferences(ui, false);
-        self.request_visible(ui, None);
+        self.request_visible(ui);
         if self.marker_offset != ui.get_scroll_y() {
             self.marker_offset = ui.get_scroll_y();
             self.refresh_markers(ui);
