@@ -2140,7 +2140,9 @@ impl Application {
             );
             self.render_window = window;
         }
+        let viewport = (-ui.get_scroll_x(), -offset, ui.get_viewport_width(), height);
         let mut keys = Vec::new();
+        let mut overscan_keys = Vec::new();
         for placement in visible {
             let width = ((placement.width * scale / 64.0).ceil() as i32 * 64).clamp(64, 3072);
             let key = RenderKey {
@@ -2151,15 +2153,16 @@ impl Application {
                 thumbnail: false,
                 region: None,
             };
-            if self.frames.get(&placement.page) != Some(&key) {
+            if self.frames.get(&placement.page) == Some(&key) {
+                continue;
+            }
+            if placement.intersects_viewport(viewport) {
                 keys.push(key);
+            } else {
+                overscan_keys.push(key);
             }
         }
-        let detail_plan = crate::raster_tiles::plan(
-            candidates,
-            (-ui.get_scroll_x(), -offset, ui.get_viewport_width(), height),
-            scale,
-        );
+        let detail_plan = crate::raster_tiles::plan(candidates, viewport, scale);
         let detail_keys: Vec<_> = detail_plan
             .iter()
             .map(|p| RenderKey {
@@ -2206,6 +2209,9 @@ impl Application {
                 .filter(|key| !self.detail_images.contains_key(key))
                 .cloned(),
         );
+        // A complex adjoining page can take longer to render than the newly
+        // requested page. Prefetch it after the viewport and its detail tiles.
+        keys.extend(overscan_keys);
         if ui.get_sidebar_visible() && ui.get_sidebar_tab() == 0 {
             let first = (ui.get_sidebar_offset().max(0.0) / 174.0) as usize;
             let end = (first + (ui.get_sidebar_height().max(0.0) / 174.0).ceil() as usize + 2)

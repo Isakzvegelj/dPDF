@@ -172,6 +172,13 @@ pub struct PagePlacement {
 const VIEWPORT_OVERSCAN: f32 = 100.0;
 
 impl PagePlacement {
+    pub fn intersects_viewport(&self, (x, y, width, height): (f32, f32, f32, f32)) -> bool {
+        self.x < x + width
+            && self.x + self.width > x
+            && self.y < y + height
+            && self.y + self.height > y
+    }
+
     pub fn near_viewport(&self, scroll_y: f32, viewport_height: f32) -> bool {
         let top = -scroll_y;
         self.y + self.height >= top - VIEWPORT_OVERSCAN
@@ -499,6 +506,36 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn page_jump_distinguishes_the_visible_page_from_a_touching_neighbor() {
+        let sizes = vec![
+            PageSize {
+                width: 612.0,
+                height: 792.0,
+            };
+            5
+        ];
+        let view = ViewState {
+            page: 2,
+            mode: ViewMode::Continuous,
+            ..Default::default()
+        };
+        let layout = page_layout(&sizes, &view, 1000.0, 640.0);
+        let previous = &layout.pages[1];
+        let target = &layout.pages[2];
+        let top = previous.y + previous.height;
+        let viewport = (0.0, top, 1000.0, 640.0);
+        let candidates = layout.viewport_candidates(-top, viewport.3);
+        assert_eq!(
+            candidates.iter().map(|p| p.page).collect::<Vec<_>>(),
+            vec![1, 2]
+        );
+        assert!(target.intersects_viewport(viewport));
+        assert!(!previous.intersects_viewport(viewport));
+        assert!(previous.intersects_viewport((0.0, top - 1.0, 1000.0, 640.0)));
+        assert!(!target.intersects_viewport((layout.width, top, 1000.0, 640.0)));
     }
 
     #[test]

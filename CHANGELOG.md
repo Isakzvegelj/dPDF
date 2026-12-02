@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Draw visible pages before prefetching adjacent pages when navigating or scrolling.
+
 ## 0.1.60 - 2026-12-02 - Development preview
 
 - Limit continuous-view rendering and resize-anchor searches to the relevant page bands.
