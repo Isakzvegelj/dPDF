@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Apply an edited stamp opacity when pressing Enter in the opacity field.
+
 ## 0.1.62 - 2026-12-02 - Development preview
 
 - Make Ctrl+wheel zoom work over blank page margins and between pages.
