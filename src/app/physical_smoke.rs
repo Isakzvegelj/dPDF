@@ -211,6 +211,31 @@ impl Check {
                     return Ok(false);
                 }
                 app.tabs[0].marks = Default::default();
+                app.tabs[0].view.mode = ViewMode::Single;
+                app.tabs[0].view.zoom = Zoom::Scale(3.0);
+                app.relayout(ui, true);
+                let viewport = (ui.get_viewport_width(), ui.get_viewport_height());
+                let layout = app.layout.as_ref().context("Missing zoomed layout")?;
+                let scroll_y = (viewport.1 - layout.height).min(0.0);
+                ui.set_scroll_y(scroll_y);
+                let anchor = layout
+                    .viewport_anchor(viewport, (ui.get_scroll_x(), scroll_y))
+                    .context("Missing zoomed reading point")?;
+                app.fit(ui, Zoom::FitWidth);
+                let layout = app.layout.as_ref().context("Missing fit-width layout")?;
+                let (_, y) = layout
+                    .restore_viewport_anchor(anchor, viewport)
+                    .context("Fit width lost the reading point")?;
+                ensure!(
+                    (y - ui.get_scroll_y()).abs() < 1.0,
+                    "Fit width moved the reading point"
+                );
+                let generation = app.generation;
+                app.fit(ui, Zoom::FitWidth);
+                ensure!(
+                    app.generation == generation,
+                    "Repeated Fit width caused another reflow"
+                );
                 for mode in [ViewMode::Single, ViewMode::Continuous, ViewMode::Facing] {
                     for rotation in [0, 1] {
                         app.tabs[0].view.mode = mode;
