@@ -1,6 +1,6 @@
 [package]
 name = "dpdf"
-version = "0.1.60"
+version = "0.1.61"
 edition = "2024"
 description = "A compact native PDF workspace"
 license = "Apache-2.0"

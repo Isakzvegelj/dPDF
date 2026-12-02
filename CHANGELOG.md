@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.61 - 2026-12-02 - Development preview
+
 - Draw visible pages before prefetching adjacent pages when navigating or scrolling.
 
 - Bring the requested right-hand page into view when jumping in a zoomed two-page spread.
