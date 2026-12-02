@@ -2,13 +2,15 @@
 
 ## Unreleased
 
+- Close the saved signature and stamp picker with Escape.
+
+## 0.1.62 - 2026-12-02 - Development preview
+
 - Make Ctrl+wheel zoom work over blank page margins and between pages.
 
 - Keep the current reading position when changing fit modes.
 
 - Cancel unfinished searches when Find closes so the reader stays on the current page.
-
-- Close the saved signature and stamp picker with Escape.
 
 ## 0.1.61 - 2026-12-02 - Development preview
 
