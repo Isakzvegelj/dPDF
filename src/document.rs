@@ -268,6 +268,16 @@ impl Layout {
         &self.pages[start..split + end]
     }
 
+    pub fn nearest_page(&self, point: (f32, f32)) -> Option<&PagePlacement> {
+        if !point.0.is_finite() || !point.1.is_finite() {
+            return None;
+        }
+        self.anchor_candidates(point).iter().min_by(|a, b| {
+            a.distance_squared(point)
+                .total_cmp(&b.distance_squared(point))
+        })
+    }
+
     pub fn viewport_anchor(
         &self,
         viewport: (f32, f32),
@@ -283,10 +293,7 @@ impl Layout {
             return None;
         }
         let center = (width / 2.0 - scroll.0, height / 2.0 - scroll.1);
-        let page = self.anchor_candidates(center).iter().min_by(|a, b| {
-            a.distance_squared(center)
-                .total_cmp(&b.distance_squared(center))
-        })?;
+        let page = self.nearest_page(center)?;
         let x = ((center.0 - page.x) / page.width).clamp(0.0, 1.0);
         let y = ((center.1 - page.y) / page.height).clamp(0.0, 1.0);
         Some(ViewportAnchor {
@@ -657,6 +664,21 @@ mod tests {
         assert!((restored.x - rect.x).abs() < 0.0001);
         assert!((restored.y - rect.y).abs() < 0.0001);
         assert_eq!(rect.rotated(4), rect);
+    }
+
+    #[test]
+    fn zoom_can_anchor_in_a_side_margin_or_between_pages() {
+        let view = ViewState {
+            mode: ViewMode::Continuous,
+            zoom: Zoom::Scale(0.75),
+            ..Default::default()
+        };
+        let layout = page_layout(&sizes(), &view, 1000.0, 800.0);
+        let page = &layout.pages[1];
+        let side_margin = (page.x + page.width + 10.0, page.y + page.height / 2.0);
+        let gap = (page.x + page.width / 2.0, page.y - PAGE_GAP / 4.0);
+        assert_eq!(layout.nearest_page(side_margin).unwrap().page, 1);
+        assert_eq!(layout.nearest_page(gap).unwrap().page, 1);
     }
 
     #[test]

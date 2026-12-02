@@ -2033,14 +2033,12 @@ impl Application {
         let Some(layout) = &self.layout else {
             return;
         };
-        let Some(placement) = layout
-            .pages
-            .iter()
-            .find(|p| x >= p.x && x <= p.x + p.width && y >= p.y && y <= p.y + p.height)
-        else {
+        let Some(placement) = layout.nearest_page((x, y)) else {
             return;
         };
         let page = placement.page;
+        let x = x.clamp(placement.x, placement.x + placement.width);
+        let y = y.clamp(placement.y, placement.y + placement.height);
         let relative_x = (x - placement.x) / placement.width;
         let relative_y = (y - placement.y) / placement.height;
         let old_x = ui.get_scroll_x();

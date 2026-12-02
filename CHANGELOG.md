@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Make Ctrl+wheel zoom work over blank page margins and between pages.
+
 ## 0.1.61 - 2026-12-02 - Development preview
 
 - Draw visible pages before prefetching adjacent pages when navigating or scrolling.
