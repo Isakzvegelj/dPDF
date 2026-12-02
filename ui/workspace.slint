@@ -233,6 +233,7 @@ export component Workspace inherits Window {
     callback rotate();
     callback change-view(int);
     callback search(string);
+    callback cancel-search();
     callback next-result(int);
     callback select-sidebar(int);
     callback select-text(int, float, float, float, float, bool);
@@ -258,6 +259,13 @@ export component Workspace inherits Window {
     public function focus-reader() {
         if !root.password-required { keys.focus(); }
     }
+    function close-search-panel() {
+        if (root.search-visible) {
+            root.search-visible = false;
+            root.cancel-search();
+            keys.focus();
+        }
+    }
     forward-focus: keys;
     keys := FocusScope {
         capture-key-pressed(event) => {
@@ -279,7 +287,7 @@ export component Workspace inherits Window {
             if (event.text == Key.F9) { root.sidebar-visible = !root.sidebar-visible; return accept; }
             if (event.text == Key.F1) { root.show-about(); return accept; }
             if (event.text == Key.F3) { root.search-visible = true; root.next-result(event.modifiers.shift ? -1 : 1); return accept; }
-            if (event.text == Key.Escape) { view-menu.close(); overflow-menu.close(); root.zoom-entry = root.zoom-label; keys.focus(); root.review-tool=0; root.clear-selection(); root.search-visible = false; root.share-visible = false; root.privacy-visible = false; root.print-visible = false; root.page-ops-visible = false; return accept; }
+            if (event.text == Key.Escape) { view-menu.close(); overflow-menu.close(); root.zoom-entry = root.zoom-label; keys.focus(); root.review-tool=0; root.clear-selection(); root.close-search-panel(); root.share-visible = false; root.privacy-visible = false; root.print-visible = false; root.page-ops-visible = false; return accept; }
             return reject;
         }
         key-pressed(event) => {
@@ -348,7 +356,14 @@ export component Workspace inherits Window {
                         description: "Find (Ctrl+F)";
                         icon: @image-url("assets/toolbar-find.png");
                         enabled: root.has-document;
-                        clicked => { root.search-visible = !root.search-visible; search-input.focus(); }
+                        clicked => {
+                            if (root.search-visible) {
+                                root.close-search-panel();
+                            } else {
+                                root.search-visible = true;
+                                search-input.focus();
+                            }
+                        }
                     }
                     Rectangle { horizontal-stretch: 1; }
                     ToolbarButton { description: "Previous page"; text: "‹"; enabled: root.has-document; clicked => { root.navigate(-1); } }
@@ -467,7 +482,7 @@ export component Workspace inherits Window {
                     Button { text: "Previous"; clicked => { root.next-result(-1); } }
                     Button { text: "Next"; clicked => { root.next-result(1); } }
                     Text { text: root.search-label; min-width: 150px; color: Palette.foreground; vertical-alignment: center; }
-                    Button { text: "×"; clicked => { root.search-visible = false; keys.focus(); } }
+                    Button { text: "×"; clicked => { root.close-search-panel(); } }
                 }
             }
             if root.privacy-visible: Rectangle {

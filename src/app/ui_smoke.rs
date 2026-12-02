@@ -1814,6 +1814,17 @@ impl SmokeCheck {
                 let id = tab.info.id;
                 assert!(blocked.try_send(Command::Snapshot(id)).is_ok());
                 let live = std::mem::replace(&mut app.worker.commands, blocked);
+                app.search(ui, "cancelled-find-fixture".into());
+                let cancelled = app.worker.search_token.load(Ordering::Relaxed);
+                app.cancel_search(ui);
+                assert_ne!(app.worker.search_token.load(Ordering::Relaxed), cancelled);
+                assert!(!app.search_in_progress && ui.get_search_label().is_empty());
+                app.flush_search(ui);
+                assert!(matches!(queued.try_recv(), Ok(Command::Snapshot(_))));
+                app.flush_search(ui);
+                assert!(matches!(queued.try_recv(), Err(mpsc::TryRecvError::Empty)));
+                assert!(app.worker.commands.try_send(Command::Snapshot(id)).is_ok());
+                println!("smoke: closing Find cancelled the deferred search");
                 app.search(ui, "obsolete-query-that-is-not-in-the-fixture".into());
                 ui.set_query("payment".into());
                 app.search(ui, "payment".into());
@@ -1836,6 +1847,9 @@ impl SmokeCheck {
                     let _ = slint::quit_event_loop();
                     return;
                 }
+                let completed_label = ui.get_search_label();
+                app.cancel_search(ui);
+                assert_eq!(ui.get_search_label(), completed_label);
                 app.next_result(ui, 1);
                 let active = app.active;
                 app.tabs[active].view.mode = ViewMode::Continuous;
