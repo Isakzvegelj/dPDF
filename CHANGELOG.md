@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.63 - 2026-12-02 - Development preview
+
 - Close the saved signature and stamp picker with Escape.
 
 - Apply an edited stamp opacity when pressing Enter in the opacity field.
