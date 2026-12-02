@@ -1438,17 +1438,9 @@ impl Application {
             .into(),
         );
         if jump {
-            let y = if tab.view.mode == ViewMode::Continuous {
-                layout
-                    .pages
-                    .iter()
-                    .find(|p| p.page == tab.view.page)
-                    .map_or(0.0, |p| -(p.y - 16.0))
-            } else {
-                0.0
-            };
+            let (x, y) = layout.scroll_for_page_jump(&tab.view, width);
             ui.set_scroll_y(y);
-            ui.set_scroll_x(0.0);
+            ui.set_scroll_x(x);
         }
         self.layout = Some(layout);
         self.update_page_label(ui);
@@ -1671,10 +1663,11 @@ impl Application {
         let Some(tab) = self.tabs.get_mut(self.active) else {
             return;
         };
-        tab.view.page = page.min(tab.info.pages.len().saturating_sub(1));
+        let page = page.min(tab.info.pages.len().saturating_sub(1));
+        tab.view.page = page;
         self.relayout(ui, true);
         // Explicit navigation can submit the new viewport before the next UI tick.
-        self.request_visible(ui);
+        self.request_visible_with_target(ui, Some(page));
     }
 
     fn jump(&mut self, ui: &Workspace, value: &str) {
@@ -2076,6 +2069,10 @@ impl Application {
     }
 
     fn request_visible(&mut self, ui: &Workspace) {
+        self.request_visible_with_target(ui, None);
+    }
+
+    fn request_visible_with_target(&mut self, ui: &Workspace, requested_page: Option<usize>) {
         let Some(tab) = self.tabs.get_mut(self.active) else {
             return;
         };
@@ -2140,7 +2137,9 @@ impl Application {
             );
             self.render_window = window;
         }
+        let viewport = (-ui.get_scroll_x(), -offset, ui.get_viewport_width(), height);
         let mut keys = Vec::new();
+        let mut overscan_keys = Vec::new();
         for placement in visible {
             let width = ((placement.width * scale / 64.0).ceil() as i32 * 64).clamp(64, 3072);
             let key = RenderKey {
@@ -2151,15 +2150,20 @@ impl Application {
                 thumbnail: false,
                 region: None,
             };
-            if self.frames.get(&placement.page) != Some(&key) {
+            if self.frames.get(&placement.page) == Some(&key) {
+                continue;
+            }
+            if requested_page == Some(placement.page) {
+                // In a zoomed spread, the requested page may lie outside the
+                // horizontal viewport. Submit it before other pages and details.
+                keys.insert(0, key);
+            } else if placement.intersects_viewport(viewport) {
                 keys.push(key);
+            } else {
+                overscan_keys.push(key);
             }
         }
-        let detail_plan = crate::raster_tiles::plan(
-            candidates,
-            (-ui.get_scroll_x(), -offset, ui.get_viewport_width(), height),
-            scale,
-        );
+        let detail_plan = crate::raster_tiles::plan(candidates, viewport, scale);
         let detail_keys: Vec<_> = detail_plan
             .iter()
             .map(|p| RenderKey {
@@ -2206,6 +2210,9 @@ impl Application {
                 .filter(|key| !self.detail_images.contains_key(key))
                 .cloned(),
         );
+        // A complex adjoining page can take longer to render than the newly
+        // requested page. Prefetch it after the viewport and its detail tiles.
+        keys.extend(overscan_keys);
         if ui.get_sidebar_visible() && ui.get_sidebar_tab() == 0 {
             let first = (ui.get_sidebar_offset().max(0.0) / 174.0) as usize;
             let end = (first + (ui.get_sidebar_height().max(0.0) / 174.0).ceil() as usize + 2)

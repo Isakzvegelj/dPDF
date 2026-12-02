@@ -142,10 +142,7 @@ pub fn plan(pages: &[PagePlacement], viewport: (f32, f32, f32, f32), scale: f32)
             .all(|v| v.is_finite())
             || page.width <= 0.0
             || page.height <= 0.0
-            || page.x >= vx + vw
-            || page.y >= vy + vh
-            || page.x + page.width <= vx
-            || page.y + page.height <= vy
+            || !page.intersects_viewport(viewport)
         {
             continue;
         }
