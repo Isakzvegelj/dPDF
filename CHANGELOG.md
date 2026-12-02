@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Record the verified preview packages, desktop results and remaining reader acceptance gates.
+
 ## 0.1.59 - 2026-12-01 - Development preview
 
 - Keep long revision labels from feeding back into the reader window layout.

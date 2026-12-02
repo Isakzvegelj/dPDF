@@ -5,15 +5,12 @@ Inventory checked 2026-11-13 against source baseline
 The initial snapshot is T19 inventory/procedure work. Subsequent scoped updates
 are recorded below; no new installer acceptance follows from them. [Release status](RELEASE-STATUS.md) retains published evidence.
 
-This branch selects an **unqualified 8125 / binding 0.9.5 candidate**. Historical
-7881 advisory/provenance receipts below retain their original identities. New
-selection and source-only checks are in
-[the implementation receipt](planning/progress/T19-engine-8125-2026-11-14.md).
-Hosted Linux/Windows and generated old/new comparisons passed on c89d8f86.
-Source-bundle inspection found and excluded 200 NASM preassembled golden outputs;
-its corrective source change requires updated hosted gates. Fedora source build,
-package/operator and experienced engine review remain pending. No broad security
-clearance.
+The development preview uses PDFium `chromium/8125` and `pdfium-render` 0.9.5.
+The [30 November decision](#pdfium-patch-decision-30-november-2026) records the
+reviewed advisory mappings and paired source/runtime. Both Fedora source builds
+and the hosted Windows package passed in [v0.1.59](RELEASE-STATUS.md).
+Historical 7881 and earlier 8125 candidate receipts retain their source identities.
+The release decision covers the mapped fixes and leaves native milestone acceptance open.
 
 ## Ownership and supported baseline
 
@@ -29,8 +26,8 @@ people or services. An unavailable reviewer/operator is a pending gate.
 | Component | Current configuration | Source of truth / update coupling |
 | --- | --- | --- |
 | Rust | Edition 2024, declared minimum 1.92; hosted workflows install stable | Cargo.toml, build.ps1 and CI; record actual rustc/Cargo/MSVC versions per artifact. Minimum version is not an exact compiler pin; test declared minimum separately before claiming MSRV support. |
-| PDFium binding | Candidate pdfium-render =0.9.5 with pdfium_8125, thread_safe and image_025 | Cargo.toml/lock; change API selection together with engine revision and distributions. Preserve engine-thread ownership. |
-| PDFium runtime | Candidate chromium/8125; Fedora root revision 43d55e429cf72c21e9a1e60475b50feefa16fda9 | packaging/fedora/pdfium-sources.json includes dependency revisions; Linux CI URL/hash in ci.yml; Windows URL/hash in scripts/ci/runtime.py. Fedora builds source rather than repackaging downloaded binaries. |
+| PDFium binding | pdfium-render =0.9.5 with pdfium_8125, thread_safe and image_025 | Change API selection in Cargo.toml and Cargo.lock together with engine revision and distributions. Preserve engine-thread ownership. |
+| PDFium runtime | chromium/8125, Fedora root revision 43d55e429cf72c21e9a1e60475b50feefa16fda9 | packaging/fedora/pdfium-sources.json includes dependency revisions. Linux CI URL/hash in ci.yml. Windows URL/hash in scripts/ci/runtime.py. Fedora builds source rather than repackaging downloaded binaries. |
 | UI | Slint and slint-build =1.18.1, software renderer/Winit 0.30 ABI | Cargo.toml/lock and retained GPL/desktop attribution texts; review binding/compiler/license compatibility together. |
 | Vendored Winit | 0.30.13 plus bounded Wayland receive changes | third_party/winit/DPDF_PATCH.md: upstream e9809ef54b18499bb4f2cac945719ecc2a61061b, archive SHA256 a6755fa58a9f8350bd1e472d4c3fcc25f824ec358933bba33306d0b63df5978d. Retain patch provenance and upstream license. |
 | Vendored Softbuffer | 0.4.8 plus Wayland buffer-age reset on resize | [Source and patch](../third_party/softbuffer/dPDF-VENDORED.md). Preserve the upstream notice bytes and replay mixed-scale Wayland moves before retiring the patch. |

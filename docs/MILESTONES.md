@@ -3,10 +3,10 @@
 Requirements: [PRODUCT_SPEC.md](PRODUCT_SPEC.md). Per-requirement status and evidence:
 [REQUIREMENTS_MATRIX.md](REQUIREMENTS_MATRIX.md).
 
-Development continues in **0.1.x** (published preview v0.1.54). The milestone numbers below
-name stable outcomes. Standard release tools calculate development release versions;
-0.2.0 is held until the first section passes acceptance. No milestone is complete
-merely because its UI or build scaffold exists.
+Development continues in **0.1.x**. The
+[release record](RELEASE-STATUS.md) lists the latest verified preview. Standard
+release tools calculate development release versions. v0.2.0 requires the
+first reader milestone to pass the acceptance gates below.
 
 These are stable-milestone acceptance gates. Qualified development patch releases
 continue through the existing release workflow while additional acceptance or
@@ -15,10 +15,9 @@ unrelated development remains outstanding; see
 An audit recommendation to stabilize does not impose a blanket release freeze.
 
 The active public repository uses public PR CI and the established controlled
-build hosts. Published v0.1.54 evidence is in [RELEASE-STATUS.md](RELEASE-STATUS.md);
-earlier hosted evidence retains its original version and scope
-([build infrastructure](BUILD-INFRASTRUCTURE.md)). Automated synthetic evidence
-never satisfies the physical-printer, Windows test machine or real-user gates below.
+build hosts. Earlier hosted evidence retains its original version and scope.
+The gates below require operator results for the physical printer, Windows
+workstation and real-use scenarios. [Build infrastructure](BUILD-INFRASTRUCTURE.md)
 Open owner-side gates are tracked as GitHub issues with acceptance checklists:
 physical printing (#3), Windows test machine Windows 11 (#4), Scenario A (#5), Scenarios B/C (#7);
 development items: compact print jobs (#6), Secure Signature Block (#8).
@@ -60,8 +59,8 @@ not close the real compositor input, physical-printer or Windows gates below.
 - Stage complete runtimes with matching PDFium and license notices; validate packaged
   launch/file association paths and document any security/compatibility constraints.
   Fedora user-level registration now has an isolated Gio launch/argv/MIME test;
-  v0.1.54 Windows MSI/portable and Fedora installed qualification are recorded;
-  manual installer/default-app and real file-manager acceptance remain.
+  the published preview has [verified packages and Fedora upgrades](RELEASE-STATUS.md).
+  Manual installer/default-app and real file-manager acceptance remain.
 - Record Scenario A results on both platforms, then qualify the stable release
   using the user's standard tools. No 0.2.0 tag before this.
 
