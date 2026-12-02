@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Exercise the registered release controller and its project policy in temporary integration fixtures.
+
 - Record the verified preview packages, desktop results and remaining reader acceptance gates.
 
 ## 0.1.59 - 2026-12-01 - Development preview

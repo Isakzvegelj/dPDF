@@ -30,9 +30,19 @@ class ReleaseVersionTests(unittest.TestCase):
             self.preflight = self.enterContext(patch.object(release.subprocess, 'check_output', return_value='v0.1.1\n'))
             self.validate = self.enterContext(patch.object(release.subprocess, 'run'))
         else:
-            policy = self.root / 'ops/release-policy.json'
-            policy.parent.mkdir(parents=True)
+            policy = self.root / (
+                '.agents/release-policy.yaml'
+                if INTEGRATION_POLICY.suffix in ('.yaml', '.yml')
+                else 'ops/release-policy.json'
+            )
+            policy.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(INTEGRATION_POLICY, policy)
+            fallback_path = Path('.agents/bin/release-controller')
+            installed_fallback = ROOT / fallback_path
+            if installed_fallback.is_file():
+                fixture_fallback = self.root / fallback_path
+                fixture_fallback.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(installed_fallback, fixture_fallback)
         for relative in ('release.sh',):
             target = self.root / relative
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -139,16 +149,16 @@ class ReleaseVersionTests(unittest.TestCase):
                 for path in self.root.rglob('*') if path.is_file()}
 
     def test_beta_uses_numbered_controller_result_and_resumes(self):
-        if INTEGRATION_POLICY is not None:
-            self.skipTest('Numbered beta result is checked by the installed controller contract')
-        self.preflight.return_value = 'v0.3.0-beta.1\n'
+        if INTEGRATION_POLICY is None:
+            self.preflight.return_value = 'v0.3.0-beta.1\n'
         prepared = release.prepare('beta')
         self.assertEqual(prepared['channel'], 'beta')
         self.assertEqual(release.verify('v0.3.0-beta.1'), prepared)
         self.assertEqual(release.prepare('beta'), prepared)
-        self.preflight.assert_called_once_with(
-            [str(self.root / 'release.sh'), 'preflight', 'beta', '0.1.0',
-             str(self.root / 'ops/release-policy.json'), str(self.root)], text=True)
+        if INTEGRATION_POLICY is None:
+            self.preflight.assert_called_once_with(
+                [str(self.root / 'release.sh'), 'preflight', 'beta', '0.1.0',
+                 str(self.root / 'ops/release-policy.json'), str(self.root)], text=True)
         self.assertIn('Current version: 0.3.0-beta.1 — beta.', (self.root / 'README.md').read_text())
         self.assertTrue((self.root / prepared['notes']).read_text().startswith('# dPDF v0.3.0-beta.1 — beta'))
         with self.assertRaisesRegex(ValueError, 'requested intent'):
@@ -169,12 +179,13 @@ class ReleaseVersionTests(unittest.TestCase):
     def test_forbidden_targets_preserve_files(self):
         if INTEGRATION_POLICY is not None:
             self.skipTest('Injected controller results belong to the public unit suite')
-        for target in ('v0.2.0', 'v0.1.100', 'garbage'):
-            with self.subTest(target=target):
+        for intent, target in (('patch', 'v0.2.0'), ('patch', 'v0.1.100'),
+                               ('patch', 'garbage'), ('beta', 'v0.3.0')):
+            with self.subTest(intent=intent, target=target):
                 before = self.snapshot()
                 self.preflight.return_value = target
                 with self.assertRaises(ValueError):
-                    release.prepare()
+                    release.prepare(intent)
                 self.assertEqual(self.snapshot(), before)
 
     def test_pending_version_mismatch_preserves_files(self):
@@ -230,8 +241,5 @@ if __name__ == '__main__':
         INTEGRATION_POLICY = args.integration_policy.resolve()
         if not INTEGRATION_POLICY.is_file():
             parser.error('Integration unavailable: authority policy file is missing')
-        controller = Path(__import__('os').environ.get('ORIG_HOME', '/www/0rig')) / 'tools/release-controller.sh'
-        if not controller.is_file() or not shutil.which('ruby'):
-            parser.error('Integration unavailable: installed standard controller and Ruby are required')
-        print('INTEGRATION: real installed controller; temporary project files only', flush=True)
+        print('INTEGRATION: release adapter selects the installed controller in temporary project fixtures', flush=True)
     unittest.main(argv=[sys.argv[0], *remaining])
