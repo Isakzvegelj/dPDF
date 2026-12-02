@@ -890,7 +890,7 @@ pub fn smoke(fixture: PathBuf) -> Result<()> {
     };
     std::fs::write(&source_path, &expected)?;
     session.show(false, false)?;
-    let state = session.state.clone();
+    let state_cell = session.state.clone();
     let weak = session.ui.as_weak();
     let failure = Rc::new(RefCell::new(None));
     let result = failure.clone();
@@ -899,7 +899,7 @@ pub fn smoke(fixture: PathBuf) -> Result<()> {
     let mut ticks = 0;
     check.start(slint::TimerMode::Repeated,Duration::from_millis(40),move || {
         let Some(ui)=weak.upgrade() else { return; };
-        let mut state=state.borrow_mut();
+        let mut state=state_cell.borrow_mut();
         ticks+=1;
         if ticks > 1000 {
             *failure.borrow_mut()=Some(format!("Studio smoke timed out at phase {phase}: {}",ui.get_status()));
@@ -1010,9 +1010,9 @@ pub fn smoke(fixture: PathBuf) -> Result<()> {
             use slint::platform::{Key, WindowEvent};
             ui.invoke_focus_picker();
             ui.window().dispatch_event(WindowEvent::KeyPressed { text: Key::Escape.into() });
-            let state=state.borrow();
+            let state = state_cell.borrow();
             if !state.closed || state.placement.is_some() || state.pixels.is_some() {
-                *failure.borrow_mut()=Some("Escape did not cancel the saved-mark picker cleanly".into());
+                *failure.borrow_mut() = Some("Escape did not cancel the saved-mark picker cleanly".into());
             } else {
                 println!("studio smoke: Escape canceled the quick picker and released working images");
             }
