@@ -215,13 +215,11 @@ pub struct ViewportAnchor {
 impl Layout {
     pub fn scroll_for_page_jump(&self, view: &ViewState, width: f32) -> (f32, f32) {
         match view.mode {
-            ViewMode::Continuous => {
-                self.pages.get(view.page).map_or((0.0, 0.0), |page| {
-                    let inset = ((width - page.width) / 2.0).max(PAGE_GAP);
-                    let x = (inset - page.x).clamp((width - self.width).min(0.0), 0.0);
-                    (x, PAGE_GAP - page.y)
-                })
-            }
+            ViewMode::Continuous => self.pages.get(view.page).map_or((0.0, 0.0), |page| {
+                let inset = ((width - page.width) / 2.0).max(PAGE_GAP);
+                let x = (inset - page.x).clamp((width - self.width).min(0.0), 0.0);
+                (x, PAGE_GAP - page.y)
+            }),
             ViewMode::Facing => {
                 let x = self
                     .pages
