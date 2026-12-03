@@ -367,14 +367,21 @@ pub fn import_snapshot(root: &Path, source: &MarkSource, options: ImportOptions)
     Ok(asset)
 }
 
+const MAX_ASSET_METADATA: usize = 65_536;
+
 pub fn load(root: &Path, id: &str) -> Result<Asset> {
+    let (asset, _) = read_asset_metadata(root, id)?;
+    Ok(asset)
+}
+
+fn read_asset_metadata(root: &Path, id: &str) -> Result<(Asset, Vec<u8>)> {
     validate_id(id)?;
     let path = root.join(id).join("metadata.json");
     let mut bytes = Vec::new();
     std::fs::File::open(path)?
-        .take(65_537)
+        .take(MAX_ASSET_METADATA as u64 + 1)
         .read_to_end(&mut bytes)?;
-    if bytes.len() > 65_536 {
+    if bytes.len() > MAX_ASSET_METADATA {
         bail!("Asset metadata is too large");
     }
     let asset: Asset = serde_json::from_slice(&bytes)?;
@@ -389,7 +396,27 @@ pub fn load(root: &Path, id: &str) -> Result<Asset> {
         bail!("Unsupported or invalid asset metadata");
     }
     validate_size(asset.preferred_width_mm, asset.preferred_height_mm)?;
-    Ok(asset)
+    Ok((asset, bytes))
+}
+
+fn write_asset_update(path: &Path, previous: &[u8], asset: &Asset, changed: &[&str]) -> Result<()> {
+    let mut metadata: serde_json::Value = serde_json::from_slice(previous)?;
+    let updated = serde_json::to_value(asset)?;
+    if let Some(fields) = metadata.as_object_mut() {
+        for &name in changed {
+            fields.insert(name.into(), updated[name].clone());
+        }
+    } else {
+        metadata = updated;
+    }
+    let mut bytes = serde_json::to_vec_pretty(&metadata)?;
+    if bytes.len() > MAX_ASSET_METADATA {
+        bytes = serde_json::to_vec(&metadata)?;
+    }
+    if bytes.len() > MAX_ASSET_METADATA {
+        bail!("Updated asset metadata would exceed 64 KiB");
+    }
+    crate::storage::atomic_write(&bytes, path)
 }
 
 #[derive(Clone, Debug)]
@@ -475,12 +502,14 @@ fn metadata_lock(root: &Path, id: &str) -> Result<std::fs::File> {
 
 fn record_use_at(root: &Path, id: &str, used_at: u64) -> Result<Asset> {
     let _lock = metadata_lock(root, id)?;
-    let mut asset = load(root, id)?;
+    let (mut asset, previous) = read_asset_metadata(root, id)?;
     // Concurrent/queued updates cannot move usage backwards or overwrite a new size.
     asset.last_used_at = Some(asset.last_used_at.unwrap_or(0).max(used_at));
-    crate::storage::atomic_write(
-        &serde_json::to_vec_pretty(&asset)?,
+    write_asset_update(
         &root.join(id).join("metadata.json"),
+        &previous,
+        &asset,
+        &["last_used_at"],
     )?;
     Ok(asset)
 }
@@ -493,7 +522,7 @@ pub fn save_size(
     aspect_locked: bool,
 ) -> Result<Asset> {
     let _lock = metadata_lock(root, id)?;
-    let mut asset = load(root, id)?;
+    let (mut asset, previous) = read_asset_metadata(root, id)?;
     validate_preferred(
         asset.pixels,
         PreferredSize {
@@ -505,9 +534,11 @@ pub fn save_size(
     asset.preferred_width_mm = width;
     asset.preferred_height_mm = height;
     asset.aspect_locked = aspect_locked;
-    crate::storage::atomic_write(
-        &serde_json::to_vec_pretty(&asset)?,
+    write_asset_update(
         &root.join(id).join("metadata.json"),
+        &previous,
+        &asset,
+        &["preferred_width_mm", "preferred_height_mm", "aspect_locked"],
     )?;
     Ok(asset)
 }
@@ -920,6 +951,47 @@ mod tests {
         let white =
             DynamicImage::ImageRgba8(RgbaImage::from_pixel(2, 2, Rgba([255, 255, 255, 255])));
         assert!(cleanup(&white, &Cleanup::default()).is_err());
+    }
+
+    #[test]
+    fn size_and_usage_updates_preserve_additional_asset_metadata() {
+        let temporary = tempfile::tempdir().unwrap();
+        let root = temporary.path();
+        let source = source_from_rgba(8, 4, vec![80; 8 * 4 * 4]).unwrap();
+        let asset = import_snapshot(
+            root,
+            &source,
+            ImportOptions {
+                name: "Metadata fixture".into(),
+                kind: MarkKind::Stamp,
+                notes: String::new(),
+                preferred_size: None,
+                cleanup: Cleanup::default(),
+            },
+        )
+        .unwrap();
+        let path = root.join(&asset.id).join("metadata.json");
+        let mut metadata = serde_json::to_value(&asset).unwrap();
+        metadata["extra"] = serde_json::json!({"labels": ["archive", "original"], "padding": ""});
+        metadata["cleanup"]["profile"] = serde_json::json!("gray stamp");
+        let compact_length = serde_json::to_vec(&metadata).unwrap().len();
+        metadata["extra"]["padding"] = "x".repeat(MAX_ASSET_METADATA - compact_length - 32).into();
+        std::fs::write(&path, serde_json::to_vec(&metadata).unwrap()).unwrap();
+
+        save_size(root, &asset.id, 30.0, 15.0, false).unwrap();
+        record_use_at(root, &asset.id, 123).unwrap();
+
+        let stored = load(root, &asset.id).unwrap();
+        assert_eq!(
+            (stored.preferred_width_mm, stored.preferred_height_mm),
+            (30.0, 15.0)
+        );
+        assert!(!stored.aspect_locked);
+        assert_eq!(stored.last_used_at, Some(123));
+        let current: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+        assert_eq!(current["extra"], metadata["extra"]);
+        assert_eq!(current["cleanup"], metadata["cleanup"]);
     }
 
     #[test]
