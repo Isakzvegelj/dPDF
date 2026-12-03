@@ -8,6 +8,7 @@ use anyhow::{Context, Result, bail, ensure};
 use pdfium_render::prelude::*;
 use std::{
     collections::{HashMap, VecDeque},
+    io::Read,
     path::{Path, PathBuf},
     sync::{
         Arc,
@@ -497,6 +498,33 @@ fn password_error(error: &PdfiumError) -> bool {
     )
 }
 
+fn read_document_snapshot(path: &Path) -> Result<Arc<Vec<u8>>> {
+    let read = || -> Result<Vec<u8>> {
+        ensure!(
+            path.metadata()?.is_file(),
+            "PDF input must be a regular file"
+        );
+        let mut options = std::fs::OpenOptions::new();
+        options.read(true);
+        #[cfg(target_os = "linux")]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            // O_NONBLOCK prevents waiting on a FIFO substituted before open.
+            options.custom_flags(0x800);
+        }
+        let mut file = options.open(path)?;
+        let metadata = file.metadata()?;
+        ensure!(metadata.is_file(), "PDF input must be a regular file");
+        let mut bytes = Vec::new();
+        bytes.try_reserve_exact(metadata.len().try_into()?)?;
+        file.read_to_end(&mut bytes)?;
+        Ok(bytes)
+    };
+    read()
+        .map(Arc::new)
+        .with_context(|| format!("Read {}", path.display()))
+}
+
 fn open_pdf_error(error: PdfiumError) -> anyhow::Error {
     // Keep engine details in diagnostics rather than the single-line status bar.
     eprintln!("PDF open failed: {error}");
@@ -954,7 +982,7 @@ pub fn start() -> Worker {
                     };
                     let recovery=snapshot.is_some();
                     let result = (|| -> Result<Option<Event>> {
-                        let original=match snapshot {Some(bytes)=>bytes,None=>Arc::new(std::fs::read(&path).with_context(||format!("Read {}",path.display()))?)};
+                        let original=match snapshot {Some(bytes)=>bytes,None=>read_document_snapshot(&path)?};
                         match load_shared_pdf(&pdfium,original.clone(),None) {
                             Ok(pdf)=>{
                                 let document=OpenDocument{pdf,original,path,password:None,unlocked:Default::default()};
@@ -1180,7 +1208,7 @@ pub fn benchmark_reader(path: &Path, compare_eager: bool) -> Result<()> {
     let start = Instant::now();
     let pdfium = bind_pdfium()?;
     let bound = start.elapsed();
-    let bytes = Arc::new(std::fs::read(path).context("Read reader benchmark input")?);
+    let bytes = read_document_snapshot(path)?;
     let read = start.elapsed();
     let pdf = load_shared_pdf(&pdfium, bytes.clone(), None)?;
     let loaded = start.elapsed();

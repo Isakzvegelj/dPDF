@@ -103,6 +103,22 @@ def main():
             assert result.returncode != 0, path
         print("PASS: malformed and missing PDFs fail without a successful result")
 
+        nonregular = [folder / "directory.pdf"]
+        nonregular[0].mkdir()
+        if hasattr(os, "mkfifo"):
+            pipe = folder / "pipe.pdf"
+            os.mkfifo(pipe)
+            nonregular.append(pipe)
+            alias = folder / "linked.pdf"
+            alias.symlink_to(plain)
+            subprocess.run([binary, "--benchmark-reader", str(alias)], env=env,
+                           capture_output=True, check=True, timeout=30)
+        for path in nonregular:
+            result = subprocess.run([binary, "--benchmark-reader", str(path)], env=env,
+                                    capture_output=True, timeout=5)
+            assert result.returncode != 0 and b"PDF input must be a regular file" in result.stderr, result
+        print("PASS: reader snapshots reject non-regular inputs without waiting for a pipe writer")
+
 
 if __name__ == "__main__":
     main()
