@@ -305,15 +305,19 @@ impl Application {
             && tab.review_ready
             && let Some(review) = &tab.review
         {
+            let scroll_y = ui.get_scroll_y();
+            let height = ui.get_viewport_height();
+            let pages = layout.viewport_candidates(scroll_y, height);
             for remark in review
                 .model
                 .remarks
                 .iter()
                 .filter(|r| review.model.is_visible(r))
             {
-                if let Some(page) = layout.pages.iter().find(|p| p.page == remark.page)
-                    && page.near_viewport(ui.get_scroll_y(), ui.get_viewport_height())
+                if let Ok(index) = pages.binary_search_by_key(&remark.page, |page| page.page)
+                    && pages[index].near_viewport(scroll_y, height)
                 {
+                    let page = &pages[index];
                     let b = remark.bounds.rotated(tab.view.rotation);
                     tiles.push(ReviewTile {
                         px: page.x + b.x * page.width,

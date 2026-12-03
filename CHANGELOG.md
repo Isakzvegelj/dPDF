@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Limit review overlay page lookups to the reader viewport when scrolling long PDFs.
+
 ## 0.1.64 - 2026-12-03 - Development preview
 
 - Show a direct Place button in the Marks picker when there is one saved signature or stamp.

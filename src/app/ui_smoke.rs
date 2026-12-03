@@ -784,6 +784,28 @@ impl SmokeCheck {
                         anyhow::bail!("Redo did not restore remarks, revisions and dirty state");
                     }
                     println!("review: remark Undo/Redo restored remarks and revisions");
+                    if mode == "edit" {
+                        let initial_view = app.tabs[app.active].view.clone();
+                        app.tabs[app.active].view.mode = ViewMode::Continuous;
+                        app.relayout(ui, true);
+                        if ui.get_review_tiles().row_count() != 3 {
+                            anyhow::bail!("Continuous layout lost remarks on the visible page");
+                        }
+                        let layout = app.layout.as_ref().unwrap();
+                        let last_page = layout.pages.last().unwrap();
+                        ui.set_scroll_y(-last_page.y);
+                        app.refresh_reviews(ui);
+                        if ui.get_review_tiles().row_count() != 0 {
+                            anyhow::bail!("Continuous layout retained offscreen remark tiles");
+                        }
+                        ui.set_scroll_y(0.0);
+                        app.refresh_reviews(ui);
+                        if ui.get_review_tiles().row_count() != 3 {
+                            anyhow::bail!("Returning to a page did not restore its remark tiles");
+                        }
+                        app.tabs[app.active].view = initial_view;
+                        app.relayout(ui, true);
+                    }
                     if mode == "write-notes" {
                         ui.set_sidebar_tab(2);
                         app.rebuild_sidebar(ui);
