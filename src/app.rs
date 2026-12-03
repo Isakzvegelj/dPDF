@@ -332,8 +332,15 @@ impl Application {
         }
         ui.set_review_tiles(ModelRc::new(VecModel::from(tiles)));
     }
+    fn clear_remark_selection(ui: &Workspace) {
+        if ui.get_review_selected() >= 0 {
+            ui.set_review_selected(-1);
+            ui.set_review_text("".into());
+        }
+    }
+
     fn review_changed(&mut self, ui: &Workspace, dirty: bool) {
-        ui.set_review_selected(-1);
+        Self::clear_remark_selection(ui);
         if dirty
             && let Some(review) = self
                 .tabs
@@ -535,6 +542,7 @@ impl Application {
             self.review_changed(ui, true);
         } else {
             let page = review.model.remarks[position].page;
+            ui.set_review_tool(0);
             ui.set_review_selected(index as i32);
             ui.set_review_text(review.model.remarks[position].text.as_str().into());
             self.go_to(ui, page);
@@ -3567,6 +3575,14 @@ fn run_window(paths: Vec<PathBuf>, smoke: bool) -> Result<(), slint::PlatformErr
     });
     callback!(on_update_remark, |state, window| {
         state.update_remark(&window);
+    });
+    ui.on_start_remark_placement({
+        let weak = ui.as_weak();
+        move || {
+            if let Some(window) = weak.upgrade() {
+                Application::clear_remark_selection(&window);
+            }
+        }
     });
     callback!(on_new_revision, |state, window| {
         state.new_revision(&window);

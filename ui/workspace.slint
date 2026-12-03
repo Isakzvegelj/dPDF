@@ -78,6 +78,7 @@ export component Workspace inherits Window {
     callback choose-revision(int);
     callback new-revision();
     callback filter-reviews(int);
+    callback start-remark-placement();
     callback select-remark(int,bool);
     callback export-review();
     in-out property <int> review-selected:-1;
@@ -567,7 +568,7 @@ export component Workspace inherits Window {
                     }
                     HorizontalLayout {
                         spacing:5px;
-                        ComboBox {model:["Select text","Place note","Highlight area","Underline area"];current-index <=> root.review-tool;width:170px;enabled:root.review-ready;selected=>{root.cancel-mark();}}
+                        ComboBox {model:["Select text","Place note","Highlight area","Underline area"];current-index <=> root.review-tool;width:170px;enabled:root.review-ready;selected=>{root.cancel-mark();if self.current-index > 0 {root.start-remark-placement();}}}
                         LineEdit {changed has-focus => { root.remark-editing = self.has-focus; } text <=> root.review-text;placeholder-text:"Remark text — required for a note";horizontal-stretch:1;enabled:root.review-ready;}
                         Button {text:"Update text";enabled:root.review-selected>=0;clicked=>{root.update-remark();}}
                         ComboBox {model:["All remarks visible","Current visibility","Without dPDF remarks"];current-index <=> root.review-export;width:190px;enabled:root.review-ready;}

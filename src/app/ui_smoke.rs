@@ -892,6 +892,30 @@ impl SmokeCheck {
                     app.filter_reviews(ui, 0);
                     ui.set_sidebar_tab(2);
                     app.rebuild_sidebar(ui);
+                    ui.set_review_tool(1);
+                    app.select_remark(ui, 0, false);
+                    if ui.get_review_tool() != 0 || ui.get_review_text() != "First revision note" {
+                        anyhow::bail!(
+                            "Selecting a remark did not leave placement mode for editing"
+                        );
+                    }
+                    ui.set_review_tool(1);
+                    ui.invoke_start_remark_placement();
+                    if ui.get_review_selected() >= 0 || !ui.get_review_text().is_empty() {
+                        anyhow::bail!("New remark placement inherited the selected remark text");
+                    }
+                    ui.set_review_text("New remark draft".into());
+                    app.filter_reviews(ui, 1);
+                    if ui.get_review_text() != "New remark draft" {
+                        anyhow::bail!("Changing the revision filter discarded a new remark draft");
+                    }
+                    app.filter_reviews(ui, 0);
+                    app.select_remark(ui, 0, false);
+                    app.filter_reviews(ui, 1);
+                    if ui.get_review_selected() >= 0 || !ui.get_review_text().is_empty() {
+                        anyhow::bail!("Changing the filter retained text from a cleared selection");
+                    }
+                    app.filter_reviews(ui, 0);
                     app.select_remark(ui, 0, false);
                     ui.set_review_text("Updated note čšž".into());
                     app.update_remark(ui);
