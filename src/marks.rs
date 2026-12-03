@@ -3,9 +3,11 @@ use anyhow::{Context, Result, bail};
 use image::{DynamicImage, ImageEncoder, Rgba, RgbaImage};
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::VecDeque,
     io::Read,
     path::{Path, PathBuf},
-    time::{SystemTime, UNIX_EPOCH},
+    sync::{Arc, Condvar, Mutex},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -439,25 +441,78 @@ impl UsageWorker {
     }
 }
 
-fn metadata_lock(root: &Path, id: &str) -> Result<std::fs::File> {
+const METADATA_LOCK_WAIT: Duration = Duration::from_secs(5);
+static METADATA_WRITERS: Mutex<VecDeque<(PathBuf, Arc<()>)>> = Mutex::new(VecDeque::new());
+static METADATA_WRITERS_CHANGED: Condvar = Condvar::new();
+
+struct MetadataTurn(Arc<()>);
+
+impl MetadataTurn {
+    fn acquire(asset: PathBuf, wait: Duration) -> Result<Self> {
+        let turn = Self(Arc::new(()));
+        let mut writers = METADATA_WRITERS.lock().unwrap();
+        writers.push_back((asset.clone(), Arc::clone(&turn.0)));
+        // A writer that has just finished cannot get ahead of an existing
+        // waiter for this asset, even when it immediately starts another write.
+        let (writers, timeout) = METADATA_WRITERS_CHANGED
+            .wait_timeout_while(writers, wait, |writers| {
+                writers
+                    .iter()
+                    .find(|(path, _)| path == &asset)
+                    .is_some_and(|(_, next)| !Arc::ptr_eq(next, &turn.0))
+            })
+            .unwrap();
+        drop(writers);
+        if timeout.timed_out() {
+            bail!("Asset metadata is locked or unavailable: timed out waiting for another writer");
+        }
+        Ok(turn)
+    }
+}
+
+impl Drop for MetadataTurn {
+    fn drop(&mut self) {
+        METADATA_WRITERS
+            .lock()
+            .unwrap()
+            .retain(|(_, queued)| !Arc::ptr_eq(queued, &self.0));
+        METADATA_WRITERS_CHANGED.notify_all();
+    }
+}
+
+struct MetadataLock {
+    // Drop the file lock before admitting the next writer.
+    _file: std::fs::File,
+    _turn: MetadataTurn,
+}
+
+fn metadata_lock(root: &Path, id: &str) -> Result<MetadataLock> {
     validate_id(id)?;
+    let asset = root.join(id);
+    let key = asset
+        .canonicalize()
+        .context("Resolve asset metadata lock directory")?;
+    let started = Instant::now();
+    let turn = MetadataTurn::acquire(key, METADATA_LOCK_WAIT)?;
     let lock = std::fs::File::options()
         .read(true)
         .write(true)
         .create(true)
         .truncate(false)
-        .open(root.join(id).join("metadata.lock"))
+        .open(asset.join("metadata.lock"))
         .context("Open asset metadata lock")?;
     // Metadata flushes may briefly contend on Windows. These writes run on I/O
     // workers; retain a bounded wait without rejecting a legitimate slow writer.
-    let started = std::time::Instant::now();
     loop {
         match lock.try_lock() {
-            Ok(()) => return Ok(lock),
-            Err(std::fs::TryLockError::WouldBlock)
-                if started.elapsed() < std::time::Duration::from_secs(5) =>
-            {
-                std::thread::sleep(std::time::Duration::from_millis(5));
+            Ok(()) => {
+                return Ok(MetadataLock {
+                    _file: lock,
+                    _turn: turn,
+                });
+            }
+            Err(std::fs::TryLockError::WouldBlock) if started.elapsed() < METADATA_LOCK_WAIT => {
+                std::thread::sleep(Duration::from_millis(5));
             }
             Err(error) => {
                 #[cfg(test)]
@@ -769,12 +824,50 @@ mod tests {
     }
 
     #[test]
+    fn metadata_writers_acquire_the_same_asset_in_arrival_order() {
+        let temporary = tempfile::tempdir().unwrap();
+        let root = temporary.path();
+        let id = "ordered-writers";
+        std::fs::create_dir(root.join(id)).unwrap();
+        let key = root.join(id).canonicalize().unwrap();
+        let held = metadata_lock(root, id).unwrap();
+        let (arrivals, order) = std::sync::mpsc::channel();
+        std::thread::scope(|scope| {
+            for position in 1..=2 {
+                let arrivals = arrivals.clone();
+                scope.spawn(move || {
+                    let _held = metadata_lock(root, id).unwrap();
+                    arrivals.send(position).unwrap();
+                });
+                let started = Instant::now();
+                while METADATA_WRITERS
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .filter(|(path, _)| path == &key)
+                    .count()
+                    <= position
+                {
+                    assert!(started.elapsed() < METADATA_LOCK_WAIT);
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+            }
+            drop(held);
+            let _held = metadata_lock(root, id).unwrap();
+            arrivals.send(3).unwrap();
+        });
+        drop(arrivals);
+        assert_eq!(order.into_iter().collect::<Vec<_>>(), [1, 2, 3]);
+    }
+
+    #[test]
     fn metadata_lock_waits_for_brief_contention_and_refuses_persistent_locks() {
         let temporary = tempfile::tempdir().unwrap();
         let root = temporary.path();
         let id = "asset-lock-fixture";
         std::fs::create_dir(root.join(id)).unwrap();
-        let held = metadata_lock(root, id).unwrap();
+        let held = std::fs::File::create(root.join(id).join("metadata.lock")).unwrap();
+        held.try_lock().unwrap();
         let (ready, waiting) = std::sync::mpsc::channel();
         let waiter_root = root.to_path_buf();
         let waiter = std::thread::spawn(move || {
