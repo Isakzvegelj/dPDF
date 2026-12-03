@@ -557,11 +557,15 @@ impl State {
                         ui.set_remove_white(settings.remove_white);
                         ui.set_white_level(settings.white_level as f32);
                         ui.set_black_level(settings.black_level as f32);
+                        let default_size = PreferredSize::for_image((
+                            source.image.width(),
+                            source.image.height(),
+                        ));
                         ui.set_width_mm(
                             asset
                                 .as_ref()
                                 .map(|a| a.preferred_width_mm)
-                                .unwrap_or(45.0)
+                                .unwrap_or(default_size.width_mm)
                                 .to_string()
                                 .into(),
                         );
@@ -569,7 +573,7 @@ impl State {
                             asset
                                 .as_ref()
                                 .map(|a| a.preferred_height_mm)
-                                .unwrap_or(20.0)
+                                .unwrap_or(default_size.height_mm)
                                 .to_string()
                                 .into(),
                         );
@@ -912,6 +916,15 @@ pub fn smoke(fixture: PathBuf) -> Result<()> {
                     if clipboard_mode { state.paste(&ui); } else { state.open(&ui,source_path.clone(),None); } phase=1;
                 }
                 1 if ui.get_can_save() => {
+                    let pixels = state.pixels.context("Studio preview dimensions are missing")?;
+                    let expected_size = PreferredSize::for_image(pixels);
+                    let shown_size = State::preferred(&ui)?;
+                    if (shown_size.width_mm - expected_size.width_mm).abs() > 0.001
+                        || (shown_size.height_mm - expected_size.height_mm).abs() > 0.001
+                        || !shown_size.aspect_locked
+                    {
+                        bail!("New mark does not use the library's proportional default size");
+                    }
                     // This is a diagnostic-owned copy. The original supplied fixture stays intact.
                     std::fs::write(&source_path,b"disk file changed after import")?;
                     if let Some(clipboard) = &mut clipboard_owner { clipboard.set_text("Changed isolated fixture clipboard after image capture")?; }

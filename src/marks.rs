@@ -212,6 +212,17 @@ pub struct PreferredSize {
     pub aspect_locked: bool,
 }
 
+impl PreferredSize {
+    pub(crate) fn for_image(pixels: (u32, u32)) -> Self {
+        let width_mm = 45.0f32.min(100.0 * pixels.0 as f32 / pixels.1 as f32);
+        Self {
+            width_mm,
+            height_mm: width_mm * pixels.1 as f32 / pixels.0 as f32,
+            aspect_locked: true,
+        }
+    }
+}
+
 pub struct ImportOptions {
     pub name: String,
     pub kind: MarkKind,
@@ -310,12 +321,9 @@ pub fn import_snapshot(root: &Path, source: &MarkSource, options: ImportOptions)
     }
     let cleaned = cleanup(&source.image, &options.cleanup)?;
     let pixels = cleaned.dimensions();
-    let default_width = 45.0f32.min(100.0 * pixels.0 as f32 / pixels.1 as f32);
-    let preferred = options.preferred_size.unwrap_or(PreferredSize {
-        width_mm: default_width,
-        height_mm: default_width * pixels.1 as f32 / pixels.0 as f32,
-        aspect_locked: true,
-    });
+    let preferred = options
+        .preferred_size
+        .unwrap_or_else(|| PreferredSize::for_image(pixels));
     validate_preferred(pixels, preferred)?;
     std::fs::create_dir_all(root)?;
     let folder = tempfile::Builder::new()
@@ -920,6 +928,16 @@ mod tests {
         let white =
             DynamicImage::ImageRgba8(RgbaImage::from_pixel(2, 2, Rgba([255, 255, 255, 255])));
         assert!(cleanup(&white, &Cleanup::default()).is_err());
+    }
+
+    #[test]
+    fn tall_marks_default_to_a_valid_proportional_size() {
+        let pixels = (50, 400);
+        let size = PreferredSize::for_image(pixels);
+        assert!(size.aspect_locked);
+        assert_eq!(size.width_mm, 12.5);
+        assert_eq!(size.height_mm, 100.0);
+        validate_preferred(pixels, size).unwrap();
     }
 
     #[test]
