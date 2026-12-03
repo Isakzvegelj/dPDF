@@ -827,7 +827,7 @@ mod tests {
     fn metadata_writers_acquire_the_same_asset_in_arrival_order() {
         let temporary = tempfile::tempdir().unwrap();
         let root = temporary.path();
-        let id = "ordered-writers";
+        let id = "asset-ordered-writers";
         std::fs::create_dir(root.join(id)).unwrap();
         let key = root.join(id).canonicalize().unwrap();
         let held = metadata_lock(root, id).unwrap();
