@@ -18,9 +18,13 @@ The active public repository uses public PR CI and the established controlled
 build hosts. Earlier hosted evidence retains its original version and scope.
 The gates below require operator results for the physical printer, Windows
 workstation and real-use scenarios. [Build infrastructure](BUILD-INFRASTRUCTURE.md)
-Open owner-side gates are tracked as GitHub issues with acceptance checklists:
-physical printing (#3), Windows test machine Windows 11 (#4), Scenario A (#5), Scenarios B/C (#7);
-development items: compact print jobs (#6), Secure Signature Block (#8).
+Use the [Scenario A checklist](TESTING.md#scenario-a--first-stable-milestone),
+the [Scenarios B/C procedures](TESTING.md#later-scenarios), and the
+[physical-print operator cases](planning/progress/T09-physical-print-2026-11-29.md#operator-cases)
+to record owner acceptance. The [Windows native printing procedure](TESTING.md#windows-native-printing)
+covers workstation testing. The [compact print decision](planning/progress/T08-windows-print-measurements-2026-11-29.md#optimization-decision)
+and [Secure Signature Block review gate](planning/SECURE-REGION-CONTRACT.md#t13t14-verification-and-reviewer-decision)
+track the respective development and verification work.
 
 ## v0.2.0 — stable fast reader
 
@@ -51,11 +55,11 @@ not close the real compositor input, physical-printer or Windows gates below.
   Windows Quick Print helper does not establish native acceptance.
 - Benchmark startup/first frame/navigation/zoom/thumbnail memory on representative
   office PDFs; tune metadata loading, high zoom and very long documents as needed.
-- Native Windows test machine builds and scripted UI checks have passed earlier previews; hosted
-  Windows now validates exact release commits automatically, and pull requests run
-  hosted Windows plus Linux CI with all corpora and private-Xvfb suites. The Windows test machine
-  runner has never been online; the last native Windows test machine pass is v0.1.14. Complete remaining
-  real desktop interactions and Windows test machine Windows 11 print qualification.
+- The last recorded native Windows test machine pass is v0.1.14.
+  Pull requests run the hosted Windows service checks and Linux private-Xvfb
+  suites. Windows desktop automation uses a separate validation lane. Complete
+  the remaining real desktop interactions and Windows 11 workstation print
+  qualification.
 - Stage complete runtimes with matching PDFium and license notices; validate packaged
   launch/file association paths and document any security/compatibility constraints.
   Fedora user-level registration now has an isolated Gio launch/argv/MIME test;
