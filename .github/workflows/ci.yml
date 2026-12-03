@@ -61,6 +61,7 @@ jobs:
           python3 scripts/test-pdfium-source.py
           python3 scripts/test-print-dialog.py
           python3 scripts/test-print-benchmark.py
+          python3 scripts/test-print-qualification.py
           python3 scripts/test-rpm-publication.py
 
   linux:

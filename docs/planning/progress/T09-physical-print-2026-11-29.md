@@ -19,6 +19,13 @@ On Windows use `dpdf.exe`, `pdfium.dll` and `qpdf.exe`. The output manifest
 records runtime hashes and each fixture hash. Keep the manifest with the test
 results and use the same inputs on both platforms.
 
+After copying the fixture directory to another machine, verify the files before
+printing. This command checks the fixture manifest and requires only Python.
+
+```sh
+python3 scripts/make-print-qualification.py print-fixtures --verify
+```
+
 `Reader 50 pages.pdf` matches the generated source used in the
 [Windows virtual timing run](T08-windows-print-measurements-2026-11-29.md#hosted-virtual-baseline).
 Each of the three marked Letter PDFs has the same 40 × 20 mm colored rectangle.
