@@ -448,7 +448,8 @@ fn describe(
     pdf: &PdfDocument<'_>,
     password_protected: bool,
 ) -> Result<DocumentInfo> {
-    if pdf.pages().is_empty() {
+    let page_count = pdf.pages().len() as usize;
+    if page_count == 0 {
         bail!("The PDF contains no pages");
     }
     Ok(DocumentInfo {
@@ -472,9 +473,10 @@ fn describe(
             .bookmarks()
             .iter()
             .filter_map(|b| {
-                Some(Bookmark {
+                let page = usize::try_from(b.destination()?.page_index().ok()?).ok()?;
+                (page < page_count).then_some(Bookmark {
                     title: b.title()?,
-                    page: b.destination()?.page_index().ok()? as usize,
+                    page,
                 })
             })
             .collect(),
