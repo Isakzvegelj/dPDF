@@ -215,12 +215,13 @@ pub struct ViewportAnchor {
 impl Layout {
     pub fn scroll_for_page_jump(&self, view: &ViewState, width: f32) -> (f32, f32) {
         match view.mode {
-            ViewMode::Continuous => (
-                0.0,
-                self.pages
-                    .get(view.page)
-                    .map_or(0.0, |page| PAGE_GAP - page.y),
-            ),
+            ViewMode::Continuous => {
+                self.pages.get(view.page).map_or((0.0, 0.0), |page| {
+                    let inset = ((width - page.width) / 2.0).max(PAGE_GAP);
+                    let x = (inset - page.x).clamp((width - self.width).min(0.0), 0.0);
+                    (x, PAGE_GAP - page.y)
+                })
+            }
             ViewMode::Facing => {
                 let x = self
                     .pages
@@ -563,6 +564,39 @@ mod tests {
         assert!(!previous.intersects_viewport(viewport));
         assert!(previous.intersects_viewport((0.0, top - 1.0, 1000.0, 640.0)));
         assert!(!target.intersects_viewport((layout.width, top, 1000.0, 640.0)));
+    }
+
+    #[test]
+    fn continuous_jump_reveals_a_narrow_page_in_a_wide_canvas() {
+        let sizes = [
+            PageSize {
+                width: 2400.0,
+                height: 600.0,
+            },
+            PageSize {
+                width: 300.0,
+                height: 600.0,
+            },
+        ];
+        let width = 900.0;
+        let height = 600.0;
+        let mut view = ViewState {
+            page: 1,
+            mode: ViewMode::Continuous,
+            zoom: Zoom::Scale(1.0),
+            ..Default::default()
+        };
+        let layout = page_layout(&sizes, &view, width, height);
+        let target = &layout.pages[1];
+        assert!(target.x > width);
+        let (x, y) = layout.scroll_for_page_jump(&view, width);
+        assert!(x < 0.0 && x >= width - layout.width);
+        assert!((target.x + x + target.width / 2.0 - width / 2.0).abs() < 0.01);
+        assert!((target.y + y - PAGE_GAP).abs() < 0.01);
+        assert!(target.intersects_viewport((-x, -y, width, height)));
+
+        view.page = 0;
+        assert_eq!(layout.scroll_for_page_jump(&view, width), (0.0, 0.0));
     }
 
     #[test]
