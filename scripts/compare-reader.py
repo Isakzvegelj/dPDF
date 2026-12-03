@@ -28,16 +28,22 @@ def main():
     args = parser.parse_args()
     if not 3 <= args.repeat <= 10:
         parser.error('--repeat must be between 3 and 10')
+    paths = {name: path.resolve() for name, path in [('baseline', args.baseline), ('candidate', args.candidate)]}
+    pdfium = args.pdfium.resolve()
+    output = args.output.resolve()
+    inputs = (*paths.values(), pdfium)
+    if output in inputs or (output.is_file() and any(
+            path.is_file() and output.samefile(path) for path in inputs)):
+        parser.error('--output must not identify a benchmark executable or the PDFium library')
     spec = importlib.util.spec_from_file_location('comparison_fixtures', Path(__file__).with_name('benchmark-reader.py'))
     fixtures = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(fixtures)
     sample = fixtures.sample_module()
-    paths = {name: path.resolve() for name, path in [('baseline', args.baseline), ('candidate', args.candidate)]}
     identity = {name: digest(path) for name, path in paths.items()}
-    env = dict(os.environ, DPDF_PDFIUM_LIBRARY=str(args.pdfium.resolve()))
+    env = dict(os.environ, DPDF_PDFIUM_LIBRARY=str(pdfium))
     report = dict(schema=1, scope='interleaved_generated_headless_ordinary_path',
                   recorded_at=datetime.now(timezone.utc).isoformat(), platform=platform.platform(),
-                  binary_sha256=identity, pdfium_sha256=digest(args.pdfium),
+                  binary_sha256=identity, pdfium_sha256=digest(pdfium),
                   gui_latency=False, full_command_queue_depth=False, threshold_percent=10,
                   same_executable=identity['baseline'] == identity['candidate'],
                   requested_cases=args.case, full_generated_corpus=args.case is None, cases=[])

@@ -50,6 +50,32 @@ def check_ci_step_keys(content):
 
 
 class Contracts(unittest.TestCase):
+    def test_reader_comparison_rejects_output_aliases_to_runtime_files(self):
+        comparison = Path(__file__).resolve().parents[1] / 'compare-reader.py'
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            inputs = {root / 'baseline': b'baseline', root / 'candidate': b'candidate',
+                      root / 'pdfium': b'engine'}
+            for path, content in inputs.items():
+                path.write_bytes(content)
+            hardlink = root / 'engine-alias.json'
+            os.link(root / 'pdfium', hardlink)
+            outputs = [*inputs, hardlink]
+            if os.name != 'nt':
+                symlink = root / 'candidate-alias.json'
+                symlink.symlink_to(root / 'candidate')
+                outputs.append(symlink)
+            for output in outputs:
+                with self.subTest(output=output.name):
+                    result = subprocess.run(
+                        [sys.executable, comparison, '--baseline', root / 'baseline',
+                         '--candidate', root / 'candidate', '--pdfium', root / 'pdfium',
+                         '--output', output, '--repeat', '3', '--case', '50-office'],
+                        capture_output=True, text=True, timeout=15)
+                    self.assertEqual(result.returncode, 2, result.stderr)
+                    self.assertIn('--output must not identify a benchmark executable', result.stderr)
+                    self.assertEqual({path: path.read_bytes() for path in inputs}, inputs)
+
     def test_runtime_download_refreshes_expired_asset_redirect(self):
         url = 'https://github.com/example/example/releases/download/v1/runtime.zip'
         fixture = io.BytesIO()
