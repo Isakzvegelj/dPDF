@@ -128,7 +128,11 @@ pub fn at_point(
         width: w,
         height: h,
     };
-    let geometry = from_view(rect, size, rotation, (4 - rotation % 4) % 4);
+    let geometry = Geometry {
+        width_mm: width,
+        height_mm: height,
+        ..from_view(rect, size, rotation, (4 - rotation % 4) % 4)
+    };
     geometry.normalized(size.width, size.height)?;
     Ok(geometry)
 }
@@ -365,7 +369,12 @@ impl Drafts {
             rect.x = (rect.x + dx).clamp(0.0, (1.0 - rect.width).max(0.0));
             rect.y = (rect.y + dy).clamp(0.0, (1.0 - rect.height).max(0.0));
         }
-        let geometry = from_view(rect, size, rotation, mark.placement.geometry.quarter_turns);
+        let original = mark.placement.geometry;
+        let mut geometry = from_view(rect, size, rotation, original.quarter_turns);
+        if !drag.resize {
+            geometry.width_mm = original.width_mm;
+            geometry.height_mm = original.height_mm;
+        }
         let result = geometry.normalized(size.width, size.height);
         if result.is_ok() && geometry != mark.placement.geometry {
             mark.placement.geometry = geometry;
@@ -426,6 +435,31 @@ mod tests {
                 assert!(x.abs() < 0.00001 && y.abs() < 0.00001);
                 assert!((geometry.width_mm - 45.0).abs() < 0.0001);
                 assert!((geometry.height_mm - 20.0).abs() < 0.0001);
+            }
+        }
+    }
+
+    #[test]
+    fn click_and_move_preserve_exact_supported_physical_size_limits() {
+        for (points, width) in [(1032.0, 0.1), (1088.0, 300.0)] {
+            let size = PageSize {
+                width: points,
+                height: points,
+            };
+            for rotation in 0..4 {
+                let mut placed = mark(1);
+                placed.placement.geometry =
+                    at_point(size, rotation, (0.5, 0.5), width, 20.0).unwrap();
+                assert_eq!(placed.placement.geometry.width_mm, width);
+                assert_eq!(placed.placement.geometry.height_mm, 20.0);
+                let mut drafts = Drafts::default();
+                drafts.insert(placed);
+                drafts.begin(0, (500.0, 500.0), false, size, rotation, None);
+                drafts
+                    .drag((600.0, 600.0), (1000.0, 1000.0), size, rotation, true)
+                    .unwrap();
+                assert_eq!(drafts.items[0].placement.geometry.width_mm, width);
+                assert_eq!(drafts.items[0].placement.geometry.height_mm, 20.0);
             }
         }
     }

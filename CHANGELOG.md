@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Allow marks to snap to page edges in rotated reader views.
+- Keep mark placement at page edges valid and preserve physical dimensions during placement and moves.
 
 ## 0.1.64 - 2026-12-03 - Development preview
 
