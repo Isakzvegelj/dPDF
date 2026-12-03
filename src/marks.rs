@@ -400,23 +400,32 @@ fn read_asset_metadata(root: &Path, id: &str) -> Result<(Asset, Vec<u8>)> {
 }
 
 fn write_asset_update(path: &Path, previous: &[u8], asset: &Asset, changed: &[&str]) -> Result<()> {
-    let mut metadata: serde_json::Value = serde_json::from_slice(previous)?;
-    let updated = serde_json::to_value(asset)?;
-    if let Some(fields) = metadata.as_object_mut() {
+    let bytes = if previous.trim_ascii_start().starts_with(b"{") {
+        use serde_json::value::{RawValue, to_raw_value};
+        // Keep values dPDF didn't edit as raw JSON, including numeric tokens
+        // that are too large to represent exactly as serde_json::Number.
+        let mut metadata: std::collections::BTreeMap<String, Box<RawValue>> =
+            serde_json::from_slice(previous)?;
+        let updated = serde_json::to_value(asset)?;
         for &name in changed {
-            fields.insert(name.into(), updated[name].clone());
+            metadata.insert(name.into(), to_raw_value(&updated[name])?);
         }
+        encode_asset_metadata(&metadata)?
     } else {
-        metadata = updated;
-    }
-    let mut bytes = serde_json::to_vec_pretty(&metadata)?;
+        encode_asset_metadata(asset)?
+    };
+    crate::storage::atomic_write(&bytes, path)
+}
+
+fn encode_asset_metadata(metadata: &impl Serialize) -> Result<Vec<u8>> {
+    let mut bytes = serde_json::to_vec_pretty(metadata)?;
     if bytes.len() > MAX_ASSET_METADATA {
-        bytes = serde_json::to_vec(&metadata)?;
+        bytes = serde_json::to_vec(metadata)?;
     }
     if bytes.len() > MAX_ASSET_METADATA {
         bail!("Updated asset metadata would exceed 64 KiB");
     }
-    crate::storage::atomic_write(&bytes, path)
+    Ok(bytes)
 }
 
 #[derive(Clone, Debug)]
@@ -1024,11 +1033,17 @@ mod tests {
         .unwrap();
         let path = root.join(&asset.id).join("metadata.json");
         let mut metadata = serde_json::to_value(&asset).unwrap();
-        metadata["extra"] = serde_json::json!({"labels": ["archive", "original"], "padding": ""});
+        metadata["extra"] = serde_json::json!({
+            "labels": ["archive", "original"], "padding": "", "serial": "large numeric serial"
+        });
         metadata["cleanup"]["profile"] = serde_json::json!("gray stamp");
         let compact_length = serde_json::to_vec(&metadata).unwrap().len();
         metadata["extra"]["padding"] = "x".repeat(MAX_ASSET_METADATA - compact_length - 32).into();
-        std::fs::write(&path, serde_json::to_vec(&metadata).unwrap()).unwrap();
+        let serial = "18446744073709551617";
+        let original = serde_json::to_string(&metadata)
+            .unwrap()
+            .replace("\"large numeric serial\"", serial);
+        std::fs::write(&path, &original).unwrap();
 
         save_size(root, &asset.id, 30.0, 15.0, false).unwrap();
         record_use_at(root, &asset.id, 123).unwrap();
@@ -1040,9 +1055,11 @@ mod tests {
         );
         assert!(!stored.aspect_locked);
         assert_eq!(stored.last_used_at, Some(123));
-        let current: serde_json::Value =
-            serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
-        assert_eq!(current["extra"], metadata["extra"]);
-        assert_eq!(current["cleanup"], metadata["cleanup"]);
+        let current = std::fs::read_to_string(path).unwrap();
+        assert!(current.contains(serial));
+        let original: serde_json::Value = serde_json::from_str(&original).unwrap();
+        let current: serde_json::Value = serde_json::from_str(&current).unwrap();
+        assert_eq!(current["extra"], original["extra"]);
+        assert_eq!(current["cleanup"], original["cleanup"]);
     }
 }
