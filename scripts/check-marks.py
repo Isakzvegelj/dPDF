@@ -63,12 +63,14 @@ def main():
         settings_before = settings.read_bytes()
         settings_alias = directory / 'settings-alias.png'
         settings_alias.hardlink_to(settings)
-        for protected_output in (settings, settings_alias):
+        for protected_output, diagnostic in (
+                (settings, b'Choose a separate output file'),
+                (settings_alias, b'identifies a protected input file')):
             overwrite = subprocess.run(
                 [binary, '--marks', 'clean', str(source), str(protected_output), str(settings)],
                 capture_output=True, timeout=30,
             )
-            assert overwrite.returncode != 0 and b'separate output file' in overwrite.stderr
+            assert overwrite.returncode != 0 and diagnostic in overwrite.stderr, overwrite.stderr
             assert settings.read_bytes() == settings_alias.read_bytes() == settings_before
         future = json.loads(before)
         future['schema_version'] = 99
