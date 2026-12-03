@@ -174,6 +174,10 @@ impl Review {
                 bail!("Invalid or oversized review remark");
             }
         }
+        self.validate_metadata_size()
+    }
+
+    fn validate_metadata_size(&self) -> Result<()> {
         if serde_json::to_vec(self)?.len() > MAX_MODEL {
             bail!("Review metadata exceeds 1 MiB");
         }
@@ -196,7 +200,12 @@ impl Review {
             id,
             label: label.into(),
         });
-        self.current = id;
+        let previous = std::mem::replace(&mut self.current, id);
+        if let Err(error) = self.validate_metadata_size() {
+            self.revisions.pop();
+            self.current = previous;
+            return Err(error);
+        }
         Ok(id)
     }
     pub fn add(
@@ -1115,6 +1124,35 @@ mod tests {
             serde_json::from_slice(&serde_json::to_vec(&review).unwrap()).unwrap();
         assert_eq!(review, decoded);
     }
+    #[test]
+    fn adding_a_revision_at_the_metadata_limit_leaves_the_review_intact() {
+        let mut review = Review::default();
+        review.remarks = (1..=300)
+            .map(|id| Remark {
+                id,
+                page: 0,
+                revision: 1,
+                kind: Kind::Highlight,
+                bounds: bounds(),
+                text: String::new(),
+            })
+            .collect();
+        let mut remaining = MAX_MODEL - serde_json::to_vec(&review).unwrap().len();
+        for remark in &mut review.remarks {
+            let bytes = remaining.min(4096);
+            remark.text = "a".repeat(bytes);
+            remaining -= bytes;
+        }
+        assert_eq!(remaining, 0);
+        assert_eq!(serde_json::to_vec(&review).unwrap().len(), MAX_MODEL);
+        review.validate(1).unwrap();
+
+        let before = review.clone();
+        let error = review.new_revision("Second").unwrap_err();
+        assert_eq!(error.to_string(), "Review metadata exceeds 1 MiB");
+        assert_eq!(review, before);
+    }
+
     #[test]
     fn namespace_ids_metadata_and_geometry_are_bounded() {
         let mut review = Review::default();
