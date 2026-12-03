@@ -2,6 +2,8 @@
 use anyhow::{Result, bail};
 use std::collections::HashSet;
 
+const MAX_OUTPUT_PAGES: usize = 100_000;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SourcePage {
     pub source: usize,
@@ -69,6 +71,9 @@ impl PagePlan {
     pub fn insert(&mut self, before: usize, source: usize, selected: &[usize]) -> Result<()> {
         if before > self.pages.len() {
             bail!("Insertion position is out of bounds");
+        }
+        if self.pages.len().saturating_add(selected.len()) > MAX_OUTPUT_PAGES {
+            bail!("Select at most 100,000 output pages");
         }
         let pages = self.source_selection(source, selected)?;
         self.pages.splice(before..before, pages);
@@ -165,7 +170,7 @@ pub fn parse_selection(value: &str, count: usize) -> Result<Vec<usize>> {
         if start == 0 || start > end || end > count {
             bail!("Pages must be between 1 and {count}");
         }
-        if pages.len().saturating_add(end - start + 1) > 100_000 {
+        if pages.len().saturating_add(end - start + 1) > MAX_OUTPUT_PAGES {
             bail!("Select at most 100,000 output pages");
         }
         pages.extend(start - 1..end);
@@ -229,6 +234,19 @@ mod tests {
         assert!(plan.move_page(0, 4).is_err());
         assert!(plan.move_page(3, 0).is_err());
         assert_eq!(plan, original);
+    }
+    #[test]
+    fn insertion_at_the_output_limit_preserves_order_and_rejects_growth() {
+        let mut plan = PagePlan::new(vec![MAX_OUTPUT_PAGES - 2, 2]).unwrap();
+        plan.insert(plan.pages().len(), 1, &[1, 0]).unwrap();
+        assert_eq!(plan.pages().len(), MAX_OUTPUT_PAGES);
+        assert_eq!(plan.pages()[MAX_OUTPUT_PAGES - 2].source, 1);
+        assert_eq!(plan.pages()[MAX_OUTPUT_PAGES - 2].page, 1);
+        assert_eq!(plan.pages()[MAX_OUTPUT_PAGES - 1].page, 0);
+        let before = plan.clone();
+        let error = plan.insert(0, 1, &[0]).unwrap_err();
+        assert_eq!(error.to_string(), "Select at most 100,000 output pages");
+        assert_eq!(plan, before);
     }
     #[test]
     fn drag_moves_preserve_source_identity_and_handle_adjacent_and_end_slots() {
