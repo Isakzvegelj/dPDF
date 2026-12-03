@@ -2500,6 +2500,11 @@ impl Application {
                     let (marks, recovery_state, recovered_review) = if let Some((_, path, draft)) =
                         recovery
                     {
+                        // The open tab owns this checkpoint until its replacement
+                        // is saved. Keep the disk copy but stop offering it again.
+                        self.recovery_candidates
+                            .retain(|candidate| candidate.path != path);
+                        self.recovery_controls(ui);
                         let mut previews = HashMap::new();
                         let items = draft
                             .marks

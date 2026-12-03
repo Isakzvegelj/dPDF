@@ -1323,7 +1323,23 @@ impl SmokeCheck {
                     let _ = slint::quit_event_loop();
                     self.stage = 6;
                 }
-                1 if mode == "read"
+                1 if mode == "read" && app.tabs.iter().any(|t| !t.marks.items.is_empty()) => {
+                    let tab = &app.tabs[app.active];
+                    let checkpoint = tab.recovery.supersedes.as_ref().ok_or_else(|| {
+                        anyhow::anyhow!("Recovered tab has no original checkpoint")
+                    })?;
+                    if !checkpoint.is_file() || ui.get_has_recovery() {
+                        anyhow::bail!(
+                            "An open draft must retain its checkpoint without offering it again"
+                        );
+                    }
+                    app.recover_draft(ui, false);
+                    if ui.get_recovery_busy() {
+                        anyhow::bail!("An open draft admitted a duplicate recovery request");
+                    }
+                    self.stage = 4;
+                }
+                4 if mode == "read"
                     && app.tabs.iter().any(|t| !t.marks.items.is_empty())
                     && app.pages.iter().any(|p| p.ready) =>
                 {
