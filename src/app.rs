@@ -18,7 +18,7 @@ use std::{
     collections::{HashMap, HashSet, VecDeque},
     path::PathBuf,
     rc::Rc,
-    sync::atomic::Ordering,
+    sync::{atomic::Ordering, mpsc::TrySendError},
     time::{Duration, Instant},
 };
 
@@ -146,6 +146,7 @@ pub struct Application {
     active: usize,
     next_id: u64,
     opening: HashMap<u64, PathBuf>,
+    deferred_opens: VecDeque<DocumentId>,
     engine_error: Option<String>,
     generation: u64,
     layout: Option<Layout>,
@@ -1097,6 +1098,7 @@ impl Application {
             active: 0,
             next_id: 1,
             opening: HashMap::new(),
+            deferred_opens: VecDeque::new(),
             engine_error: None,
             generation: 0,
             layout: None,
@@ -1245,12 +1247,45 @@ impl Application {
         if self.opening.values().any(|pending| pending == &path) {
             return;
         }
+        if self.deferred_opens.len() >= 256 {
+            ui.set_status(
+                "Too many PDFs waiting to open. Try the remaining files again shortly.".into(),
+            );
+            return;
+        }
         let id = self.next_id;
         self.next_id += 1;
-        if self.command(ui, Command::Open(id, path.clone())) {
-            self.opening.insert(id, path.clone());
-            ui.set_busy(true);
-            ui.set_status(format!("Opening {}", path.display()).into());
+        self.opening.insert(id, path);
+        self.deferred_opens.push_back(id);
+        ui.set_busy(true);
+        self.flush_opens(ui);
+    }
+
+    fn flush_opens(&mut self, ui: &Workspace) {
+        while let Some(id) = self.deferred_opens.pop_front() {
+            let Some(path) = self.opening.get(&id) else {
+                continue;
+            };
+            match self
+                .worker
+                .commands
+                .try_send(Command::Open(id, path.clone()))
+            {
+                Ok(()) => ui.set_status(format!("Opening {}", path.display()).into()),
+                Err(TrySendError::Full(_)) => {
+                    self.deferred_opens.push_front(id);
+                    break;
+                }
+                Err(TrySendError::Disconnected(_)) => {
+                    self.opening.remove(&id);
+                    for id in self.deferred_opens.drain(..) {
+                        self.opening.remove(&id);
+                    }
+                    ui.set_busy(!self.opening.is_empty());
+                    ui.set_status("Cannot open PDF: worker is disconnected".into());
+                    break;
+                }
+            }
         }
     }
 
@@ -2311,6 +2346,7 @@ impl Application {
 
     fn tick(&mut self, ui: &Workspace) {
         self.flush_search(ui);
+        self.flush_opens(ui);
         self.scroll_page_drag(ui);
         if let Some(error) = self
             .asset_usage
@@ -2386,6 +2422,7 @@ impl Application {
                     self.passwords.clear();
                     self.password_controls(ui);
                     self.opening.clear();
+                    self.deferred_opens.clear();
                     ui.set_busy(false);
                     ui.set_status(message.into());
                 }

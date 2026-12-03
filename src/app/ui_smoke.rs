@@ -351,12 +351,26 @@ impl SmokeCheck {
                     let path = app.tabs[0].info.path.clone();
                     self.tab_reopen = Some(path.clone());
                     let directory = tempfile::tempdir()?;
-                    for index in 1..12 {
-                        let copy = directory
-                            .path()
-                            .join(format!("Tab {} — fixture.pdf", index + 1));
-                        std::fs::copy(&path, &copy)?;
-                        app.open(ui, copy);
+                    let paths = (1..12)
+                        .map(|index| {
+                            let copy = directory
+                                .path()
+                                .join(format!("Tab {} — fixture.pdf", index + 1));
+                            std::fs::copy(&path, &copy)?;
+                            Ok(copy)
+                        })
+                        .collect::<std::io::Result<Vec<_>>>()?;
+                    // Force Full without a timing race, then let the next tick retry
+                    // the original batch through the real PDF worker channel.
+                    let (blocked, _reader) = std::sync::mpsc::sync_channel(0);
+                    let worker = std::mem::replace(&mut app.worker.commands, blocked);
+                    for copy in &paths {
+                        app.open(ui, copy.clone());
+                    }
+                    app.open(ui, paths[0].clone());
+                    app.worker.commands = worker;
+                    if app.opening.len() != paths.len() || !ui.get_busy() {
+                        anyhow::bail!("A busy reader dropped or duplicated an open request");
                     }
                     self.second_document = Some(directory);
                     self.stage = 1;
@@ -367,6 +381,14 @@ impl SmokeCheck {
                     self.stage = 2;
                 }
                 2 => {
+                    for (index, tab) in app.tabs.iter().enumerate().skip(1) {
+                        let expected = format!("Tab {} — fixture.pdf", index + 1);
+                        if tab.info.path.file_name().and_then(|name| name.to_str())
+                            != Some(expected.as_str())
+                        {
+                            anyhow::bail!("Queued open requests lost their order");
+                        }
+                    }
                     if app.active != 11 {
                         anyhow::bail!("Newly opened document was not selected");
                     }
