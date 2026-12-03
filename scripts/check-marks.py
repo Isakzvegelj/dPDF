@@ -60,6 +60,16 @@ def main():
         overwrite = subprocess.run([binary, '--marks', 'clean', str(source), str(source)], capture_output=True, timeout=30)
         assert overwrite.returncode != 0
         assert hashlib.sha256(source.read_bytes()).digest() == original
+        settings_before = settings.read_bytes()
+        settings_alias = directory / 'settings-alias.png'
+        settings_alias.hardlink_to(settings)
+        for protected_output in (settings, settings_alias):
+            overwrite = subprocess.run(
+                [binary, '--marks', 'clean', str(source), str(protected_output), str(settings)],
+                capture_output=True, timeout=30,
+            )
+            assert overwrite.returncode != 0 and b'separate output file' in overwrite.stderr
+            assert settings.read_bytes() == settings_alias.read_bytes() == settings_before
         future = json.loads(before)
         future['schema_version'] = 99
         metadata.write_text(json.dumps(future))
@@ -67,7 +77,7 @@ def main():
         rejected = subprocess.run([binary, '--marks', 'list', str(root)], capture_output=True, timeout=30)
         assert rejected.returncode != 0 and metadata.read_bytes() == before
         assert not any(path.name.startswith('.import-') for path in root.iterdir())
-        print('PASS: invalid size/aspect, source overwrite and future schema fail without changing stored data')
+        print('PASS: invalid size/aspect, source and settings overwrite, and future schema fail without changing stored data')
 
 
 if __name__ == '__main__':

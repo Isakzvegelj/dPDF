@@ -596,7 +596,11 @@ pub fn run_cli(mut args: impl Iterator<Item = std::ffi::OsString>) -> Result<()>
         "clean" => {
             let source = PathBuf::from(next()?);
             let destination = PathBuf::from(next()?);
-            let settings = read_settings(args.next().map(PathBuf::from))?;
+            let settings_path = args.next().map(PathBuf::from);
+            if let Some(path) = &settings_path {
+                crate::storage::ensure_separate_output(&destination, &[path])?;
+            }
+            let settings = read_settings(settings_path)?;
             clean_copy(&source, &destination, &settings)?;
             serde_json::json!({"cleaned": destination})
         }
