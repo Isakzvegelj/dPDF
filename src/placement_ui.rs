@@ -87,8 +87,9 @@ fn from_view(
         (height, width)
     };
     Geometry {
-        x_mm: rect.x * size.width * 25.4 / 72.0,
-        y_mm: rect.y * size.height * 25.4 / 72.0,
+        // Rotation can round a clamped page edge to a slightly negative origin.
+        x_mm: rect.x.max(0.0) * size.width * 25.4 / 72.0,
+        y_mm: rect.y.max(0.0) * size.height * 25.4 / 72.0,
         width_mm,
         height_mm,
         quarter_turns: object_rotation,
@@ -399,6 +400,36 @@ mod tests {
             aspect_locked: true,
         }
     }
+    #[test]
+    fn marks_can_touch_the_page_edges_at_each_view_rotation() {
+        let size = PageSize {
+            width: 612.0,
+            height: 792.0,
+        };
+        for rotation in 0..4 {
+            for corner in [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)] {
+                let geometry = at_point(size, rotation, corner, 45.0, 20.0).unwrap();
+                let rect = geometry
+                    .normalized(size.width, size.height)
+                    .unwrap()
+                    .rotated(rotation);
+                let x = if corner.0 == 0.0 {
+                    rect.x
+                } else {
+                    rect.x + rect.width - 1.0
+                };
+                let y = if corner.1 == 0.0 {
+                    rect.y
+                } else {
+                    rect.y + rect.height - 1.0
+                };
+                assert!(x.abs() < 0.00001 && y.abs() < 0.00001);
+                assert!((geometry.width_mm - 45.0).abs() < 0.0001);
+                assert!((geometry.height_mm - 20.0).abs() < 0.0001);
+            }
+        }
+    }
+
     #[test]
     fn history_shares_images_restores_edits_and_discards_branches() {
         let mut drafts = Drafts::default();
