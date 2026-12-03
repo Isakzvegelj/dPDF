@@ -1482,6 +1482,20 @@ impl SmokeCheck {
                     tab.info.pages.len(),
                     tab.info.bookmarks.len()
                 );
+                // Hold a zero-capacity receiver without polling it so the send
+                // deterministically returns Full, then restore the real worker.
+                let page = tab.view.page;
+                let (blocked, _reader) = std::sync::mpsc::sync_channel(0);
+                let worker = std::mem::replace(&mut app.worker.commands, blocked);
+                app.select_text(ui, page, (0.0, 0.0), (1.0, 1.0), true);
+                app.worker.commands = worker;
+                let status = ui.get_status();
+                app.copy_text(ui);
+                if app.selection.is_some() || app.copy_when_ready || ui.get_status() != status {
+                    self.failure = Some("Rejected text extraction left a pending selection".into());
+                    let _ = slint::quit_event_loop();
+                    return;
+                }
                 let placement = &app.layout.as_ref().unwrap().pages[0];
                 let position = |x: f32, y: f32| {
                     slint::LogicalPosition::new(

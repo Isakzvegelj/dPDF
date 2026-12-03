@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Clear the text selection when a busy reader cannot start extraction.
+
 ## 0.1.64 - 2026-12-03 - Development preview
 
 - Show a direct Place button in the Marks picker when there is one saved signature or stamp.
