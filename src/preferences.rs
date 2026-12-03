@@ -1,6 +1,12 @@
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
-use std::path::{Path, PathBuf};
+use std::{
+    fs::File,
+    io::Read,
+    path::{Path, PathBuf},
+};
+
+const MAX_PREFERENCES_BYTES: u64 = 64 * 1024;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -44,18 +50,27 @@ pub fn preferences_path() -> Option<PathBuf> {
 }
 
 pub fn load(path: &Path) -> Result<Preferences> {
-    let metadata = match std::fs::metadata(path) {
-        Ok(metadata) => metadata,
+    let file = match File::open(path) {
+        Ok(file) => file,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             return Ok(Preferences::default());
         }
-        Err(error) => return Err(error).context("Read preferences metadata"),
+        Err(error) => return Err(error).context("Open preferences"),
     };
-    if metadata.len() > 65_536 {
+    read_preferences(file)
+}
+
+fn read_preferences(reader: impl Read) -> Result<Preferences> {
+    let mut bytes = Vec::new();
+    reader
+        .take(MAX_PREFERENCES_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .context("Read preferences")?;
+    if bytes.len() as u64 > MAX_PREFERENCES_BYTES {
         bail!("Preferences file is too large");
     }
     let mut preferences: Preferences =
-        serde_json::from_slice(&std::fs::read(path)?).context("Decode preferences")?;
+        serde_json::from_slice(&bytes).context("Decode preferences")?;
     if preferences.schema_version != 1 {
         bail!(
             "Unsupported preferences version {}",
@@ -102,6 +117,30 @@ mod tests {
             std::fs::read_dir(path.parent().unwrap()).unwrap().count(),
             1
         );
+    }
+
+    #[test]
+    fn preferences_accept_the_exact_byte_limit_and_reject_larger_files() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("preferences.json");
+        let mut bytes = br#"{"dark_theme":true}"#.to_vec();
+        bytes.resize(MAX_PREFERENCES_BYTES as usize, b' ');
+        std::fs::write(&path, &bytes).unwrap();
+        assert!(load(&path).unwrap().dark_theme);
+
+        bytes.push(b' ');
+        std::fs::write(&path, &bytes).unwrap();
+        assert_eq!(
+            load(&path).unwrap_err().to_string(),
+            "Preferences file is too large"
+        );
+    }
+
+    #[test]
+    fn oversized_preferences_read_stops_after_the_first_extra_byte() {
+        let mut reader = std::io::repeat(b' ').take(MAX_PREFERENCES_BYTES + 42);
+        assert!(read_preferences(&mut reader).is_err());
+        assert_eq!(reader.limit(), 41);
     }
 
     #[test]
