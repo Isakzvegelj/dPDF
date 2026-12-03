@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Update thumbnails directly in normal page order and request them in sidebar order.
+
 ## 0.1.64 - 2026-12-03 - Development preview
 
 - Show a direct Place button in the Marks picker when there is one saved signature or stamp.

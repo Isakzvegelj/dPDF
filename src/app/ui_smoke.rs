@@ -1620,6 +1620,8 @@ impl SmokeCheck {
             {
                 if app.sidebar.row_data(0).map(|p| p.page) != Some(1)
                     || app.sidebar.row_data(1).map(|p| p.page) != Some(0)
+                    || app.thumbnail_row(1) != Some(0)
+                    || app.thumbnail_row(0) != Some(1)
                 {
                     self.failure =
                         Some("Thumbnail order does not match exported page-order field".into());
@@ -1817,6 +1819,11 @@ impl SmokeCheck {
                 && app.sidebar.row_data(0).map(|p| p.page) == Some(0) =>
             {
                 println!("smoke: closing arrangement restored original thumbnail order");
+                assert_eq!(app.thumbnail_row(0), Some(0));
+                assert_eq!(
+                    app.thumbnail_row(tab.info.pages.len() - 1),
+                    Some(tab.info.pages.len() - 1)
+                );
                 app.go_to(ui, 6);
                 self.stage = 1;
             }
