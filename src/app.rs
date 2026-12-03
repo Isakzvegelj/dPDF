@@ -688,9 +688,7 @@ impl Application {
             } else {
                 crate::recovery::Request::Load(candidate.path.clone())
             };
-            if worker.requests.try_send(request).is_ok() {
-                ui.set_recovery_busy(true);
-            }
+            send_recovery_action(ui, worker, request);
         }
     }
     /// Tabs keep their unsaved drafts; only their on-disk checkpoint state is reset.
@@ -763,13 +761,7 @@ impl Application {
             return;
         }
         if let Some(worker) = &self.recovery {
-            if worker
-                .requests
-                .try_send(crate::recovery::Request::ClearAll)
-                .is_ok()
-            {
-                ui.set_recovery_busy(true);
-            }
+            send_recovery_action(ui, worker, crate::recovery::Request::ClearAll);
             return;
         }
         let Some(root) = crate::recovery::default_root() else {
@@ -3450,6 +3442,17 @@ pub fn run(paths: Vec<PathBuf>) -> Result<(), slint::PlatformError> {
 
 pub fn smoke(path: PathBuf) -> Result<(), slint::PlatformError> {
     run_window(vec![path], true)
+}
+
+fn send_recovery_action(
+    ui: &Workspace,
+    worker: &crate::recovery::Worker,
+    request: crate::recovery::Request,
+) {
+    match crate::recovery::request_user_action(&worker.requests, request) {
+        Ok(()) => ui.set_recovery_busy(true),
+        Err(error) => ui.set_status(error.to_string().into()),
+    }
 }
 
 fn cleared_message(count: usize) -> String {

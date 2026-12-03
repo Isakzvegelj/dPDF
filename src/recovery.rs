@@ -292,6 +292,18 @@ pub enum Request {
     ClearAll,
     Finish,
 }
+
+pub(crate) fn request_user_action(
+    requests: &mpsc::SyncSender<Request>,
+    request: Request,
+) -> Result<()> {
+    match requests.try_send(request) {
+        Ok(()) => Ok(()),
+        Err(mpsc::TrySendError::Full(_)) => bail!("Local recovery is busy. Try again in a moment."),
+        Err(mpsc::TrySendError::Disconnected(_)) => bail!("Local recovery is unavailable"),
+    }
+}
+
 pub enum Reply {
     Available(Vec<Candidate>),
     Saved(DocumentId, u64, Option<PathBuf>),
@@ -575,6 +587,24 @@ pub fn default_root() -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recovery_actions_report_full_and_disconnected_worker_queues() {
+        let (requests, receiver) = mpsc::sync_channel(1);
+        let candidate = PathBuf::from("earlier-session.dpdf");
+        request_user_action(&requests, Request::Load(candidate.clone())).unwrap();
+        let busy = request_user_action(&requests, Request::Discard(candidate.clone())).unwrap_err();
+        assert!(busy.to_string().contains("Local recovery is busy"));
+        assert!(matches!(receiver.try_recv(), Ok(Request::Load(path)) if path == candidate));
+        assert!(matches!(
+            receiver.try_recv(),
+            Err(mpsc::TryRecvError::Empty)
+        ));
+        drop(receiver);
+        let unavailable = request_user_action(&requests, Request::ClearAll).unwrap_err();
+        assert_eq!(unavailable.to_string(), "Local recovery is unavailable");
+    }
+
     fn sample() -> Draft {
         let rgba = image::RgbaImage::from_pixel(3, 2, image::Rgba([10, 20, 30, 120]));
         Draft {
