@@ -32,7 +32,7 @@ class ReaderComparison(unittest.TestCase):
             report = json.loads(output.read_text())
             case, = report['cases']
             self.assertEqual(report['status'], 'INVESTIGATE')
-            self.assertAlmostEqual(case['change_percent']['first_page_ready_ms'], 10)
+            self.assertEqual(case['change_percent']['first_page_ready_ms'], 10)
             self.assertNotIn('last_page_ms', case['change_percent'])
             # Peak process memory depends on the platform and interpreter.
             self.assertEqual(set(case['investigate']) - {'process_peak_kib'}, {'page_7_ms', 'last_page_ms'})
