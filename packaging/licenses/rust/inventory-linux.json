@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "target": "x86_64-unknown-linux-gnu",
-  "config_fingerprint": "9e351aadc587c5a53820bb2b95818f2e6a5da10e4d6189c3d164926b62134cae",
+  "config_fingerprint": "a5b33d8983d2d4a24809da54243ad2b17e9d72a4f9d8200a6d7b66981ddf272e",
   "lock_fingerprint": "e924d8573e30c7d82ea89e479d02cd296185fc317d6a57522a643391e6129835",
   "scope": "Cargo target tree: normal/build/proc-macro dependencies",
   "audit_status": "inventory_only",
   "qualified_for_binary_distribution": false,
-  "dependency_fingerprint": "72c7964efb31c7f2ebf2684288b977d2fc56ec7858193c12ad53c6ad42a7439b",
+  "dependency_fingerprint": "981a8365d1ccea5ddebf9da5cdcb2e1148cf16c74dcecb9ac4764bdaba4f17c9",
   "components": [
     {
       "name": "ab_glyph",
@@ -5653,6 +5653,7 @@
       "registry_checksum": "e7e9cc8b1b85264074fbcc02a88680c4096b1e47df8f739dceb03bf482f04bd6",
       "resolved_features": [
         "default",
+        "raw_value",
         "std"
       ],
       "notices": [
