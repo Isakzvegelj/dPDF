@@ -561,8 +561,14 @@ impl Drop for Worker {
 /// Delete all drafts while recovery is off in this instance. Refuses while another
 /// dPDF instance owns the store; a missing store has nothing to delete.
 pub fn clear_store(root: &Path) -> Result<usize> {
-    if !root.is_dir() {
-        return Ok(0);
+    let metadata = match root.metadata() {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(0),
+        result => {
+            result.with_context(|| format!("Inspect local recovery path {}", root.display()))?
+        }
+    };
+    if !metadata.is_dir() {
+        bail!("Local recovery path is not a directory: {}", root.display());
     }
     let (mut store, _) = Store::open(root)?;
     store.clear_all()
@@ -763,6 +769,29 @@ mod tests {
         drop(next);
         assert!(Store::open(dir.path()).is_ok());
     }
+    #[test]
+    fn clearing_reports_invalid_recovery_paths_without_writing_them() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("not-a-directory");
+        std::fs::write(&file, b"preserve this file").unwrap();
+        let error = clear_store(&file).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("Local recovery path is not a directory")
+        );
+        assert_eq!(std::fs::read(&file).unwrap(), b"preserve this file");
+
+        #[cfg(unix)]
+        {
+            let looped = dir.path().join("loop");
+            std::os::unix::fs::symlink("loop", &looped).unwrap();
+            let error = clear_store(&looped).unwrap_err();
+            assert!(error.to_string().contains("Inspect local recovery path"));
+            assert_eq!(std::fs::read_link(&looped).unwrap(), Path::new("loop"));
+        }
+    }
+
     #[test]
     fn clearing_removes_every_draft_but_respects_the_owning_instance() {
         let dir = tempfile::tempdir().unwrap();
