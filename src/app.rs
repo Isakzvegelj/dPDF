@@ -1348,6 +1348,7 @@ impl Application {
         if !self.command(ui, Command::Close(self.tabs[index].info.id)) {
             return;
         }
+        let closed_active = index == self.active;
         if let Some(current) = self.tabs.get_mut(self.active) {
             current.view.scroll_y = ui.get_scroll_y();
             current.view.scroll_x = ui.get_scroll_x();
@@ -1400,8 +1401,11 @@ impl Application {
             ui.set_jump_text("".into());
             ui.set_status("Open a PDF to begin".into());
             self.tabs_model(ui);
-        } else {
+        } else if closed_active {
             self.show_tab(ui, self.active);
+        } else {
+            self.reveal_active_tab = true;
+            self.tabs_model(ui);
         }
     }
 

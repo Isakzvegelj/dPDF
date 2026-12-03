@@ -500,8 +500,23 @@ impl SmokeCheck {
                 }
                 8 if ui.get_tab_strip_width() < self.tab_previous_width - 10.0 => {
                     visible(app)?;
+                    let active = &app.tabs[app.active];
+                    let (id, page) = (active.info.id, active.view.page);
+                    app.select_text(ui, page, (0.1, 0.1), (0.4, 0.2), false);
+                    ui.set_revision_name("Uncommitted revision label".into());
+                    ui.set_review_text("Uncommitted review text".into());
+                    let generation = app.generation;
                     while app.tabs.len() > 3 {
                         app.close(ui, 0);
+                    }
+                    if app.generation != generation
+                        || app.selection.as_ref().map(|selection| selection.document) != Some(id)
+                        || ui.get_revision_name() != "Uncommitted revision label"
+                        || ui.get_review_text() != "Uncommitted review text"
+                    {
+                        anyhow::bail!(
+                            "Closing a background tab reset the active document view or draft input"
+                        );
                     }
                     self.stage = 9;
                 }
