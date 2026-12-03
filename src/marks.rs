@@ -1,5 +1,5 @@
 //! Local visual-signature/stamp assets. These images are not cryptographic signatures.
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
 use image::{DynamicImage, ImageEncoder, Rgba, RgbaImage};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -243,9 +243,30 @@ pub fn source_from_rgba(width: u32, height: u32, bytes: Vec<u8>) -> Result<MarkS
     })
 }
 
+fn open_mark_input(path: &Path) -> Result<std::fs::File> {
+    ensure!(
+        path.metadata()?.is_file(),
+        "Mark input must be a regular file"
+    );
+    let mut options = std::fs::File::options();
+    options.read(true);
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        // O_NONBLOCK prevents waiting if a FIFO replaces the checked path.
+        options.custom_flags(0x800);
+    }
+    let file = options.open(path)?;
+    ensure!(
+        file.metadata()?.is_file(),
+        "Mark input must be a regular file"
+    );
+    Ok(file)
+}
+
 pub fn read_image(path: &Path) -> Result<MarkSource> {
     let mut bytes = Vec::new();
-    std::fs::File::open(path)?
+    open_mark_input(path)?
         .take(crate::imaging::MAX_INPUT + 1)
         .read_to_end(&mut bytes)?;
     if bytes.len() as u64 > crate::imaging::MAX_INPUT {
@@ -651,13 +672,18 @@ pub fn run_cli(mut args: impl Iterator<Item = std::ffi::OsString>) -> Result<()>
 }
 
 fn read_settings(path: Option<PathBuf>) -> Result<Cleanup> {
+    const MAX_SETTINGS: usize = 65_536;
     let Some(path) = path else {
         return Ok(Cleanup::default());
     };
-    if std::fs::metadata(&path)?.len() > 65_536 {
+    let mut bytes = Vec::new();
+    open_mark_input(&path)?
+        .take(MAX_SETTINGS as u64 + 1)
+        .read_to_end(&mut bytes)?;
+    if bytes.len() > MAX_SETTINGS {
         bail!("Cleanup settings are too large");
     }
-    Ok(serde_json::from_slice(&std::fs::read(path)?)?)
+    Ok(serde_json::from_slice(&bytes)?)
 }
 
 #[cfg(test)]

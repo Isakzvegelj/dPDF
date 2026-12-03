@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 import struct
 import subprocess
@@ -32,8 +33,28 @@ def main():
         source.write_bytes(Path(__file__).with_name('fixtures').joinpath('page-photo.jpg').read_bytes())
         original = hashlib.sha256(source.read_bytes()).digest()
         settings = directory / 'settings.json'
-        settings.write_text(json.dumps({'crop': {'x':120,'y':20,'width':160,'height':150},
-            'deskew_degrees': -3.0, 'remove_white': True, 'white_level':240, 'black_level':10}))
+        settings_json = json.dumps({'crop': {'x':120,'y':20,'width':160,'height':150},
+            'deskew_degrees': -3.0, 'remove_white': True, 'white_level':240, 'black_level':10})
+        settings.write_bytes(settings_json.encode().ljust(65_536, b' '))
+        too_large = directory / 'large-settings.json'
+        too_large.write_bytes(settings.read_bytes() + b' ')
+        nonregular = [directory / 'folder']
+        nonregular[0].mkdir()
+        if hasattr(os, 'mkfifo'):
+            pipe = directory / 'scan.png'
+            os.mkfifo(pipe)
+            nonregular.append(pipe)
+        for path in nonregular:
+            for arguments in (('import', path, 'Fixture signature', 'signature', root),
+                              ('clean', source, output, path)):
+                rejected = subprocess.run([binary, '--marks', *map(str, arguments)],
+                                          capture_output=True, timeout=5)
+                assert rejected.returncode != 0 and b'Mark input must be a regular file' in rejected.stderr, rejected
+        rejected = subprocess.run([binary, '--marks', 'clean', str(source), str(output), str(too_large)],
+                                  capture_output=True, timeout=5)
+        assert rejected.returncode != 0 and b'Cleanup settings are too large' in rejected.stderr, rejected
+        assert not output.exists() and not root.exists()
+        print('PASS: non-regular mark inputs and oversized settings fail without publishing output')
         angle = math.radians(3)
         expected = (math.ceil(160*math.cos(angle)+150*math.sin(angle)),
                     math.ceil(160*math.sin(angle)+150*math.cos(angle)))
