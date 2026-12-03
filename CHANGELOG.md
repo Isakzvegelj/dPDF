@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Correct reader benchmark flags at the 10% threshold and when a zero baseline increases.
+
 ## 0.1.64 - 2026-12-03 - Development preview
 
 - Show a direct Place button in the Marks picker when there is one saved signature or stamp.
