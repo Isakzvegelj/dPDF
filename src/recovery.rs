@@ -645,44 +645,6 @@ mod tests {
             .unwrap();
     }
     #[test]
-    fn full_candidate_list_preserves_and_later_offers_an_older_draft() {
-        let folder = tempfile::tempdir().unwrap();
-        let root = folder.path();
-        let old = root.join("old.dpdf");
-        write_draft(&sample(), &old).unwrap();
-        let old_bytes = std::fs::read(&old).unwrap();
-        for index in 0..MAX_CANDIDATES {
-            std::fs::copy(&old, root.join(format!("recent-{index}.dpdf"))).unwrap();
-        }
-        File::options()
-            .write(true)
-            .open(&old)
-            .unwrap()
-            .set_times(
-                std::fs::FileTimes::new().set_modified(
-                    std::time::UNIX_EPOCH + std::time::Duration::from_secs(946_684_800),
-                ),
-            )
-            .unwrap();
-        let future = root.join("future.dpdf");
-        std::fs::write(&future, b"future checkpoint").unwrap();
-
-        let (mut store, candidates) = Store::open(root).unwrap();
-        assert_eq!(candidates.len(), MAX_CANDIDATES);
-        assert!(store.has_older_drafts);
-        assert!(!candidates.iter().any(|candidate| candidate.path == old));
-        assert_eq!(std::fs::read(&old).unwrap(), old_bytes);
-        assert_eq!(std::fs::read(&future).unwrap(), b"future checkpoint");
-        store.discard(&candidates[0].path).unwrap();
-        drop(store);
-
-        let (store, candidates) = Store::open(root).unwrap();
-        assert_eq!(candidates.len(), MAX_CANDIDATES);
-        assert_eq!(candidates.last().unwrap().path, old);
-        assert!(!store.has_older_drafts);
-    }
-
-    #[test]
     fn full_store_preserves_last_checkpoint_and_orphan_temporary_files_are_retired() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("draft.dpdf");
@@ -840,6 +802,44 @@ mod tests {
         let (_store, candidates) = Store::open(dir.path()).unwrap();
         assert!(candidates.is_empty());
     }
+    #[test]
+    fn full_candidate_list_preserves_and_later_offers_an_older_draft() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path();
+        let old = root.join("old.dpdf");
+        write_draft(&sample(), &old).unwrap();
+        let old_bytes = std::fs::read(&old).unwrap();
+        for index in 0..MAX_CANDIDATES {
+            std::fs::copy(&old, root.join(format!("recent-{index}.dpdf"))).unwrap();
+        }
+        File::options()
+            .write(true)
+            .open(&old)
+            .unwrap()
+            .set_times(
+                std::fs::FileTimes::new().set_modified(
+                    std::time::UNIX_EPOCH + std::time::Duration::from_secs(946_684_800),
+                ),
+            )
+            .unwrap();
+        let future = root.join("future.dpdf");
+        std::fs::write(&future, b"future checkpoint").unwrap();
+
+        let (mut store, candidates) = Store::open(root).unwrap();
+        assert_eq!(candidates.len(), MAX_CANDIDATES);
+        assert!(store.has_older_drafts);
+        assert!(!candidates.iter().any(|candidate| candidate.path == old));
+        assert_eq!(std::fs::read(&old).unwrap(), old_bytes);
+        assert_eq!(std::fs::read(&future).unwrap(), b"future checkpoint");
+        store.discard(&candidates[0].path).unwrap();
+        drop(store);
+
+        let (store, candidates) = Store::open(root).unwrap();
+        assert_eq!(candidates.len(), MAX_CANDIDATES);
+        assert_eq!(candidates.last().unwrap().path, old);
+        assert!(!store.has_older_drafts);
+    }
+
     #[test]
     fn bad_headers_and_future_data_are_preserved_without_hiding_valid_drafts() {
         let dir = tempfile::tempdir().unwrap();
