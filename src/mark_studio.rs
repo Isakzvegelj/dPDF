@@ -557,10 +557,8 @@ impl State {
                         ui.set_remove_white(settings.remove_white);
                         ui.set_white_level(settings.white_level as f32);
                         ui.set_black_level(settings.black_level as f32);
-                        let default_size = PreferredSize::for_image((
-                            source.image.width(),
-                            source.image.height(),
-                        ));
+                        let source_pixels = (source.image.width(), source.image.height());
+                        let default_size = PreferredSize::for_image(source_pixels);
                         ui.set_width_mm(
                             asset
                                 .as_ref()
