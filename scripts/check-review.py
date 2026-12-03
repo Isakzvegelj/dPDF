@@ -97,6 +97,42 @@ def main():
         assert raster(visible, 10) == raster(original, 10)
         print('PASS: native note/highlight/underline, Unicode revision metadata and exact page content streams')
 
+        rewritten_data = pdf_json(visible)
+        header, objects = rewritten_data['qpdf']
+        catalog_ref = objects['trailer']['value']['/Root']
+        catalog = objects['obj:' + catalog_ref]['value']
+        empty_page_ref = rewritten_data['pages'][-1]['object']
+        empty_page = objects['obj:' + empty_page_ref]['value']
+        metadata_ref = f"{header['maxobjectid'] + 1} 0 R"
+        annotations_ref = f"{header['maxobjectid'] + 2} 0 R"
+        metadata = catalog['/dPDFReview']
+        catalog['/dPDFReview'] = metadata_ref
+        empty_page['/Annots'] = annotations_ref
+        rewrite = folder / 'indirect-review.json'
+        rewrite.write_text(json.dumps({'qpdf': [{'jsonversion': 2}, {
+            'obj:' + catalog_ref: {'value': catalog},
+            'obj:' + empty_page_ref: {'value': empty_page},
+            'obj:' + metadata_ref: {'value': metadata},
+            'obj:' + annotations_ref: {'value': None},
+        }]}), encoding='utf-8')
+        rewritten = folder / 'indirect-review.pdf'
+        run([qpdf, str(visible), '--update-from-json=' + str(rewrite), str(rewritten)])
+        rewritten_objects = pdf_json(rewritten)['qpdf'][1]
+        rewritten_catalog = rewritten_objects['obj:' + rewritten_objects['trailer']['value']['/Root']]['value']
+        assert rewritten_objects['obj:' + rewritten_catalog['/dPDFReview']]['value'] == metadata
+        rewritten_bytes = rewritten.read_bytes()
+        assert read(rewritten) == restored
+        reopened, _ = export(rewritten, 'indirect-review-reopened.pdf', restored)
+        reopened_review = read(reopened)
+        assert reopened_review['revisions'] == restored['revisions']
+        assert [remark['text'] for remark in reopened_review['remarks']] == [
+            remark['text'] for remark in restored['remarks']
+        ]
+        assert [a['/Subtype'] for p in native(reopened) for a in p] == ['/Text', '/Highlight', '/Underline']
+        assert raw_streams(reopened) == raw_streams(original)
+        assert rewritten.read_bytes() == rewritten_bytes
+        print('PASS: indirect review metadata reopens and exports with its native remarks and original content')
+
         hidden_model = copy.deepcopy(restored)
         hidden_model['visible'] = False
         hidden, _ = export(visible, 'hidden.pdf', hidden_model)

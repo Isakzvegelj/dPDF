@@ -439,10 +439,15 @@ fn text(value: &Value) -> Option<&str> {
     value.as_str()?.strip_prefix("u:")
 }
 fn stored(document: &Value) -> Result<Option<Review>> {
-    let (_, root) = catalog(objects(document)?)?;
+    let objects = objects(document)?;
+    let (_, root) = catalog(objects)?;
     let Some(value) = root.get("/dPDFReview") else {
         return Ok(None);
     };
+    let value = resolve(objects, value)?;
+    if value.is_null() {
+        return Ok(None);
+    }
     let source = text(value).context("Unsupported dPDF review metadata string")?;
     if source.len() > MAX_MODEL {
         bail!("Review metadata exceeds 1 MiB");
@@ -463,7 +468,11 @@ fn annotations(document: &Value, page: usize) -> Result<Vec<&Value>> {
     let Some(annotations) = page.get("/Annots") else {
         return Ok(vec![]);
     };
-    Ok(resolve(objects, annotations)?
+    let annotations = resolve(objects, annotations)?;
+    if annotations.is_null() {
+        return Ok(vec![]);
+    }
+    Ok(annotations
         .as_array()
         .context("Invalid page annotation array")?
         .iter()
@@ -986,6 +995,45 @@ mod tests {
         .unwrap();
     }
     use super::*;
+    #[test]
+    fn external_review_rewrite_can_indirect_metadata_and_clear_annotations() {
+        let review = Review::default();
+        let metadata = format!("u:{}", serde_json::to_string(&review).unwrap());
+        let mut document = json!({
+            "pages": [{"object": "2 0 R"}],
+            "qpdf": [{"maxobjectid": 4}, {
+                "trailer": {"value": {"/Root": "1 0 R"}},
+                "obj:1 0 R": {"value": {"/Type": "/Catalog", "/dPDFReview": "3 0 R"}},
+                "obj:2 0 R": {"value": {"/Type": "/Page", "/Annots": "4 0 R"}},
+                "obj:3 0 R": {"value": metadata},
+                "obj:4 0 R": {"value": null}
+            }]
+        });
+        assert_eq!(stored(&document).unwrap(), Some(review.clone()));
+        assert!(annotations(&document, 0).unwrap().is_empty());
+        let changes = update(&document, &review, ExportMode::Current, &[]).unwrap();
+        assert_eq!(
+            changes["qpdf"][1]["obj:1 0 R"]["value"]["/dPDFReview"],
+            metadata
+        );
+        assert!(
+            changes["qpdf"][1]["obj:2 0 R"]["value"]
+                .get("/Annots")
+                .is_none()
+        );
+
+        document["qpdf"][1]["obj:3 0 R"]["value"] = Value::Null;
+        document["qpdf"][1]["obj:2 0 R"]["value"]["/Annots"] = Value::Null;
+        assert!(stored(&document).unwrap().is_none());
+        assert!(annotations(&document, 0).unwrap().is_empty());
+
+        document["qpdf"][1]["obj:3 0 R"]["value"] = json!(12);
+        document["qpdf"][1]["obj:2 0 R"]["value"]["/Annots"] = json!("4 0 R");
+        document["qpdf"][1]["obj:4 0 R"]["value"] = json!({});
+        assert!(stored(&document).is_err());
+        assert!(annotations(&document, 0).is_err());
+    }
+
     #[test]
     fn undo_restores_content_but_keeps_view_state() {
         let page = NormalizedRect {
