@@ -829,8 +829,7 @@ impl SmokeCheck {
                     self.stage = 4;
                 }
                 4 if app.tabs[app.active].marks.items.len() == 1 => {
-                    ui.set_remarks_on(false);
-                    app.filter_reviews(ui, 0);
+                    app.show_remarks(ui, false);
                     let detail = ui.get_status_detail();
                     if !detail.starts_with("Page ")
                         || !detail.contains("  ·  Remarks off · Revision 3")
@@ -842,8 +841,11 @@ impl SmokeCheck {
                     {
                         anyhow::bail!("Remarks toggle affected signature placement");
                     }
-                    ui.set_remarks_on(true);
                     app.filter_reviews(ui, 1);
+                    if ui.get_remarks_on() || ui.get_review_tiles().row_count() != 0 {
+                        anyhow::bail!("Changing the revision filter revealed hidden remarks");
+                    }
+                    app.show_remarks(ui, true);
                     if ui.get_review_tiles().row_count() != 1 {
                         anyhow::bail!("Current revision filter did not select Revision 3");
                     }
@@ -859,8 +861,7 @@ impl SmokeCheck {
                             "Revision selection did not synchronize controls/filter independently of marks"
                         );
                     }
-                    ui.set_remarks_on(false);
-                    app.filter_reviews(ui, 1);
+                    app.show_remarks(ui, false);
                     app.choose_revision(ui, 1);
                     if ui.get_revision_index() != 1
                         || ui.get_remarks_on()
@@ -872,13 +873,11 @@ impl SmokeCheck {
                         );
                     }
                     app.choose_revision(ui, 2);
-                    ui.set_remarks_on(true);
-                    app.filter_reviews(ui, 1);
+                    app.show_remarks(ui, true);
                     println!(
                         "review: revision selector state follows current filter and preserves hidden remarks and marks"
                     );
                     let before = app.tabs[app.active].review.as_ref().unwrap().model.clone();
-                    ui.set_remarks_on(false);
                     ui.set_revision_filter_ids("999".into());
                     app.filter_reviews(ui, 2);
                     if app.tabs[app.active].review.as_ref().unwrap().model != before {
@@ -888,6 +887,23 @@ impl SmokeCheck {
                     app.filter_reviews(ui, 2);
                     if ui.get_review_tiles().row_count() != 2 {
                         anyhow::bail!("Selected revision filter lost its sets");
+                    }
+                    ui.set_revision_filter_ids("999".into());
+                    app.show_remarks(ui, false);
+                    if ui.get_remarks_on()
+                        || ui.get_review_tiles().row_count() != 0
+                        || ui.get_mark_tiles().row_count() != 1
+                        || ui.get_revision_filter_ids() != "999"
+                    {
+                        anyhow::bail!("An unfinished revision filter blocked hiding remarks");
+                    }
+                    ui.set_revision_filter_ids("2".into());
+                    app.show_remarks(ui, true);
+                    if !ui.get_remarks_on()
+                        || ui.get_review_tiles().row_count() != 2
+                        || ui.get_revision_filter_ids() != "2"
+                    {
+                        anyhow::bail!("Showing remarks applied the unsubmitted revision filter");
                     }
                     app.filter_reviews(ui, 0);
                     ui.set_sidebar_tab(2);

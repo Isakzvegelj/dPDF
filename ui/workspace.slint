@@ -78,6 +78,7 @@ export component Workspace inherits Window {
     callback choose-revision(int);
     callback new-revision();
     callback filter-reviews(int);
+    callback show-remarks(bool);
     callback select-remark(int,bool);
     callback export-review();
     in-out property <int> review-selected:-1;
@@ -449,7 +450,7 @@ export component Workspace inherits Window {
                             Button { text: "Edit pages…"; enabled: root.has-document && !root.export-busy; clicked => { overflow-menu.close(); root.toggle-page-tools(); } }
                             Button { text: "Mark studio…"; clicked => { overflow-menu.close(); root.open-mark-studio(); } }
                             Button { text: "Review…"; enabled: root.has-document; clicked => { overflow-menu.close(); root.review-visible = !root.review-visible; } }
-                            CheckBox { text: "Show remarks"; checked <=> root.remarks-on; enabled: root.review-ready; toggled => { root.filter-reviews(root.review-filter); } }
+                            CheckBox { text: "Show remarks"; checked <=> root.remarks-on; enabled: root.review-ready; toggled => { root.show-remarks(self.checked); } }
                             ComboBox {
                                 accessible-label: "Active review revision";
                                 model: root.revision-labels;
