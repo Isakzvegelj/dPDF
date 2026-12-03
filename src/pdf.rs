@@ -1142,6 +1142,7 @@ pub fn start() -> Worker {
                                     continue;
                                 }
                             }
+                            // The reader looks up highlights in page order while retaining hit indices.
                             job.page += 1;
                         }
                     } else { thread::sleep(Duration::from_millis(1)); }

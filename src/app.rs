@@ -1803,13 +1803,8 @@ impl Application {
             .iter()
             .filter(|page| page.near_viewport(offset, height))
         {
-            for (index, hit) in tab
-                .hits
-                .iter()
-                .enumerate()
-                .filter(|(_, h)| h.page == placement.page)
-            {
-                for rect in &hit.bounds {
+            for index in crate::document::search_hit_range(&tab.hits, placement.page) {
+                for rect in &tab.hits[index].bounds {
                     let rect = rect.rotated(tab.view.rotation);
                     markers.push(SearchMarker {
                         px: placement.x + rect.x * placement.width,

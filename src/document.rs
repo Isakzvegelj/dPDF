@@ -123,6 +123,13 @@ pub struct SearchHit {
     pub bounds: Vec<NormalizedRect>,
 }
 
+/// Return the global indices for a page in the PDF worker's page-ordered hits.
+pub fn search_hit_range(hits: &[SearchHit], page: usize) -> std::ops::Range<usize> {
+    let first = hits.partition_point(|hit| hit.page < page);
+    let count = hits[first..].partition_point(|hit| hit.page == page);
+    first..first + count
+}
+
 /// Keep a document point at the same viewport position, clamping at document edges.
 pub fn anchored_scroll(
     old_scroll: f32,
@@ -416,6 +423,24 @@ pub fn page_layout(sizes: &[PageSize], view: &ViewState, width: f32, height: f32
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn search_highlight_lookup_keeps_global_hit_indices() {
+        let hits: Vec<_> = (0..10_000)
+            .map(|index| SearchHit {
+                page: 1 + (index / 4) * 2,
+                bounds: vec![],
+            })
+            .collect();
+        assert_eq!(search_hit_range(&hits, 0), 0..0);
+        assert_eq!(search_hit_range(&hits, 1), 0..4);
+        assert_eq!(search_hit_range(&hits, 2), 4..4);
+        assert_eq!(search_hit_range(&hits, 2501), 5000..5004);
+        assert_eq!(search_hit_range(&hits, 4999), 9996..10_000);
+        assert_eq!(search_hit_range(&hits, usize::MAX), 10_000..10_000);
+        assert_eq!(search_hit_range(&[], 3), 0..0);
+    }
+
     #[test]
     fn viewport_anchor_survives_reflow_and_clamps_at_document_edges() {
         for mode in [ViewMode::Single, ViewMode::Continuous, ViewMode::Facing] {
