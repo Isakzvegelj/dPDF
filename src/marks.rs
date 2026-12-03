@@ -529,15 +529,18 @@ pub struct LibraryScan {
 }
 
 pub fn scan(root: &Path) -> Result<LibraryScan> {
-    if !root.exists() {
-        return Ok(LibraryScan {
-            assets: vec![],
-            warnings: vec![],
-        });
-    }
+    let entries = match std::fs::read_dir(root) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(LibraryScan {
+                assets: vec![],
+                warnings: vec![],
+            });
+        }
+        entries => entries.with_context(|| format!("Read mark library {}", root.display()))?,
+    };
     let mut assets = Vec::new();
     let mut warnings = Vec::new();
-    for entry in std::fs::read_dir(root)? {
+    for entry in entries {
         let entry = entry?;
         let id = entry.file_name().to_string_lossy().into_owned();
         if !entry.file_type()?.is_dir() || validate_id(&id).is_err() {
@@ -663,6 +666,35 @@ fn read_settings(path: Option<PathBuf>) -> Result<Cleanup> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn missing_mark_library_is_empty_but_unreadable_roots_are_errors() {
+        let temporary = tempfile::tempdir().unwrap();
+        let root = temporary.path().join("marks");
+        let empty = scan(&root).unwrap();
+        assert!(empty.assets.is_empty() && empty.warnings.is_empty());
+        std::fs::write(&root, b"regular file").unwrap();
+        assert!(
+            scan(&root)
+                .err()
+                .unwrap()
+                .to_string()
+                .contains("Read mark library")
+        );
+
+        #[cfg(unix)]
+        {
+            let looped = temporary.path().join("loop");
+            std::os::unix::fs::symlink("loop", &looped).unwrap();
+            assert!(
+                scan(&looped)
+                    .err()
+                    .unwrap()
+                    .to_string()
+                    .contains("Read mark library")
+            );
+        }
+    }
 
     #[test]
     fn concurrent_usage_and_size_updates_preserve_assets_and_future_metadata() {
