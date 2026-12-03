@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Limit single-page and facing-page layout work to the displayed pages in long PDFs.
+
 ## 0.1.64 - 2026-12-03 - Development preview
 
 - Show a direct Place button in the Marks picker when there is one saved signature or stamp.
