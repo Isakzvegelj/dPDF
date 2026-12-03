@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Skip labels already in use when dPDF names a new review revision automatically.
+
 ## 0.1.64 - 2026-12-03 - Development preview
 
 - Show a direct Place button in the Marks picker when there is one saved signature or stamp.
