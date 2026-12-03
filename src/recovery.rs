@@ -15,7 +15,8 @@ use std::{
 };
 
 const MAGIC: &[u8; 8] = b"dPDFdr01";
-const MAX_META: u64 = 262_144;
+// Allow a full review model alongside the existing budget for mark and source metadata.
+const MAX_META: u64 = 256 * 1024 + crate::review::MAX_MODEL as u64;
 const MAX_PDF: u64 = 128 * 1024 * 1024;
 const MAX_IMAGES: u64 = 64 * 1024 * 1024;
 const MAX_STORE: u64 = 512 * 1024 * 1024;
@@ -635,6 +636,39 @@ mod tests {
             }])
             .unwrap();
     }
+    #[test]
+    fn large_valid_review_round_trips_with_marks_in_a_checkpoint() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("mixed.dpdf");
+        let mut draft = sample();
+        let mut review = crate::review::Review::default();
+        review.remarks = (1..=240)
+            .map(|id| crate::review::Remark {
+                id,
+                page: 0,
+                revision: 1,
+                kind: crate::review::Kind::Note,
+                bounds: crate::document::NormalizedRect {
+                    x: 0.1,
+                    y: 0.1,
+                    width: 0.2,
+                    height: 0.04,
+                },
+                text: "a".repeat(4096),
+            })
+            .collect();
+        assert!(serde_json::to_vec(&review).unwrap().len() > 256 * 1024);
+        review.validate(1).unwrap();
+        draft.review = Some(review);
+        write_draft(&draft, &path).unwrap();
+
+        let recovered = load_draft(&path).unwrap();
+        assert_eq!(recovered.review, draft.review);
+        assert_eq!(recovered.original, draft.original);
+        assert_eq!(recovered.marks.len(), 1);
+        assert_eq!(recovered.selected, draft.selected);
+    }
+
     #[test]
     fn full_store_preserves_last_checkpoint_and_orphan_temporary_files_are_retired() {
         let dir = tempfile::tempdir().unwrap();

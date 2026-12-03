@@ -15,7 +15,7 @@ use std::{
     sync::Arc,
 };
 
-const MAX_MODEL: usize = 1024 * 1024;
+pub(crate) const MAX_MODEL: usize = 1024 * 1024;
 const MAX_REMARKS: usize = 1000;
 const MAX_REMARK_ID: u32 = 1_000_000;
 
