@@ -562,13 +562,13 @@ impl Application {
         else {
             return;
         };
-        if ui.get_review_text().len() > 4096 {
-            ui.set_status("Remark text is limited to 4096 bytes".into());
-            return;
-        }
         let before = review.model.clone();
-        if let Some(remark) = review.model.remarks.iter_mut().find(|r| r.id == id) {
-            remark.text = ui.get_review_text().to_string();
+        if let Err(error) = review
+            .model
+            .update_remark_text(id, ui.get_review_text().as_str())
+        {
+            ui.set_status(error.to_string().into());
+            return;
         }
         review.record(before);
         self.review_changed(ui, true);

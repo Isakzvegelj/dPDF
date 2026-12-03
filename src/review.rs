@@ -238,6 +238,23 @@ impl Review {
         }
         Ok(id)
     }
+    pub fn update_remark_text(&mut self, id: u32, text: &str) -> Result<()> {
+        if text.len() > 4096 {
+            bail!("Remark text is limited to 4096 bytes");
+        }
+        let index = self
+            .remarks
+            .iter()
+            .position(|remark| remark.id == id)
+            .context("Review remark does not exist")?;
+        let previous = std::mem::replace(&mut self.remarks[index].text, text.into());
+        if let Err(error) = self.validate_metadata_size() {
+            self.remarks[index].text = previous;
+            return Err(error);
+        }
+        Ok(())
+    }
+
     pub fn filter_for_positions(&self, positions: &str) -> Result<Filter> {
         let mut selected = vec![];
         for part in positions.split(',') {
@@ -1125,7 +1142,7 @@ mod tests {
         assert_eq!(review, decoded);
     }
     #[test]
-    fn adding_a_revision_at_the_metadata_limit_leaves_the_review_intact() {
+    fn edits_exceeding_the_metadata_limit_leave_the_review_intact() {
         let mut review = Review::default();
         review.remarks = (1..=300)
             .map(|id| Remark {
@@ -1151,6 +1168,14 @@ mod tests {
         let error = review.new_revision("Second").unwrap_err();
         assert_eq!(error.to_string(), "Review metadata exceeds 1 MiB");
         assert_eq!(review, before);
+
+        let error = review.update_remark_text(300, "a").unwrap_err();
+        assert_eq!(error.to_string(), "Review metadata exceeds 1 MiB");
+        assert_eq!(review, before);
+
+        review.update_remark_text(1, "Shorter text").unwrap();
+        review.update_remark_text(300, "New text").unwrap();
+        review.validate(1).unwrap();
     }
 
     #[test]

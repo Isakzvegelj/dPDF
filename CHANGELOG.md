@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Preserve the existing review when adding a revision would exceed the review metadata limit.
+- Preserve the existing review when adding a revision or editing a remark would exceed the review metadata limit.
 
 ## 0.1.64 - 2026-12-03 - Development preview
 
