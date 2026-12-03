@@ -954,47 +954,6 @@ mod tests {
     }
 
     #[test]
-    fn size_and_usage_updates_preserve_additional_asset_metadata() {
-        let temporary = tempfile::tempdir().unwrap();
-        let root = temporary.path();
-        let source = source_from_rgba(8, 4, vec![80; 8 * 4 * 4]).unwrap();
-        let asset = import_snapshot(
-            root,
-            &source,
-            ImportOptions {
-                name: "Metadata fixture".into(),
-                kind: MarkKind::Stamp,
-                notes: String::new(),
-                preferred_size: None,
-                cleanup: Cleanup::default(),
-            },
-        )
-        .unwrap();
-        let path = root.join(&asset.id).join("metadata.json");
-        let mut metadata = serde_json::to_value(&asset).unwrap();
-        metadata["extra"] = serde_json::json!({"labels": ["archive", "original"], "padding": ""});
-        metadata["cleanup"]["profile"] = serde_json::json!("gray stamp");
-        let compact_length = serde_json::to_vec(&metadata).unwrap().len();
-        metadata["extra"]["padding"] = "x".repeat(MAX_ASSET_METADATA - compact_length - 32).into();
-        std::fs::write(&path, serde_json::to_vec(&metadata).unwrap()).unwrap();
-
-        save_size(root, &asset.id, 30.0, 15.0, false).unwrap();
-        record_use_at(root, &asset.id, 123).unwrap();
-
-        let stored = load(root, &asset.id).unwrap();
-        assert_eq!(
-            (stored.preferred_width_mm, stored.preferred_height_mm),
-            (30.0, 15.0)
-        );
-        assert!(!stored.aspect_locked);
-        assert_eq!(stored.last_used_at, Some(123));
-        let current: serde_json::Value =
-            serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
-        assert_eq!(current["extra"], metadata["extra"]);
-        assert_eq!(current["cleanup"], metadata["cleanup"]);
-    }
-
-    #[test]
     fn library_preserves_original_and_persists_physical_size_without_pixel_assumptions() {
         let temporary = tempfile::tempdir().unwrap();
         let source = temporary.path().join("source.png");
@@ -1044,5 +1003,46 @@ mod tests {
         assert_eq!(scan.warnings.len(), 1);
         assert!(list(&root).is_err());
         assert_eq!(std::fs::read(metadata).unwrap(), future);
+    }
+
+    #[test]
+    fn size_and_usage_updates_preserve_additional_asset_metadata() {
+        let temporary = tempfile::tempdir().unwrap();
+        let root = temporary.path();
+        let source = source_from_rgba(8, 4, vec![80; 8 * 4 * 4]).unwrap();
+        let asset = import_snapshot(
+            root,
+            &source,
+            ImportOptions {
+                name: "Metadata fixture".into(),
+                kind: MarkKind::Stamp,
+                notes: String::new(),
+                preferred_size: None,
+                cleanup: Cleanup::default(),
+            },
+        )
+        .unwrap();
+        let path = root.join(&asset.id).join("metadata.json");
+        let mut metadata = serde_json::to_value(&asset).unwrap();
+        metadata["extra"] = serde_json::json!({"labels": ["archive", "original"], "padding": ""});
+        metadata["cleanup"]["profile"] = serde_json::json!("gray stamp");
+        let compact_length = serde_json::to_vec(&metadata).unwrap().len();
+        metadata["extra"]["padding"] = "x".repeat(MAX_ASSET_METADATA - compact_length - 32).into();
+        std::fs::write(&path, serde_json::to_vec(&metadata).unwrap()).unwrap();
+
+        save_size(root, &asset.id, 30.0, 15.0, false).unwrap();
+        record_use_at(root, &asset.id, 123).unwrap();
+
+        let stored = load(root, &asset.id).unwrap();
+        assert_eq!(
+            (stored.preferred_width_mm, stored.preferred_height_mm),
+            (30.0, 15.0)
+        );
+        assert!(!stored.aspect_locked);
+        assert_eq!(stored.last_used_at, Some(123));
+        let current: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+        assert_eq!(current["extra"], metadata["extra"]);
+        assert_eq!(current["cleanup"], metadata["cleanup"]);
     }
 }
