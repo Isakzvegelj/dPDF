@@ -183,7 +183,11 @@ impl Review {
         let mut number = self.revisions.len() + 1;
         loop {
             let label = format!("Revision {number}");
-            if !self.revisions.iter().any(|revision| revision.label == label) {
+            if !self
+                .revisions
+                .iter()
+                .any(|revision| revision.label == label)
+            {
                 return label;
             }
             number += 1;
