@@ -463,6 +463,27 @@ impl PrintSource<'_> {
 }
 
 #[cfg(any(target_os = "linux", target_os = "windows"))]
+const PRINT_RECEIPT_MODE: &str = "DPDF_NATIVE_PRINT_RECEIPT";
+
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+pub(crate) fn native_print_details(diagnostic: bool) -> bool {
+    diagnostic || std::env::var(PRINT_RECEIPT_MODE).as_deref() != Ok("summary")
+}
+
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+pub(crate) fn native_print_payload(
+    mut receipt: serde_json::Value,
+    details: bool,
+) -> serde_json::Value {
+    if !details && let Some(fields) = receipt.as_object_mut() {
+        // The reader only consumes these fields. Per-page metrics can exceed
+        // the dialog helper's stdout limit after a job has already been queued.
+        fields.retain(|key, _| matches!(key.as_str(), "status" | "remember_printer" | "message"));
+    }
+    receipt
+}
+
+#[cfg(any(target_os = "linux", target_os = "windows"))]
 pub(crate) fn native_print(
     bytes: &[u8],
     source: PrintSource<'_>,
@@ -483,6 +504,7 @@ pub(crate) fn native_print(
     let output = crate::helper_process::run_dialog(
         Command::new(std::env::current_exe()?)
             .env("GTK_USE_PORTAL", "0")
+            .env(PRINT_RECEIPT_MODE, "summary")
             .env("TMPDIR", scratch.path()).env("TMP", scratch.path()).env("TEMP", scratch.path())
             .arg("--native-print").arg(source.original).arg(current.to_string()).arg(range)
             .arg(if fit { "fit" } else { "actual" }).arg(printer)
@@ -533,6 +555,29 @@ fn native_print_receipt(stdout: &[u8], requested: &str) -> Result<PrintOutcome> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    #[test]
+    fn long_native_print_receipt_fits_the_reader_helper_output_limit() {
+        let detailed = serde_json::json!({
+            "status": "submitted",
+            "remember_printer": "Office queue",
+            "pages_drawn": (0..100_000).collect::<Vec<_>>(),
+            "metrics": [{"raster_width": 2480, "raster_height": 3508}],
+            "subset_pages": "1-100000",
+        });
+        assert!(serde_json::to_vec(&detailed).unwrap().len() > 64 * 1024);
+        assert_eq!(native_print_payload(detailed.clone(), true), detailed);
+        let summary = native_print_payload(detailed, false);
+        assert_eq!(
+            summary,
+            serde_json::json!({"status": "submitted", "remember_printer": "Office queue"})
+        );
+        let encoded = serde_json::to_vec(&summary).unwrap();
+        assert!(encoded.len() < 64 * 1024);
+        let result = native_print_receipt(&encoded, "Previous queue").unwrap();
+        assert_eq!(result.printer.unwrap().submitted, "Office queue");
+    }
+
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     #[test]
     fn native_print_receipt_distinguishes_rejected_and_unconfirmed_jobs() {

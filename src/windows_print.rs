@@ -367,14 +367,18 @@ impl SpoolJob {
     }
 }
 
-fn cancelled() {
+fn cancelled(details: bool) {
     println!(
         "{}",
-        serde_json::json!({"status":"cancelled","pages_drawn":[],"metrics":[]})
+        crate::platform::native_print_payload(
+            serde_json::json!({"status":"cancelled","pages_drawn":[],"metrics":[]}),
+            details,
+        )
     );
 }
 
 pub fn run_cli(mut args: impl Iterator<Item = OsString>, diagnostic: bool) -> Result<()> {
+    let details = crate::platform::native_print_details(diagnostic);
     let source = PathBuf::from(args.next().context("Missing original path")?);
     let diagnostic_output = if diagnostic {
         Some(PathBuf::from(
@@ -459,7 +463,7 @@ pub fn run_cli(mut args: impl Iterator<Item = OsString>, diagnostic: bool) -> Re
         current,
     )?;
     if !dialog.show()? {
-        cancelled();
+        cancelled(details);
         return Ok(());
     }
     let selected = dialog.pages(count, current)?;
@@ -490,7 +494,7 @@ pub fn run_cli(mut args: impl Iterator<Item = OsString>, diagnostic: bool) -> Re
             .set_file_name(format!("{name}-printed.{extension}"))
             .save_file();
         if selected.is_none() {
-            cancelled();
+            cancelled(details);
             return Ok(());
         }
         selected
@@ -520,11 +524,14 @@ pub fn run_cli(mut args: impl Iterator<Item = OsString>, diagnostic: bool) -> Re
     let job = SpoolJob::start(dialog.raw.hDC, &name, output_text.as_deref())?;
     let start_doc_return = started.map(|start| start.elapsed().as_micros());
     let mut first_page_draw_return = None;
-    let mut metrics = Vec::with_capacity(selected.len());
-    for &index in &selected {
+    let mut metrics = Vec::new();
+    for (position, &index) in selected.iter().enumerate() {
         let unit = units.as_ref().map_or(1.0, |units| units[index]);
-        metrics.push(job.draw(&pdf.pages().get(index as i32)?, fit, unit)?);
-        if metrics.len() == 1 {
+        let metric = job.draw(&pdf.pages().get(index as i32)?, fit, unit)?;
+        if details {
+            metrics.push(metric);
+        }
+        if position == 0 {
             first_page_draw_return = started.map(|start| start.elapsed().as_micros());
         }
     }
@@ -532,7 +539,11 @@ pub fn run_cli(mut args: impl Iterator<Item = OsString>, diagnostic: bool) -> Re
     let job_id = job.id;
     job.finish()?;
     let end_doc_return = started.map(|start| start.elapsed().as_micros());
-    let mut result = serde_json::json!({"status":"submitted","pages_drawn":selected,"metrics":metrics,"printer":device});
+    let mut result = serde_json::json!({"status":"submitted","printer":device});
+    if details {
+        result["pages_drawn"] = serde_json::json!(selected);
+        result["metrics"] = serde_json::json!(metrics);
+    }
     if output.is_none() {
         result["remember_printer"] = device.into();
     }
@@ -546,6 +557,6 @@ pub fn run_cli(mut args: impl Iterator<Item = OsString>, diagnostic: bool) -> Re
             "end_doc_return_us": end_doc_return,
         });
     }
-    println!("{result}");
+    println!("{}", crate::platform::native_print_payload(result, details));
     Ok(())
 }

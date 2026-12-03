@@ -135,6 +135,7 @@ struct Job<'a, 'pdf> {
     fit: bool,
     units: Option<Vec<f64>>,
     error: Option<PrintFailure>,
+    details: bool,
     drawn: Vec<usize>,
     metrics: Vec<serde_json::Value>,
 }
@@ -246,8 +247,10 @@ impl Job<'_, '_> {
                 bail!("Native print drawing failed");
             }
         }
-        self.drawn.push(index as usize);
-        self.metrics.push(serde_json::json!({"source_width":pw,"source_height":ph,"printable_width":w,"printable_height":h,"draw_width":dw,"draw_height":dh,"raster_width":bw,"raster_height":bh}));
+        if self.details {
+            self.drawn.push(index as usize);
+            self.metrics.push(serde_json::json!({"source_width":pw,"source_height":ph,"printable_width":w,"printable_height":h,"draw_width":dw,"draw_height":dh,"raster_width":bw,"raster_height":bh}));
+        }
         Ok(())
     }
 }
@@ -346,6 +349,7 @@ fn zero_ranges(range: &str, count: usize) -> Result<String> {
 }
 
 pub fn run_cli(mut args: impl Iterator<Item = OsString>, diagnostic: bool) -> Result<()> {
+    let details = crate::platform::native_print_details(diagnostic);
     if !diagnostic {
         crate::helper_process::enable_owned_print_host()?;
     }
@@ -434,6 +438,7 @@ pub fn run_cli(mut args: impl Iterator<Item = OsString>, diagnostic: bool) -> Re
         fit,
         units,
         error: None,
+        details,
         drawn: Vec::new(),
         metrics: Vec::new(),
     };
@@ -594,7 +599,10 @@ pub fn run_cli(mut args: impl Iterator<Item = OsString>, diagnostic: bool) -> Re
                         (gobject.g_signal_handler_disconnect)(operation, begin_id);
                         (gobject.g_signal_handler_disconnect)(operation, draw_id);
                         (gobject.g_object_unref)(operation);
-                        println!("{receipt}");
+                        println!(
+                            "{}",
+                            crate::platform::native_print_payload(receipt, details)
+                        );
                         return Ok(());
                     }
                     Ok(None) => {
@@ -654,7 +662,10 @@ pub fn run_cli(mut args: impl Iterator<Item = OsString>, diagnostic: bool) -> Re
         }
         println!(
             "{}",
-            serde_json::json!({"status":if result==2{"cancelled"}else{"submitted"},"pages_drawn":job.drawn,"metrics":job.metrics,"remember_printer":printer})
+            crate::platform::native_print_payload(
+                serde_json::json!({"status":if result==2{"cancelled"}else{"submitted"},"pages_drawn":job.drawn,"metrics":job.metrics,"remember_printer":printer}),
+                details,
+            )
         );
     }
     Ok(())
