@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep recovery available when more than 256 valid drafts exist by offering the newest drafts first.
+
 ## 0.1.64 - 2026-12-03 - Development preview
 
 - Show a direct Place button in the Marks picker when there is one saved signature or stamp.

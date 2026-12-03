@@ -179,7 +179,9 @@ or after explicit discard/current-state PDF export. Save generations remain
 independent from disk acknowledgements. At most four I/O requests are queued, and
 UI submissions are nonblocking. Explicit close/discard flushes ordered removal.
 A second process remains usable with recovery disabled. Limits are 128 MiB/PDF,
-64 MiB/compressed images and 512 MiB/store; full stores retain prior checkpoints.
+64 MiB/compressed images and 512 MiB/store. Full stores retain prior checkpoints.
+Recovery opens with the 256 newest valid drafts. Older drafts remain on disk and
+can appear after recovering or discarding newer drafts and restarting dPDF.
 The files are local unencrypted document/image data, with a private Unix directory;
 Windows inherits the user-profile ACL. Undo history and pending studio placements
 are not persisted; recovering creates a new history. No power-loss guarantee is

@@ -804,9 +804,12 @@ impl Application {
             .and_then(|w| w.replies.try_recv().ok())
         {
             match reply {
-                Reply::Available(candidates) => {
+                Reply::Available(candidates, has_older_drafts) => {
                     self.recovery_candidates = candidates;
                     self.recovery_controls(ui);
+                    if has_older_drafts {
+                        ui.set_status("Showing the newest recovery drafts. Recover or discard drafts, then restart dPDF to see older ones.".into());
+                    }
                 }
                 Reply::Saved(id, generation, old) => {
                     if let Some(tab) = self.tabs.iter_mut().find(|t| t.info.id == id) {

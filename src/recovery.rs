@@ -6,7 +6,7 @@ use crate::{
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     fs::File,
     io::{Read, Write},
     path::{Path, PathBuf},
@@ -19,6 +19,7 @@ const MAX_META: u64 = 262_144;
 const MAX_PDF: u64 = 128 * 1024 * 1024;
 const MAX_IMAGES: u64 = 64 * 1024 * 1024;
 const MAX_STORE: u64 = 512 * 1024 * 1024;
+const MAX_CANDIDATES: usize = 256;
 
 #[derive(Clone)]
 pub struct DraftMark {
@@ -293,7 +294,7 @@ pub enum Request {
     Finish,
 }
 pub enum Reply {
-    Available(Vec<Candidate>),
+    Available(Vec<Candidate>, bool),
     Saved(DocumentId, u64, Option<PathBuf>),
     SaveFailed(DocumentId, u64, String),
     Removed(DocumentId, Option<PathBuf>),
@@ -316,6 +317,7 @@ struct Store {
     nonce: tempfile::TempDir,
     owned: HashMap<DocumentId, PathBuf>,
     candidates: HashSet<PathBuf>,
+    has_older_drafts: bool,
     retired: HashSet<PathBuf>,
     // Fields drop in declaration order: finish nonce/data cleanup before unlock.
     _lock: StoreLock,
@@ -351,7 +353,8 @@ impl Store {
         let nonce = tempfile::Builder::new()
             .prefix(".session-")
             .tempdir_in(root)?;
-        let mut candidates = vec![];
+        let mut newest = BTreeMap::new();
+        let mut has_older_drafts = false;
         for entry in std::fs::read_dir(root)? {
             let entry = entry?;
             if entry.file_type()?.is_file()
@@ -367,22 +370,27 @@ impl Store {
             {
                 continue;
             }
-            if candidates.len() >= 256 {
-                bail!("Too many local recovery drafts; existing files were preserved");
-            }
-            // Corrupt/future files are retained. They must never prevent valid drafts being offered.
-            if let Ok(meta) = File::open(entry.path())
+            // Corrupt/future files are retained without using a slot in the recovery list.
+            let path = entry.path();
+            if let Ok(meta) = File::open(&path)
                 .and_then(|mut f| read_header(&mut f).map_err(std::io::Error::other))
             {
-                candidates.push(Candidate {
-                    path: entry.path(),
-                    source: meta.source,
-                });
+                let modified = entry
+                    .metadata()
+                    .and_then(|metadata| metadata.modified())
+                    .ok();
+                newest.insert((modified, path), meta.source);
+                if newest.len() > MAX_CANDIDATES {
+                    newest.pop_first();
+                    has_older_drafts = true;
+                }
             }
         }
-        candidates.sort_by_key(|c| {
-            std::cmp::Reverse(std::fs::metadata(&c.path).and_then(|m| m.modified()).ok())
-        });
+        let candidates: Vec<_> = newest
+            .into_iter()
+            .rev()
+            .map(|((_, path), source)| Candidate { path, source })
+            .collect();
         let known = candidates.iter().map(|c| c.path.clone()).collect();
         Ok((
             Self {
@@ -390,6 +398,7 @@ impl Store {
                 nonce,
                 owned: HashMap::new(),
                 candidates: known,
+                has_older_drafts,
                 retired: HashSet::new(),
                 _lock: lock,
             },
@@ -486,7 +495,7 @@ impl Worker {
                     return;
                 }
             };
-            let _ = replies.send(Reply::Available(candidates));
+            let _ = replies.send(Reply::Available(candidates, store.has_older_drafts));
             while let Ok(request) = requests.recv() {
                 if matches!(request, Request::Finish) {
                     break;
@@ -636,6 +645,44 @@ mod tests {
             .unwrap();
     }
     #[test]
+    fn full_candidate_list_preserves_and_later_offers_an_older_draft() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path();
+        let old = root.join("old.dpdf");
+        write_draft(&sample(), &old).unwrap();
+        let old_bytes = std::fs::read(&old).unwrap();
+        for index in 0..MAX_CANDIDATES {
+            std::fs::copy(&old, root.join(format!("recent-{index}.dpdf"))).unwrap();
+        }
+        File::options()
+            .write(true)
+            .open(&old)
+            .unwrap()
+            .set_times(
+                std::fs::FileTimes::new().set_modified(
+                    std::time::UNIX_EPOCH + std::time::Duration::from_secs(946_684_800),
+                ),
+            )
+            .unwrap();
+        let future = root.join("future.dpdf");
+        std::fs::write(&future, b"future checkpoint").unwrap();
+
+        let (mut store, candidates) = Store::open(root).unwrap();
+        assert_eq!(candidates.len(), MAX_CANDIDATES);
+        assert!(store.has_older_drafts);
+        assert!(!candidates.iter().any(|candidate| candidate.path == old));
+        assert_eq!(std::fs::read(&old).unwrap(), old_bytes);
+        assert_eq!(std::fs::read(&future).unwrap(), b"future checkpoint");
+        store.discard(&candidates[0].path).unwrap();
+        drop(store);
+
+        let (store, candidates) = Store::open(root).unwrap();
+        assert_eq!(candidates.len(), MAX_CANDIDATES);
+        assert_eq!(candidates.last().unwrap().path, old);
+        assert!(!store.has_older_drafts);
+    }
+
+    #[test]
     fn full_store_preserves_last_checkpoint_and_orphan_temporary_files_are_retired() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("draft.dpdf");
@@ -647,7 +694,7 @@ mod tests {
         let timeout = std::time::Duration::from_secs(5);
         assert!(matches!(
             worker.replies.recv_timeout(timeout).unwrap(),
-            Reply::Available(_)
+            Reply::Available(_, false)
         ));
         let save = || Request::Save {
             id: 7,
