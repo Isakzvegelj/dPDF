@@ -63,7 +63,7 @@ pub struct Asset {
     pub last_used_at: Option<u64>,
 }
 
-fn validate_size(width: f32, height: f32) -> Result<()> {
+pub(crate) fn validate_size(width: f32, height: f32) -> Result<()> {
     if !width.is_finite()
         || !height.is_finite()
         || !(0.1..=300.0).contains(&width)

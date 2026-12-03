@@ -3272,6 +3272,7 @@ impl Application {
                 )
             };
             if ui.get_mark_lock() && !reset {
+                crate::marks::validate_size(width, height)?;
                 if (width - old.width_mm).abs() > 0.0005 {
                     height = width * old.height_mm / old.width_mm;
                 } else {

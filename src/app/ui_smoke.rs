@@ -2490,6 +2490,27 @@ impl SmokeCheck {
             {
                 println!("smoke: dispatched corner drag resized the mark");
                 self.mark_geometry = Some(app.tabs[0].marks.items[0].placement.geometry);
+                let generation = app.tabs[0].marks.generation;
+                ui.set_mark_lock(true);
+                for (width, height) in [("NaN", "20"), ("35", "0")] {
+                    ui.set_mark_width(width.into());
+                    ui.set_mark_height(height.into());
+                    ui.set_mark_opacity("70".into());
+                    app.size_mark(ui, false);
+                    let draft = &app.tabs[0].marks;
+                    if draft.generation != generation
+                        || draft.items[0].placement.geometry != self.mark_geometry.unwrap()
+                        || draft.items[0].placement.opacity != 1.0
+                        || !ui
+                            .get_status()
+                            .starts_with("Mark dimensions must be between")
+                    {
+                        self.failure =
+                            Some("Aspect lock accepted an invalid dimension edit".into());
+                        let _ = slint::quit_event_loop();
+                        return;
+                    }
+                }
                 ui.set_mark_lock(false);
                 ui.set_mark_width("35".into());
                 ui.set_mark_height("25".into());
