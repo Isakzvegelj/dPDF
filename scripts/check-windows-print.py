@@ -212,11 +212,16 @@ def main():
                 assert 0 < metric['raster_width'] <= 4096 and 0 < metric['raster_height'] <= 8192
                 assert metric['raster_width'] * metric['raster_height'] <= 16_000_000
 
-        def marker(output, index, channel):
+        def raster(output, index):
             ppm = folder / 'frame.ppm'
             run([binary, '--render-page', str(output), str(index), str(ppm)])
             _, size, _, pixels = ppm.read_bytes().split(b'\n', 3)
             width, height = map(int, size.split())
+            assert len(pixels) == width * height * 3
+            return width, height, pixels
+
+        def marker(output, index, channel):
+            width, height, pixels = raster(output, index)
             xs, ys = [], []
             for y in range(height):
                 for x in range(width):
@@ -297,6 +302,49 @@ def main():
             assert hashlib.sha256(original_page.read_bytes()).digest() == original_hash
             assert hashlib.sha256(marked.read_bytes()).digest() == marked_hash
         print('PASS: exported 40x20-mm mark retains native fit/actual-size print geometry on units 1/2/0.5', flush=True)
+
+        review_recipe = folder / 'print-review.json'
+        all_remarks = folder / 'review-all.pdf'
+        review_snapshot = dict(
+            schema_version=2, workspace='aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
+            revisions=[dict(id=1, label='Editorial'), dict(id=2, label='QA')],
+            current=2, visible=True, filter='all',
+            remarks=[
+                dict(id=revision, page=0, revision=revision, kind='highlight',
+                     bounds=dict(x=x, y=.35, width=.23, height=.07), text=label)
+                for revision, x, label in ((1, .14, 'Editorial'), (2, .63, 'QA'))
+            ],
+        )
+        plain_raster = raster(folder / 'fit.pdf', 1)
+        for name, filter_value, visible, expected in [
+                ('all', 'all', True, (True, True)),
+                ('current', 'current', True, (False, True)),
+                ('selected', {'selected': [1]}, True, (True, False)),
+                ('off', 'all', False, (False, False)),
+                ('clean', 'all', True, (False, False))]:
+            reviewed = folder / f'review-{name}.pdf'
+            review_recipe.write_text(
+                json.dumps(dict(review_snapshot, filter=filter_value, visible=visible)), encoding='utf-8')
+            input_pdf, export_mode = (all_remarks, 'clean') if name == 'clean' else (source, 'current')
+            input_digest = hashlib.sha256(input_pdf.read_bytes()).digest()
+            run([binary, '--review', 'export', str(input_pdf), str(reviewed), str(review_recipe), export_mode])
+            reviewed_digest = hashlib.sha256(reviewed.read_bytes()).digest()
+            output = folder / f'printed-review-{name}.pdf'
+            result = native(output, '1', input_pdf=reviewed)
+            check_pdf(output, [0], result)
+            width, height, pixels = raster(output, 1)
+            counts = [0, 0]
+            for offset in range(0, len(pixels), 3):
+                red, green, blue = pixels[offset:offset + 3]
+                if red >= 190 and green >= 170 and green - blue >= 30:
+                    counts[(offset // 3) % width >= width // 2] += 1
+            for count, should_print in zip(counts, expected):
+                assert (count >= 100 if should_print else count == 0), (name, counts, expected)
+            if not any(expected):
+                assert (width, height, pixels) == plain_raster, (name, 'Original page pixels changed')
+            assert hashlib.sha256(input_pdf.read_bytes()).digest() == input_digest
+            assert hashlib.sha256(reviewed.read_bytes()).digest() == reviewed_digest
+        print('PASS: native Windows printing respects review visibility, revision selection and clean export', flush=True)
 
         output = folder / 'cancelled.pdf'
         result = native(output, '2', cancel=True)

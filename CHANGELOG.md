@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Check that native Windows print output respects review revision filters and clean copies.
+
 ## 0.1.64 - 2026-12-03 - Development preview
 
 - Show a direct Place button in the Marks picker when there is one saved signature or stamp.
