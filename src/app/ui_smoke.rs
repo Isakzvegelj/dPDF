@@ -1508,10 +1508,22 @@ impl SmokeCheck {
                     let _ = slint::quit_event_loop();
                     return;
                 }
+                ui.set_review_visible(true);
+                ui.set_review_tool(2);
                 self.pending_key = Some((true, "a".into()));
                 self.stage = 21;
             }
             21 if app.selection_ready && app.selected_text.contains("Authorized signature:") => {
+                if ui.get_review_tool() != 2
+                    || tab.review.as_ref().is_some_and(|r| !r.model.remarks.is_empty())
+                {
+                    self.failure =
+                        Some("Ctrl+A changed the armed review tool or added a remark".into());
+                    let _ = slint::quit_event_loop();
+                    return;
+                }
+                ui.set_review_tool(0);
+                ui.set_review_visible(false);
                 println!(
                     "smoke: dispatched text-region drag and Ctrl+A selection extract expected text"
                 );

@@ -1861,7 +1861,7 @@ impl Application {
         )));
     }
 
-    fn select_text(
+    fn handle_page_selection(
         &mut self,
         ui: &Workspace,
         page: usize,
@@ -1881,6 +1881,17 @@ impl Application {
             }
             return;
         }
+        self.select_text(ui, page, start, end, complete);
+    }
+
+    fn select_text(
+        &mut self,
+        ui: &Workspace,
+        page: usize,
+        start: (f32, f32),
+        end: (f32, f32),
+        complete: bool,
+    ) {
         self.clear_selection(ui);
         let Some(tab) = self.tabs.get(self.active) else {
             return;
@@ -3741,7 +3752,7 @@ fn run_window(paths: Vec<PathBuf>, smoke: bool) -> Result<(), slint::PlatformErr
                                x1,
                                y1,
                                complete| {
-        state.select_text(&window, page.max(0) as usize, (x0, y0), (x1, y1), complete);
+        state.handle_page_selection(&window, page.max(0) as usize, (x0, y0), (x1, y1), complete);
     });
     callback!(on_select_page_text, |state, window| {
         if let Some(page) = state.tabs.get(state.active).map(|t| t.view.page) {
