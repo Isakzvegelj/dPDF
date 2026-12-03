@@ -787,17 +787,17 @@ impl Application {
         }
     }
     fn remove_recovery(&mut self, index: usize) {
-        if let (Some(worker), Some(tab)) = (&self.recovery, self.tabs.get_mut(index)) {
-            let _ = worker.requests.send(crate::recovery::Request::Remove {
-                id: tab.info.id,
-                supersedes: tab.recovery.supersedes.take(),
-            });
+        if let (Some(worker), Some(tab)) = (&mut self.recovery, self.tabs.get_mut(index)) {
+            worker.remove(tab.info.id, tab.recovery.supersedes.take());
             tab.recovery.due = None;
             tab.recovery.observed = tab.draft_generation();
         }
     }
     fn recovery_tick(&mut self, ui: &Workspace) {
         use crate::recovery::{Reply, Request};
+        if let Some(worker) = &mut self.recovery {
+            worker.flush_removals();
+        }
         while let Some(reply) = self
             .recovery
             .as_ref()
