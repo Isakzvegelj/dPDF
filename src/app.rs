@@ -3752,7 +3752,8 @@ fn run_window(paths: Vec<PathBuf>, smoke: bool) -> Result<(), slint::PlatformErr
                                x1,
                                y1,
                                complete| {
-        state.handle_page_selection(&window, page.max(0) as usize, (x0, y0), (x1, y1), complete);
+        let page = page.max(0) as usize;
+        state.handle_page_selection(&window, page, (x0, y0), (x1, y1), complete);
     });
     callback!(on_select_page_text, |state, window| {
         if let Some(page) = state.tabs.get(state.active).map(|t| t.view.page) {
